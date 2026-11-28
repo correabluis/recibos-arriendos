@@ -185,6 +185,7 @@
         <form class="card" id="gForm" autocomplete="off">
           <h2>Facturas que paga</h2>
           <div class="muted">Marque una o varias. Al marcarla verá la retención sugerida; puede cambiar el concepto o el valor. El valor pagado debe ser el neto.</div>
+          <div id="gAvisoDia"></div>
           <div id="gFacts"></div>
           <div style="display:flex;justify-content:space-between;margin-top:8px"><span class="muted">Saldo de las facturas marcadas</span><span class="amt" id="gTotal">0 COP</span></div>
           <div style="display:flex;justify-content:space-between"><span class="muted">Menos retención en la fuente</span><span class="amt" id="gRetT">0 COP</span></div>
@@ -672,6 +673,7 @@ function pintaProveedor(){
   document.querySelectorAll('.gF').forEach(x => x.onchange = sumaFacturas);
   document.querySelectorAll('.gRC').forEach(x => x.onchange = () => { const o = x.selectedOptions[0]; const i = x.parentElement.querySelector('.gRV'); i.value = Number(o.dataset.v).toLocaleString('es-CO').replace(/,/g,'.'); sumaFacturas(); });
   document.querySelectorAll('.gRV').forEach(x => x.oninput = sumaFacturas);
+  avisoMismoDia();
   $('gFecha').value = GCTX.hoy; $('gFecha').max = GCTX.hoy;
   const cs = (GCTX.cuentas||[]).filter(c => c.sociedad===GP.sociedad || c.de_luis);
   $('gCuenta').innerHTML = cs.map(c=>`<option value="${c.id}" data-t="${c.tipo}">${c.de_luis && c.sociedad!==GP.sociedad ? 'Luis · ' : ''}${esc(TIPOS_CTA[c.tipo]||c.tipo)} ${esc(c.ultimos4 ? '****'+c.ultimos4 : c.codigo)}</option>`).join('');
@@ -691,6 +693,23 @@ function retHtml(f){
     <label style="margin-top:6px">Valor retenido (COP)</label>
     <input class="gRV" inputmode="numeric" value="${Number(sug?.valor||0).toLocaleString('es-CO').replace(/,/g,'.')}">
     <div class="muted" style="font-size:12px;margin-top:4px">${esc(r.motivo||'')}${r.autorretenedor?'':' Tarifas pendientes de confirmar con la contadora.'}</div></div>`;
+}
+// Aviso (decisión de Luis 2026-11-28): facturas del mismo proveedor y la misma fecha que solas no llegan a la base
+// pero juntas sí. La DIAN (Oficio 839 de 2016) dice que en renta se suman; no es pacífico: decide Luis o la contadora.
+function avisoMismoDia(){
+  const grupos = {};
+  for(const f of GP.facturas){ if(!f.ret || f.ret.confirmada) continue; (grupos[f.fecha] ||= []).push(f); }
+  const av = [];
+  for(const [fec, fs] of Object.entries(grupos)){
+    if(fs.length < 2) continue;
+    const cod = fs[0].ret.sugerido; if(!cod || cod==='ninguno' || fs.some(f=>f.ret.sugerido!==cod)) continue;
+    const op = fs[0].ret.opciones.find(o=>o.codigo===cod); const tope = Number(op?.base_min||0);
+    const suma = fs.reduce((a,f)=>a+Number(f.ret.base||0),0);
+    const bajo = fs.filter(f=>Number(f.ret.base||0) < tope);
+    if(!tope || !bajo.length || suma < tope) continue;
+    av.push(`<b>Aviso:</b> ${fs.map(f=>esc(f.fp||f.numero)).join(', ')} son de la misma fecha (${fecha(fec)}). Sus bases suman ${fmt(suma)}, que pasa el tope de ${fmt(tope)} para ${esc(op.nombre.toLowerCase())}, aunque ${bajo.length===1?esc(bajo[0].fp||bajo[0].numero)+' sola no llega':'una por una no llegan'}. La DIAN (Oficio 839 de 2016) dice que en renta las compras del mismo día al mismo proveedor se suman; hay quien lo discute. Decida usted o la contadora: si se suman, escriba a mano la retención de ${bajo.length===1?'esa factura':'esas facturas'} (${pct(op.tarifa)} de su base).`);
+  }
+  $('gAvisoDia').innerHTML = av.map(t=>`<div class="banner" style="margin-top:8px">${t}</div>`).join('');
 }
 function retDe(id){
   const w = document.querySelector(`.gR[data-id="${id}"]`);
