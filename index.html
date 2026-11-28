@@ -751,12 +751,13 @@ $('gForm').onsubmit = ev => {
   const total = [...document.querySelectorAll('.gF:checked')].reduce((a,x)=>a+Number(x.dataset.s),0);
   const valor = num($('gValor').value);
   if(!ids.length) return msg($('gMsg'),'Marque al menos una factura.');
-  const rets = {}; let retTot = 0, ajustada = false;
+  const rets = {}; let retTot = 0, ajustada = false, faltante = 0;
   for(const id of ids){ const r = retDe(id); if(!r) continue;
     const f = GP.facturas.find(f=>f.id===id);
     if(r.concepto==='ninguno' && r.valor) return msg($('gMsg'),`En ${f.fp||f.numero} escogió «Sin retención»: el valor retenido debe ser 0.`);
     if(r.valor >= Number(f.saldo)) return msg($('gMsg'),`La retención de ${f.fp||f.numero} no puede ser igual o mayor que su saldo.`);
     if(r.valor !== r.sugerido || r.concepto !== f.ret?.sugerido) ajustada = true;
+    const sg = (f.ret?.opciones||[]).find(o=>o.codigo===f.ret.sugerido); if(sg && Number(sg.valor) > r.valor) faltante += Number(sg.valor) - r.valor;
     rets[id] = { concepto:r.concepto, valor:r.valor }; retTot += r.valor; }
   if(valor !== total - retTot) return msg($('gMsg'),`El valor pagado (${fmt(valor)}) no es igual al neto de las facturas marcadas (${fmt(total-retTot)}: saldo ${fmt(total)} menos retención ${fmt(retTot)}). Si pagó otro valor, revise la retención; los abonos parciales todavía no se registran aquí.`);
   if(!$('gFecha').value || $('gFecha').value > GCTX.hoy) return msg($('gMsg'),'Revise la fecha del pago.');
@@ -774,6 +775,7 @@ $('gForm').onsubmit = ev => {
   filas.push(['Saldo de las facturas',fmt(total)]);
   filas.push(['Retención en la fuente', retTot ? fmt(retTot) + (ajustada?' (ajustada a mano)':'') : 'Sin retención' + (ajustada?' (ajustada a mano)':'')]);
   filas.push(['Valor pagado',fmt(valor)]);
+  if(faltante) filas.push(['Retención no practicada', fmt(faltante) + ' · queda en la lista de retenciones pendientes']);
   $('gConfT').innerHTML = filas.map(([a,v])=>`<tr><td class="muted">${a}</td><td class="r"><b>${esc(v)}</b></td></tr>`).join('');
   msg($('gConfMsg'), GCTX.es_prueba ? 'Comprobante de PRUEBA: no cambia saldos.' : '', true);
   show($('mPag'),true);
