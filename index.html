@@ -184,9 +184,11 @@
         </div>
         <form class="card" id="gForm" autocomplete="off">
           <h2>Facturas que paga</h2>
-          <div class="muted">Marque una o varias. El valor pagado debe ser igual a la suma de sus saldos.</div>
+          <div class="muted">Marque una o varias. Al marcarla verá la retención sugerida; puede cambiar el concepto o el valor. El valor pagado debe ser el neto.</div>
           <div id="gFacts"></div>
-          <div style="display:flex;justify-content:space-between;margin-top:8px"><span class="muted">Total marcado</span><span class="amt" id="gTotal">0 COP</span></div>
+          <div style="display:flex;justify-content:space-between;margin-top:8px"><span class="muted">Saldo de las facturas marcadas</span><span class="amt" id="gTotal">0 COP</span></div>
+          <div style="display:flex;justify-content:space-between"><span class="muted">Menos retención en la fuente</span><span class="amt" id="gRetT">0 COP</span></div>
+          <div style="display:flex;justify-content:space-between;font-weight:700"><span>Neto a pagar</span><span class="amt" id="gNeto">0 COP</span></div>
           <label for="gValor">Valor pagado (COP)</label>
           <input id="gValor" inputmode="numeric" placeholder="0">
           <div class="row">
@@ -666,20 +668,42 @@ function pintaProveedor(){
       <span style="flex:1;min-width:0"><b>${esc(TIPOS_CXP[f.tipo]||f.tipo)} ${esc(f.numero||'')}</b>${f.fp?` <span class="muted">(${esc(f.fp)})</span>`:''}<br>
       <span class="muted">${fecha(f.fecha)}${f.vence?' · vence '+fecha(f.vence):''}${Number(f.saldo)<Number(f.neto)?' · abonada, total '+fmt(f.neto):''}</span><br>
       <span class="muted" style="font-size:12.5px">${esc(String(f.descripcion||'').slice(0,140))}</span></span>
-      <span class="amt">${fmt(f.saldo)}</span></label>`).join('');
+      <span class="amt">${fmt(f.saldo)}</span></label>${retHtml(f)}`).join('');
   document.querySelectorAll('.gF').forEach(x => x.onchange = sumaFacturas);
+  document.querySelectorAll('.gRC').forEach(x => x.onchange = () => { const o = x.selectedOptions[0]; const i = x.parentElement.querySelector('.gRV'); i.value = Number(o.dataset.v).toLocaleString('es-CO').replace(/,/g,'.'); sumaFacturas(); });
+  document.querySelectorAll('.gRV').forEach(x => x.oninput = sumaFacturas);
   $('gFecha').value = GCTX.hoy; $('gFecha').max = GCTX.hoy;
   const cs = (GCTX.cuentas||[]).filter(c => c.sociedad===GP.sociedad || c.de_luis);
   $('gCuenta').innerHTML = cs.map(c=>`<option value="${c.id}" data-t="${c.tipo}">${c.de_luis && c.sociedad!==GP.sociedad ? 'Luis · ' : ''}${esc(TIPOS_CTA[c.tipo]||c.tipo)} ${esc(c.ultimos4 ? '****'+c.ultimos4 : c.codigo)}</option>`).join('');
   $('gDest').innerHTML = GP.cuentas.length ? GP.cuentas.map(c=>`<option value="${c.id}" data-v="${c.verificada?1:0}">${esc(c.banco)} ${esc(TIPOS_CTA[c.tipo]||c.tipo)} ****${esc(c.ultimos4)}${c.verificada?' · verificada':' · SIN VERIFICAR'}</option>`).join('')
     : '<option value="">El proveedor no tiene cuenta registrada</option>';
-  ['gValor','gRef','gObs'].forEach(id=>$(id).value=''); $('gSop').value=''; $('gTotal').textContent = fmt(0); msg($('gMsg'),'');
+  ['gValor','gRef','gObs'].forEach(id=>$(id).value=''); $('gSop').value=''; $('gTotal').textContent = fmt(0); $('gRetT').textContent = fmt(0); $('gNeto').textContent = fmt(0); msg($('gMsg'),'');
   pintaMedioPago();
 }
+const pct = t => (Math.round(Number(t)*1000)/10).toString().replace('.',',') + ' %';
+function retHtml(f){
+  const r = f.ret; if(!r) return '';
+  if(r.confirmada) return `<div class="gR hide muted" data-id="${f.id}" data-c="1" style="margin:-4px 0 10px 32px;font-size:13px">Retención ya confirmada: ${esc(r.no_aplica ? 'no aplica' : (r.concepto||'retención') + ' · ' + fmt(r.valor))} (ya descontada del saldo).</div>`;
+  const sug = (r.opciones||[]).find(o=>o.codigo===r.sugerido);
+  return `<div class="gR hide" data-id="${f.id}" style="margin:-4px 0 12px 32px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--field)">
+    <div class="muted" style="font-size:12.5px">Retención en la fuente · base ${fmt(r.base)} (antes de IVA)</div>
+    <select class="gRC" style="margin-top:6px">${(r.opciones||[]).map(o=>`<option value="${esc(o.codigo)}" data-v="${Number(o.valor)}"${o.codigo===r.sugerido?' selected':''}>${esc(o.nombre)}${Number(o.tarifa)>0?' '+pct(o.tarifa):''}${o.bajo_base?' · bajo la base mínima ('+fmt(o.base_min)+')':''}${o.codigo===r.sugerido?' · sugerido':''}</option>`).join('')}</select>
+    <label style="margin-top:6px">Valor retenido (COP)</label>
+    <input class="gRV" inputmode="numeric" value="${Number(sug?.valor||0).toLocaleString('es-CO').replace(/,/g,'.')}">
+    <div class="muted" style="font-size:12px;margin-top:4px">${esc(r.motivo||'')}${r.autorretenedor?'':' Tarifas pendientes de confirmar con la contadora.'}</div></div>`;
+}
+function retDe(id){
+  const w = document.querySelector(`.gR[data-id="${id}"]`);
+  if(!w || w.dataset.c) return null;
+  const c = w.querySelector('.gRC'); return { concepto:c.value, valor:num(w.querySelector('.gRV').value), sugerido:Number(c.selectedOptions[0].dataset.v), nombre:c.selectedOptions[0].textContent };
+}
 function sumaFacturas(){
-  const t = [...document.querySelectorAll('.gF:checked')].reduce((a,x)=>a+Number(x.dataset.s),0);
-  $('gTotal').textContent = fmt(t);
-  $('gValor').value = t ? t.toLocaleString('es-CO').replace(/,/g,'.') : '';
+  document.querySelectorAll('.gF').forEach(x => { const w = document.querySelector(`.gR[data-id="${x.dataset.id}"]`); if(w) show(w, x.checked); });
+  const marc = [...document.querySelectorAll('.gF:checked')];
+  const t = marc.reduce((a,x)=>a+Number(x.dataset.s),0);
+  const r = marc.reduce((a,x)=>a+(retDe(x.dataset.id)?.valor||0),0);
+  $('gTotal').textContent = fmt(t); $('gRetT').textContent = fmt(r); $('gNeto').textContent = fmt(t-r);
+  $('gValor').value = t ? (t-r).toLocaleString('es-CO').replace(/,/g,'.') : '';
 }
 $('gValor').addEventListener('input', e => { const n=num(e.target.value); e.target.value = n? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
 function porBanco(){ return ['ahorros','corriente'].includes($('gCuenta').selectedOptions[0]?.dataset.t); }
@@ -708,19 +732,28 @@ $('gForm').onsubmit = ev => {
   const total = [...document.querySelectorAll('.gF:checked')].reduce((a,x)=>a+Number(x.dataset.s),0);
   const valor = num($('gValor').value);
   if(!ids.length) return msg($('gMsg'),'Marque al menos una factura.');
-  if(valor !== total) return msg($('gMsg'),`El valor pagado (${fmt(valor)}) no es igual a la suma de las facturas marcadas (${fmt(total)}). Los abonos parciales todavía no se registran aquí.`);
+  const rets = {}; let retTot = 0, ajustada = false;
+  for(const id of ids){ const r = retDe(id); if(!r) continue;
+    const f = GP.facturas.find(f=>f.id===id);
+    if(r.concepto==='ninguno' && r.valor) return msg($('gMsg'),`En ${f.fp||f.numero} escogió «Sin retención»: el valor retenido debe ser 0.`);
+    if(r.valor >= Number(f.saldo)) return msg($('gMsg'),`La retención de ${f.fp||f.numero} no puede ser igual o mayor que su saldo.`);
+    if(r.valor !== r.sugerido || r.concepto !== f.ret?.sugerido) ajustada = true;
+    rets[id] = { concepto:r.concepto, valor:r.valor }; retTot += r.valor; }
+  if(valor !== total - retTot) return msg($('gMsg'),`El valor pagado (${fmt(valor)}) no es igual al neto de las facturas marcadas (${fmt(total-retTot)}: saldo ${fmt(total)} menos retención ${fmt(retTot)}). Si pagó otro valor, revise la retención; los abonos parciales todavía no se registran aquí.`);
   if(!$('gFecha').value || $('gFecha').value > GCTX.hoy) return msg($('gMsg'),'Revise la fecha del pago.');
   const b = porBanco();
   if(b && !$('gDest').value) return msg($('gMsg'),'Falta la cuenta del proveedor.');
   if(b && $('gDest').selectedOptions[0].dataset.v!=='1') return msg($('gMsg'),'La cuenta del proveedor no está verificada.');
   if(b && !$('gSop').files?.length) return msg($('gMsg'),'Adjunte el soporte de la transferencia.');
   GPEND = { facturas:ids, valor, fecha_pago:$('gFecha').value, cuenta_id:Number($('gCuenta').value), cuenta_destino_id: b ? Number($('gDest').value) : null,
-    referencia:$('gRef').value.trim(), observacion:$('gObs').value.trim(), _soporte:b };
+    referencia:$('gRef').value.trim(), observacion:$('gObs').value.trim(), retenciones:rets, _soporte:b };
   const filas = [['Proveedor',GP.nombre],['Paga',GP.sociedad],
     ['Facturas',[...document.querySelectorAll('.gF:checked')].map(x=>{ const f=GP.facturas.find(f=>f.id===Number(x.dataset.id)); return (f.numero||'')+(f.fp?' ('+f.fp+')':''); }).join(', ')],
     ['Fecha',fecha(GPEND.fecha_pago)],['Pagó con',$('gCuenta').selectedOptions[0].textContent]];
   if(b) filas.push(['Cuenta del proveedor',$('gDest').selectedOptions[0].textContent],['Soporte',$('gSop').files[0].name]);
   if(GPEND.referencia) filas.push(['Referencia',GPEND.referencia]);
+  filas.push(['Saldo de las facturas',fmt(total)]);
+  filas.push(['Retención en la fuente', retTot ? fmt(retTot) + (ajustada?' (ajustada a mano)':'') : 'Sin retención' + (ajustada?' (ajustada a mano)':'')]);
   filas.push(['Valor pagado',fmt(valor)]);
   $('gConfT').innerHTML = filas.map(([a,v])=>`<tr><td class="muted">${a}</td><td class="r"><b>${esc(v)}</b></td></tr>`).join('');
   msg($('gConfMsg'), GCTX.es_prueba ? 'Comprobante de PRUEBA: no cambia saldos.' : '', true);
