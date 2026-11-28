@@ -97,7 +97,7 @@
   <!-- App -->
   <section id="vApp" class="hide">
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <div class="tabs"><button id="tRec" class="on">Registrar pago</button><button id="tList">Consultar recibos</button><button id="tCaja">Dinero en poder</button></div>
+    <div class="tabs"><button id="tRec" class="on">Registrar pago</button><button id="tList">Consultar recibos</button><button id="tCaja">Dinero en poder</button><button id="tPag" class="hide">Pagos</button></div>
 
     <div id="pRec">
       <div id="selK">
@@ -163,8 +163,54 @@
     </div>
 
     <div id="pCaja" class="hide"><div id="listaC" class="muted">Cargando…</div></div>
+
+    <!-- Pagos a proveedores (comprobante de egreso al instante; decisión de Luis 2026-11-28) -->
+    <div id="pPag" class="hide">
+      <div id="gBanner" class="banner hide"><b>Modo prueba.</b> Los comprobantes de egreso salen de prueba (serie P) y no cambian saldos: la hoja «Egresos» sigue siendo la oficial.</div>
+      <div id="gSel">
+        <input id="gBuscar" placeholder="Buscar proveedor">
+        <div style="height:10px"></div>
+        <div id="gLista"></div>
+      </div>
+      <div id="gDet" class="hide">
+        <div class="card">
+          <button class="btn2" id="gVolver" style="display:block;margin:0 auto 10px;padding:10px 18px;font-size:15px">← Cambiar proveedor</button>
+          <h2 id="gTit" style="font-size:20px;text-align:center;margin:4px 0 4px;line-height:1.25"></h2>
+          <div class="muted" id="gSub" style="text-align:center"></div>
+        </div>
+        <form class="card" id="gForm" autocomplete="off">
+          <h2>Facturas que paga</h2>
+          <div class="muted">Marque una o varias. El valor pagado debe ser igual a la suma de sus saldos.</div>
+          <div id="gFacts"></div>
+          <div style="display:flex;justify-content:space-between;margin-top:8px"><span class="muted">Total marcado</span><span class="amt" id="gTotal">0 COP</span></div>
+          <label for="gValor">Valor pagado (COP)</label>
+          <input id="gValor" inputmode="numeric" placeholder="0">
+          <div class="row">
+            <div><label for="gFecha">Fecha del pago</label><input id="gFecha" type="date"></div>
+            <div><label for="gCuenta">Pagó con</label><select id="gCuenta"></select></div>
+          </div>
+          <div id="gDestW">
+            <label for="gDest">Cuenta del proveedor</label>
+            <select id="gDest"></select>
+            <div id="gDestMsg"></div>
+          </div>
+          <div id="gSopW">
+            <label for="gSop">Soporte de la transferencia (obligatorio)</label>
+            <input id="gSop" type="file" accept="image/jpeg,image/png,application/pdf">
+            <div class="muted" style="font-size:12.5px">Captura o PDF del comprobante del banco. Va en el mismo archivo del comprobante de egreso.</div>
+          </div>
+          <label for="gRef">Referencia o comprobante del banco (opcional)</label>
+          <input id="gRef" maxlength="120" placeholder="Ej.: Comprobante Bancolombia 0000001342">
+          <label for="gObs">Observaciones (opcional; salen en el comprobante)</label>
+          <input id="gObs" maxlength="200">
+          <div id="gMsg"></div>
+          <div style="height:12px"></div>
+          <button class="btn" type="submit">Revisar</button>
+        </form>
+      </div>
+    </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-25 · 2:35 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-28 · 7:00 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -173,6 +219,14 @@
   <div id="confMsg"></div>
   <div style="height:12px"></div>
   <div class="row"><button class="btn2" id="cNo">Corregir</button><button class="btn" id="cSi">Emitir recibo</button></div>
+</div></div>
+
+<div class="modal hide" id="mPag"><div class="card">
+  <h2>Confirme el pago</h2>
+  <table id="gConfT"></table>
+  <div id="gConfMsg"></div>
+  <div style="height:12px"></div>
+  <div class="row"><button class="btn2" id="gNo">Corregir</button><button class="btn" id="gSi">Emitir comprobante</button></div>
 </div></div>
 
 <div class="modal hide" id="mAnul"><div class="card">
@@ -249,6 +303,7 @@ async function iniciar(){
   MEDIOS = Object.fromEntries((CTX.medios||[]).map(m=>[m.codigo,m]));
   $('medio').innerHTML = (CTX.medios||[]).map(m=>`<option value="${esc(m.codigo)}">${esc(m.nombre)}</option>`).join('');
   pintaContratos();
+  show($('tPag'), CTX.rol==='admin');
 }
 
 function pintaContratos(){
@@ -429,13 +484,15 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); });
+  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); });
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
+  if(cual==='tPag') cargaPagos();
 }
 $('tRec').onclick = () => tab('tRec');
 $('tList').onclick = () => tab('tList');
 $('tCaja').onclick = () => tab('tCaja');
+$('tPag').onclick = () => tab('tPag');
 
 // ---------- Dinero en poder del cobrador y entregas ----------
 async function procesarEntrega(id, soloPdf){
@@ -568,6 +625,151 @@ $('aSi').onclick = async () => {
   $('aSi').disabled = false;
   if(error) return msg($('anulMsg'), limpiaErr(error));
   show($('mAnul'),false); try { await procesarRecibo(ANUL, true, true); } catch(e) {} cargaRecibos();
+};
+
+// ---------- Pagos a proveedores (comprobante de egreso al instante) ----------
+let GCTX = null, GP = null, GPEND = null;
+const TIPOS_CXP = { factura:'Factura', cuenta_cobro:'Cuenta de cobro', documento_soporte:'Documento soporte', corte_obra:'Corte de obra' };
+const TIPOS_CTA = { ahorros:'Ahorros', corriente:'Corriente', tarjeta_credito:'Tarjeta de crédito', tarjeta_debito:'Tarjeta débito', caja:'Efectivo' };
+async function cargaPagos(){
+  const { data, error } = await sb.rpc('pg_contexto');
+  if(error){ $('gLista').innerHTML = `<div class="msg err">${esc(limpiaErr(error))}</div>`; return; }
+  GCTX = data; show($('gBanner'), !!GCTX.es_prueba);
+  if(GP){ const p = GCTX.proveedores.find(x=>x.tercero_id===GP.tercero_id && x.sociedad===GP.sociedad); if(p){ GP = p; pintaProveedor(); } else volverPagos(); }
+  pintaProveedores();
+}
+function pintaProveedores(){
+  const q = $('gBuscar').value.trim().toLowerCase();
+  const l = (GCTX?.proveedores||[]).filter(p => !q || [p.nombre,p.doc,p.sociedad,(p.facturas||[]).map(f=>f.numero+' '+(f.fp||'')).join(' ')].join(' ').toLowerCase().includes(q));
+  $('gLista').innerHTML = l.length ? l.map((p,i)=>`
+    <button class="k" data-i="${GCTX.proveedores.indexOf(p)}"><div><b>${esc(p.nombre)}</b>
+      <div class="s">${esc(p.sociedad)} · ${p.facturas.length} ${p.facturas.length===1?'factura':'facturas'}</div></div>
+      <div class="amt debe">${fmt(p.facturas.reduce((a,f)=>a+Number(f.saldo),0))}</div></button>`).join('')
+    : '<div class="muted">No hay facturas pendientes de pago.</div>';
+  $('gLista').querySelectorAll('.k').forEach(b => b.onclick = () => { GP = GCTX.proveedores[Number(b.dataset.i)]; pintaProveedor(); });
+}
+$('gBuscar').addEventListener('input', pintaProveedores);
+function volverPagos(){ GP = null; show($('gSel'),true); show($('gDet'),false); msg($('gMsg'),''); }
+$('gVolver').onclick = volverPagos;
+function pintaProveedor(){
+  show($('gSel'),false); show($('gDet'),true);
+  const soc = (GCTX.sociedades||[]).find(s=>s.codigo===GP.sociedad);
+  $('gTit').textContent = GP.nombre;
+  $('gSub').textContent = `Paga: ${soc?.nombre||GP.sociedad}` + (GP.whatsapp ? ` · WhatsApp ****${GP.whatsapp}` : ' · sin WhatsApp registrado');
+  $('gFacts').innerHTML = GP.facturas.map(f=>`
+    <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:14px;margin:10px 0;cursor:pointer">
+      <input type="checkbox" class="gF" data-id="${f.id}" data-s="${Number(f.saldo)}" style="width:22px;height:22px;flex:none;margin-top:2px">
+      <span style="flex:1;min-width:0"><b>${esc(TIPOS_CXP[f.tipo]||f.tipo)} ${esc(f.numero||'')}</b>${f.fp?` <span class="muted">(${esc(f.fp)})</span>`:''}<br>
+      <span class="muted">${fecha(f.fecha)}${f.vence?' · vence '+fecha(f.vence):''}${Number(f.saldo)<Number(f.neto)?' · abonada, total '+fmt(f.neto):''}</span><br>
+      <span class="muted" style="font-size:12.5px">${esc(String(f.descripcion||'').slice(0,140))}</span></span>
+      <span class="amt">${fmt(f.saldo)}</span></label>`).join('');
+  document.querySelectorAll('.gF').forEach(x => x.onchange = sumaFacturas);
+  $('gFecha').value = GCTX.hoy; $('gFecha').max = GCTX.hoy;
+  const cs = (GCTX.cuentas||[]).filter(c => c.sociedad===GP.sociedad || c.de_luis);
+  $('gCuenta').innerHTML = cs.map(c=>`<option value="${c.id}" data-t="${c.tipo}">${c.de_luis && c.sociedad!==GP.sociedad ? 'Luis · ' : ''}${esc(TIPOS_CTA[c.tipo]||c.tipo)} ${esc(c.ultimos4 ? '****'+c.ultimos4 : c.codigo)}</option>`).join('');
+  $('gDest').innerHTML = GP.cuentas.length ? GP.cuentas.map(c=>`<option value="${c.id}" data-v="${c.verificada?1:0}">${esc(c.banco)} ${esc(TIPOS_CTA[c.tipo]||c.tipo)} ****${esc(c.ultimos4)}${c.verificada?' · verificada':' · SIN VERIFICAR'}</option>`).join('')
+    : '<option value="">El proveedor no tiene cuenta registrada</option>';
+  ['gValor','gRef','gObs'].forEach(id=>$(id).value=''); $('gSop').value=''; $('gTotal').textContent = fmt(0); msg($('gMsg'),'');
+  pintaMedioPago();
+}
+function sumaFacturas(){
+  const t = [...document.querySelectorAll('.gF:checked')].reduce((a,x)=>a+Number(x.dataset.s),0);
+  $('gTotal').textContent = fmt(t);
+  $('gValor').value = t ? t.toLocaleString('es-CO').replace(/,/g,'.') : '';
+}
+$('gValor').addEventListener('input', e => { const n=num(e.target.value); e.target.value = n? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
+function porBanco(){ return ['ahorros','corriente'].includes($('gCuenta').selectedOptions[0]?.dataset.t); }
+function pintaMedioPago(){
+  const b = porBanco(); show($('gDestW'), b); show($('gSopW'), b);
+  const o = $('gDest').selectedOptions[0];
+  if(b && o && o.value && o.dataset.v!=='1'){
+    $('gDestMsg').innerHTML = `<div class="msg err">Esta cuenta no está verificada: la base no deja pagarle. Verifíquela solo si está seguro de que es del proveedor (certificación bancaria, factura que la imprime o confirmación directa).<br><button class="link" id="gVerif" type="button">La verifico yo: es del proveedor</button></div>`;
+    $('gVerif').onclick = verificarCuenta;
+  } else if(b && (!o || !o.value)) {
+    $('gDestMsg').innerHTML = '<div class="msg err">El proveedor no tiene cuenta registrada: pídale la certificación bancaria antes de pagar por banco.</div>';
+  } else $('gDestMsg').innerHTML = '';
+}
+$('gCuenta').onchange = pintaMedioPago; $('gDest').onchange = pintaMedioPago;
+async function verificarCuenta(){
+  const o = $('gDest').selectedOptions[0];
+  if(!confirm(`¿Confirma que la cuenta ${o.textContent.replace(' · SIN VERIFICAR','')} es de ${GP.nombre}? Queda verificada a su nombre.`)) return;
+  const { error } = await sb.rpc('rc_verificar_cuenta_pago', { p_id:Number(o.value), p_nota:`Verificada por Luis desde el formulario «Pagos» el ${GCTX.hoy}.` });
+  if(error) return msg($('gMsg'), limpiaErr(error));
+  const id = o.value; await cargaPagos(); $('gDest').value = id; pintaMedioPago();
+  msg($('gMsg'),'Cuenta verificada.',true);
+}
+$('gForm').onsubmit = ev => {
+  ev.preventDefault(); msg($('gMsg'),'');
+  const ids = [...document.querySelectorAll('.gF:checked')].map(x=>Number(x.dataset.id));
+  const total = [...document.querySelectorAll('.gF:checked')].reduce((a,x)=>a+Number(x.dataset.s),0);
+  const valor = num($('gValor').value);
+  if(!ids.length) return msg($('gMsg'),'Marque al menos una factura.');
+  if(valor !== total) return msg($('gMsg'),`El valor pagado (${fmt(valor)}) no es igual a la suma de las facturas marcadas (${fmt(total)}). Los abonos parciales todavía no se registran aquí.`);
+  if(!$('gFecha').value || $('gFecha').value > GCTX.hoy) return msg($('gMsg'),'Revise la fecha del pago.');
+  const b = porBanco();
+  if(b && !$('gDest').value) return msg($('gMsg'),'Falta la cuenta del proveedor.');
+  if(b && $('gDest').selectedOptions[0].dataset.v!=='1') return msg($('gMsg'),'La cuenta del proveedor no está verificada.');
+  if(b && !$('gSop').files?.length) return msg($('gMsg'),'Adjunte el soporte de la transferencia.');
+  GPEND = { facturas:ids, valor, fecha_pago:$('gFecha').value, cuenta_id:Number($('gCuenta').value), cuenta_destino_id: b ? Number($('gDest').value) : null,
+    referencia:$('gRef').value.trim(), observacion:$('gObs').value.trim(), _soporte:b };
+  const filas = [['Proveedor',GP.nombre],['Paga',GP.sociedad],
+    ['Facturas',[...document.querySelectorAll('.gF:checked')].map(x=>{ const f=GP.facturas.find(f=>f.id===Number(x.dataset.id)); return (f.numero||'')+(f.fp?' ('+f.fp+')':''); }).join(', ')],
+    ['Fecha',fecha(GPEND.fecha_pago)],['Pagó con',$('gCuenta').selectedOptions[0].textContent]];
+  if(b) filas.push(['Cuenta del proveedor',$('gDest').selectedOptions[0].textContent],['Soporte',$('gSop').files[0].name]);
+  if(GPEND.referencia) filas.push(['Referencia',GPEND.referencia]);
+  filas.push(['Valor pagado',fmt(valor)]);
+  $('gConfT').innerHTML = filas.map(([a,v])=>`<tr><td class="muted">${a}</td><td class="r"><b>${esc(v)}</b></td></tr>`).join('');
+  msg($('gConfMsg'), GCTX.es_prueba ? 'Comprobante de PRUEBA: no cambia saldos.' : '', true);
+  show($('mPag'),true);
+};
+$('gNo').onclick = () => show($('mPag'),false);
+async function leerArchivo(input){
+  const f = input.files?.[0]; if(!f) return null;
+  if(!['image/jpeg','image/png','application/pdf'].includes(f.type)) throw new Error('El soporte debe ser una foto (JPG o PNG) o un PDF.');
+  let blob = f, mime = f.type;
+  if(f.type!=='application/pdf' && f.size > 2*1024*1024){
+    const img = await createImageBitmap(f); const k = Math.min(1, 1600/Math.max(img.width,img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    blob = await new Promise(r=>c.toBlob(r,'image/jpeg',0.85)); mime = 'image/jpeg';
+  }
+  if(blob.size > 8*1024*1024) throw new Error('El soporte supera 8 MB.');
+  const b64 = await new Promise((ok,ko)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(',')[1]); r.onerror=ko; r.readAsDataURL(blob); });
+  return { mime, base64:b64, nombre:f.name };
+}
+async function procesarEgreso(id, extra){
+  const { data:{ session } } = await sb.auth.getSession();
+  const r = await fetch(SB_URL + '/functions/v1/comprobante-ce', { method:'POST',
+    headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + session.access_token, 'apikey': SB_KEY },
+    body: JSON.stringify({ id, ...(extra||{}) }) });
+  const j = await r.json().catch(()=>({ error:'Respuesta inválida' }));
+  if(!r.ok || j.error) throw new Error(j.error || ('Error ' + r.status));
+  return j;
+}
+$('gSi').onclick = async () => {
+  $('gSi').disabled = true;
+  const p = { ...GPEND }; delete p._soporte;
+  try { if(GPEND._soporte){ p.soporte = await leerArchivo($('gSop')); if(!p.soporte) throw new Error('Falta el soporte.'); } }
+  catch(e){ $('gSi').disabled = false; return msg($('gConfMsg'), e.message); }
+  const { data, error } = await sb.rpc('pg_emitir', { p });
+  $('gSi').disabled = false;
+  if(error) return msg($('gConfMsg'), limpiaErr(error));
+  show($('mPag'),false);
+  const prov = GP;
+  msg($('gMsg'), `Comprobante ${data.codigo} emitido${data.es_prueba?' (prueba)':''}. Generando el PDF…`, true);
+  let res = null;
+  try { res = await procesarEgreso(data.id); } catch(e){ return msg($('gMsg'), `Comprobante ${data.codigo} emitido, pero el PDF falló: ${e.message}.`); }
+  await cargaPagos();
+  if(!GP) { show($('gSel'),false); show($('gDet'),true); $('gFacts').innerHTML=''; $('gTit').textContent = prov.nombre; $('gSub').textContent = 'Facturas pagadas'; $('gForm').querySelectorAll('input,select,button').forEach(x=>x.disabled=false); }
+  $('gMsg').innerHTML = `<div class="msg ok">Comprobante ${esc(data.codigo)} emitido${data.es_prueba?' (prueba)':''}.<br>
+    <a href="${esc(res.url)}" target="_blank" rel="noopener">Ver PDF</a>${res.drive?` · <a href="${esc(res.drive)}" target="_blank" rel="noopener">En Drive</a>`:' · Drive: queda en cola'}<br>
+    <button class="btn2" id="gEnviar" type="button" style="margin-top:8px">Enviar al proveedor por WhatsApp${data.es_prueba?' (prueba: le llega a usted)':''}</button></div>`;
+  $('gEnviar').onclick = async () => {
+    $('gEnviar').disabled = true;
+    try { const r2 = await procesarEgreso(data.id, { enviarProveedor:true });
+      $('gEnviar').outerHTML = `<div>${esc(r2.envio?.estado==='enviado' ? 'Enviado por WhatsApp a ' + (r2.envio.a||'') + ' (' + r2.envio.para + ').' : r2.envio?.estado==='ya_enviado' ? 'Ya se había enviado.' : 'No enviado: ' + (r2.envio?.error||''))}</div>`;
+    } catch(e){ $('gEnviar').disabled = false; alert(e.message); }
+  };
 };
 
 // ---------- Arranque ----------
