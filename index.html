@@ -12,7 +12,8 @@
 <link rel="apple-touch-icon" href="app/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="app/icono-192.png">
 <style>
-  :root{color-scheme:dark;--bg:#111513;--card:#1a201d;--field:#222a26;--ink:#e7ece9;--muted:#9aa6a0;--line:#2e3732;--head:#16382b;--brand:#2f9a6c;--brand2:#1d3a2d;--brandtx:#7fd6ad;--warn:#f2b65c;--warnbg:#3a2c12;--warnline:#5c4520;--bad:#ff8f86;--badbg:#3e1f1c}
+  :root{color-scheme:dark;--bg:#111513;--card:#1a201d;--field:#222a26;--ink:#e7ece9;--muted:#9aa6a0;--line:#2e3732;--head:#16382b;--brand:#2f9a6c;--brand2:#1d3a2d;--brandtx:#7fd6ad;--warn:#f2b65c;--warnbg:#3a2c12;--warnline:#5c4520;--bad:#ff8f86;--badbg:#3e1f1c;--ing:#2f9a6c;--ingtx:#7fd6ad;--egr:#c8443a;--egrtx:#ff9a8f}
+  body.egr{--head:#3d1916;--brand:#c8443a;--brand2:#3e1f1c;--brandtx:#ff9a8f}
   *{box-sizing:border-box}
   body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.4}
   header{background:var(--head);color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;z-index:5}
@@ -32,7 +33,10 @@
   .ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);padding:6px 10px;font-size:13px}
   .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
   .tabs button{flex:1 1 40%;background:var(--card);border:1px solid var(--line);color:var(--muted);font-weight:600}
-  .tabs button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .tabs button{color:var(--ingtx);border-color:var(--ing)}
+  .tabs button.on{background:var(--ing);color:#fff;border-color:var(--ing)}
+  .tabs button.egr{color:var(--egrtx);border-color:var(--egr)}
+  .tabs button.egr.on{background:var(--egr);color:#fff}
   .k{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--card);color:var(--ink);width:100%;text-align:left}
   .k b{font-size:15px}.k .s{font-size:13px;color:var(--muted)}
   .k>div{min-width:0}.k .amt{white-space:normal;text-align:right;flex-shrink:0;max-width:45%}
@@ -48,7 +52,7 @@
   .chips button{background:var(--brand2);color:var(--brandtx);padding:7px 10px;font-size:13px;font-weight:600}
   .msg{border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0}
   .msg.err{background:var(--badbg);color:var(--bad)}
-  .msg.ok{background:var(--brand2);color:var(--brandtx)}
+  .msg.ok{background:#1d3a2d;color:#7fd6ad}
   .row{display:flex;gap:10px}.row>*{flex:1}
   .rec{display:grid;grid-template-columns:1fr auto;grid-template-areas:"num money" "chips chips" "ben ben" "meta meta";gap:4px 10px;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}
   .rec .num{grid-area:num;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;font-size:14px}.rec .money{grid-area:money;font-family:ui-monospace,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:16px;text-align:right;white-space:nowrap}
@@ -97,7 +101,7 @@
   <!-- App -->
   <section id="vApp" class="hide">
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="hide">Registrar egreso</button></div>
+    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button></div>
 
     <div id="pRec">
       <div id="selK">
@@ -210,7 +214,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-28 · 8:30 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-28 · 6:30 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -484,7 +488,7 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); });
+  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
   if(cual==='tPag') cargaPagos();
