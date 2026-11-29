@@ -222,7 +222,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 6:15 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 6:30 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -907,7 +907,11 @@ function pintaRevisar(){
       <select class="rCta hide" data-id="${e.id}" style="margin-top:6px"><option value="">¿Con qué cuenta o tarjeta pagó?</option>${cuentas.map(c=>`<option value="${c.id}"${c.id===e.cuenta_id?' selected':''}>${ctaTxt(c)}</option>`).join('')}</select>
       <div class="row" style="margin-top:6px"><button class="btn2 rAsig" data-id="${e.id}" type="button">Asignar y emitir</button><button class="btn2 rDesc" data-id="${e.id}" type="button">Descartar</button></div>
       <div class="rMsg" data-id="${e.id}"></div></div>`;
-  $('gRev').innerHTML = (rev.length ? `<div class="card"><h2>Comprobantes por revisar</h2>
+  const av = GCTX?.avisos_fp || [];
+  $('gRev').innerHTML = (av.length ? `<div class="card"><h2>Avisos de la sincronización de facturas</h2>
+    <div class="muted" style="font-size:12.5px">La hoja «Facturas por pagar» se copia sola a la base cada 15 minutos. Estas facturas necesitan algo de usted o de Gustavo:</div>
+    ${av.map(a=>`<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:13.5px"><b>${esc(a.fp)}</b> · ${esc(a.detalle||a.accion)}</div>`).join('')}</div>` : '')
+    + (rev.length ? `<div class="card"><h2>Comprobantes por revisar</h2>
     <div class="muted" style="font-size:12.5px">Llegaron a la carpeta «Pagos» y no se pudieron cruzar solos. Escoja a qué pago o factura corresponden, o descártelos.</div>${rev.map(fila).join('')}</div>` : '')
     + (esperan.length ? `<div class="card"><h2>Pagos de contado esperando la factura</h2>
     <div class="muted" style="font-size:12.5px">Cuando llegue la factura, el comprobante de egreso se emite solo. Si a los 2 días no ha llegado, pasa a «Por revisar».</div>${esperan.map(fila).join('')}</div>` : '');
