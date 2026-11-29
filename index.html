@@ -214,13 +214,13 @@
           <div id="gMsg"></div>
           <div style="height:12px"></div>
           <button class="btn" type="button" id="gPagar">Pagar en el banco</button>
-          <div class="muted" id="gPagarAyuda" style="font-size:12.5px;margin:6px 0 10px">Deja el pago listo, copia la cuenta del proveedor y abre la app del banco. Después comparta el comprobante a la carpeta «Pagos» o súbalo arriba, en «Pagos por confirmar».</div>
+          <div class="muted" id="gPagarAyuda" style="font-size:12.5px;margin:6px 0 10px">Deja el pago listo, copia la cuenta del proveedor y abre la app del banco. Después suba el comprobante arriba, en «Pagos por confirmar».</div>
           <button class="btn2" type="submit" style="width:100%">Ya pagué: registrar con el soporte</button>
         </form>
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 12:45 a. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 7:50 a. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -247,7 +247,7 @@
   <button class="btn" id="pAbrir" type="button">Copiar cuenta y abrir la app</button>
   <div style="height:8px"></div>
   <div class="row"><button class="btn2" id="pCopVal" type="button">Copiar valor</button><button class="btn2" id="pCerrar" type="button">Cerrar</button></div>
-  <p class="muted" style="font-size:12.5px;margin:8px 0 0">Al terminar, en la app toque «Compartir» en el comprobante y guárdelo en Drive, carpeta «0. Documentos entrantes/Pagos». También puede subirlo aquí en «Pagos por confirmar».</p>
+  <p class="muted" style="font-size:12.5px;margin:8px 0 0">Al terminar, guarde el comprobante (captura o «Compartir»). Para volver al formulario use el botón de apps recientes del celular (no «atrás»): así no tiene que devolverse página por página. Aquí lo espera el pago en «Pagos por confirmar».</p>
 </div></div>
 
 <div class="modal hide" id="mAnul"><div class="card">
@@ -848,7 +848,7 @@ $('pCopVal').onclick = async () => msg($('pPrepMsg'), await copiar(GPREP.valor) 
 $('pCerrar').onclick = () => show($('mPrep'), false);
 $('pAbrir').onclick = async () => {
   const g = GPREP, d = g.destino || {};
-  if(d.tipo==='portal'){ await copiar(g.valor); window.open(d.url, '_blank', 'noopener'); return; }
+  if(d.tipo==='portal'){ await copiar(g.valor); show($('mPrep'), false); window.open(d.url, 'portal_pago'); return; }
   const ok = await copiar(d.numero || '');
   msg($('pPrepMsg'), ok ? `Cuenta ${d.numero} copiada. Valor: ${fmt(g.valor)}.` : 'No se pudo copiar la cuenta: escríbala a mano.', ok);
   if(!g.canal) return;
@@ -856,8 +856,11 @@ $('pAbrir').onclick = async () => {
   if(and && g.canal.android){
     // Abre la app instalada; si no abre, el navegador va a la página del banco.
     location.href = `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${g.canal.android};` + (g.canal.web ? `S.browser_fallback_url=${encodeURIComponent(g.canal.web)};` : '') + 'end';
-  } else if(g.canal.web) window.open(g.canal.web, '_blank', 'noopener');
+  } else if(g.canal.web) window.open(g.canal.web, 'portal_pago');
+  show($('mPrep'), false);
 };
+// Al volver del banco o del portal, la pestaña se refresca sola y muestra el pago en «Pagos por confirmar».
+document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible' && !$('pPag').classList.contains('hide') && GCTX) cargaPagos(); });
 // Pagos preparados que esperan el soporte del banco
 function pintaPendientes(){
   const l = GCTX?.preparados || [];
@@ -866,8 +869,9 @@ function pintaPendientes(){
     ${l.map(g=>`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px">
       <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(g.proveedor)}</b><span class="amt">${fmt(g.valor)}</span></div>
       <div class="muted" style="font-size:12.5px">N.º ${Number(g.id)} · ${esc(g.sociedad)} · ${esc((g.facturas||[]).join(', '))} · ${esc(g.cuenta)}${g.es_prueba?' · prueba':''}</div>
-      ${['ahorros','corriente'].includes(g.tipo_cuenta) ? `<input type="file" class="pSop" data-id="${g.id}" accept="image/jpeg,image/png,application/pdf" style="margin-top:6px">` : ''}
-      <div class="row" style="margin-top:6px"><button class="btn2 pConf" data-id="${g.id}" data-b="${['ahorros','corriente'].includes(g.tipo_cuenta)?1:0}" type="button">Emitir comprobante</button><button class="btn2 pCanc" data-id="${g.id}" type="button">Cancelar</button></div>
+      ${(() => { const req = ['ahorros','corriente'].includes(g.tipo_cuenta) || g.destino_tipo==='portal';
+        return `<label style="margin-top:6px">Comprobante del ${g.destino_tipo==='portal'?'portal':'banco'}${req?' (obligatorio)':' (opcional)'}</label><input type="file" class="pSop" data-id="${g.id}" accept="image/jpeg,image/png,application/pdf">
+      <div class="row" style="margin-top:6px"><button class="btn2 pConf" data-id="${g.id}" data-b="${req?1:0}" type="button">Emitir comprobante</button>`; })()}<button class="btn2 pCanc" data-id="${g.id}" type="button">Cancelar</button></div>
       <div class="pMsg" data-id="${g.id}"></div></div>`).join('')}</div>`;
   document.querySelectorAll('.pConf').forEach(b => b.onclick = () => confirmarPreparado(Number(b.dataset.id), b.dataset.b==='1', b));
   document.querySelectorAll('.pCanc').forEach(b => b.onclick = async () => {
@@ -880,7 +884,7 @@ function pintaPendientes(){
 async function confirmarPreparado(id, banco, btn){
   const out = document.querySelector(`.pMsg[data-id="${id}"]`);
   let soporte = null;
-  try { if(banco){ soporte = await leerArchivo(document.querySelector(`.pSop[data-id="${id}"]`)); if(!soporte) throw new Error('Suba el comprobante del banco.'); } }
+  try { soporte = await leerArchivo(document.querySelector(`.pSop[data-id="${id}"]`)); if(banco && !soporte) throw new Error('Suba el comprobante del pago.'); }
   catch(e){ return msg(out, e.message); }
   btn.disabled = true; msg(out, 'Emitiendo…', true);
   const { data, error } = await sb.rpc('pg_confirmar_preparado', { p:{ preparado_id:id, soporte } });
