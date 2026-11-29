@@ -54,6 +54,19 @@ export function analizar(texto: string) {
   return { valores: [...valores], ultimos4: [...ultimos4], referencia: ref ? `Comprobante del banco ${ref}` : null };
 }
 
+// PDF del CE, archivo en Drive: lo hace «comprobante-ce» con un boleto de un solo uso (nunca envía nada al proveedor).
+// Si falla, el formulario lo genera al abrir «Registrar egreso» (ce_lector en pg_contexto).
+async function pdfDelCe(comprobanteId: number) {
+  try {
+    const [t] = await sql`insert into privado.ticket_proceso (comprobante_id, solo_pdf) values (${comprobanteId}, true) returning token`;
+    const key = Deno.env.get("SUPABASE_ANON_KEY")!;
+    await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/comprobante-ce`, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, apikey: key },
+      body: JSON.stringify({ id: comprobanteId, ticket: t.token }),
+    });
+  } catch (e) { console.error("pdfDelCe", e); }
+}
+
 Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}));
@@ -85,6 +98,7 @@ Deno.serve(async (req) => {
           if (!motivo) {
             const [{ r }] = await sql`select privado.fn_cruzar_entrante(${entranteId}) as r`;
             estado = r.estado;
+            if (estado === "procesado" && r.id) await pdfDelCe(Number(r.id));
           }
         } else estado = ya.estado;
         if (estado === "procesado") destino = procesados;
