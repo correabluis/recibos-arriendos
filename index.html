@@ -666,7 +666,7 @@ function pintaProveedor(){
   $('gFacts').innerHTML = GP.facturas.map(f=>`
     <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:14px;margin:10px 0;cursor:pointer">
       <input type="checkbox" class="gF" data-id="${f.id}" data-s="${Number(f.saldo)}" style="width:22px;height:22px;flex:none;margin-top:2px">
-      <span style="flex:1;min-width:0"><b>${esc(TIPOS_CXP[f.tipo]||f.tipo)} ${esc(f.numero||'')}</b>${f.fp?` <span class="muted">(${esc(f.fp)})</span>`:''}<br>
+      <span style="flex:1;min-width:0"><b>${esc(TIPOS_CXP[f.tipo]||f.tipo)} ${esc(f.numero||'')}</b>${f.fp?` <span class="muted">(${esc(f.fp)})</span>`:''}${f.soporte?` · <a href="https://drive.google.com/file/d/${encodeURIComponent(f.soporte)}/view" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:var(--brand);font-weight:600;white-space:nowrap">Ver factura ↗</a>`:' · <span class="muted">sin archivo</span>'}<br>
       <span class="muted">${fecha(f.fecha)}${f.vence?' · vence '+fecha(f.vence):''}${Number(f.saldo)<Number(f.neto)?' · abonada, total '+fmt(f.neto):''}</span><br>
       <span class="muted" style="font-size:12.5px">${esc(String(f.descripcion||'').slice(0,140))}</span></span>
       <span class="amt">${fmt(f.saldo)}</span></label>${retHtml(f)}`).join('');
