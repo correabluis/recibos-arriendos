@@ -222,7 +222,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 4:00 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 6:15 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -891,23 +891,41 @@ async function pdfLector(){
   }
 }
 function pintaRevisar(){
+  // «Por revisar» y pagos de contado que esperan la factura (decisión de Luis 2026-11-29: el CE nace cuando llega la factura).
   const l = GCTX?.entrantes || [], pr = GCTX?.preparados || [];
-  $('gRev').innerHTML = !l.length ? '' : `<div class="card"><h2>Comprobantes por revisar</h2>
-    <div class="muted" style="font-size:12.5px">Llegaron a la carpeta «Pagos» y no se pudieron cruzar solos. Escoja a qué pago corresponden o descártelos.</div>
-    ${l.map(e=>`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px">
+  const facturas = (GCTX?.proveedores || []).flatMap(p => (p.facturas||[]).filter(f=>!f.preparado).map(f => ({ ...f, prov:p.nombre, soc:p.sociedad })));
+  const cuentas = (GCTX?.cuentas || []).filter(c => c.tipo !== 'caja');
+  const ctaTxt = c => `${c.de_luis?'Luis · ':c.sociedad+' · '}${esc(TIPOS_CTA[c.tipo]||c.tipo)} ****${esc(c.ultimos4 || (String(c.codigo).match(/(\d{4})$/)||[])[1] || c.codigo)}`;
+  const esperan = l.filter(e=>e.estado==='pendiente_factura'), rev = l.filter(e=>e.estado!=='pendiente_factura');
+  const fila = e => `<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px">
       <div><b>${esc(e.nombre||'Comprobante')}</b> · <a href="https://drive.google.com/file/d/${encodeURIComponent(e.drive_id)}/view" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600">Ver ↗</a></div>
-      <div class="muted" style="font-size:12.5px">${esc(e.motivo||'')}${(e.valores||[]).length?' · valores leídos: '+e.valores.map(fmt).join(', '):''}</div>
-      ${pr.length ? `<select class="rSel" data-id="${e.id}" style="margin-top:6px"><option value="">Escoja el pago…</option>${pr.map(g=>`<option value="${g.id}">N.º ${Number(g.id)} · ${esc(g.proveedor)} · ${fmt(g.valor)}</option>`).join('')}</select>` : '<div class="muted" style="font-size:12.5px;margin-top:6px">No hay pagos por confirmar para asignarlo.</div>'}
-      <div class="row" style="margin-top:6px">${pr.length?`<button class="btn2 rAsig" data-id="${e.id}" type="button">Asignar y emitir</button>`:''}<button class="btn2 rDesc" data-id="${e.id}" type="button">Descartar</button></div>
-      <div class="rMsg" data-id="${e.id}"></div></div>`).join('')}</div>`;
+      <div class="muted" style="font-size:12.5px">${esc(e.motivo||'')}${e.espera_hasta?' (hasta el '+fecha(String(e.espera_hasta).slice(0,10))+')':''}${(e.valores||[]).length?' · valores leídos: '+e.valores.map(fmt).join(', '):''}</div>
+      <select class="rSel" data-id="${e.id}" style="margin-top:6px"><option value="">Escoja el pago o la factura…</option>
+        ${pr.length?`<optgroup label="Pagos por confirmar">${pr.map(g=>`<option value="p${g.id}">N.º ${Number(g.id)} · ${esc(g.proveedor)} · ${fmt(g.valor)}</option>`).join('')}</optgroup>`:''}
+        ${facturas.length?`<optgroup label="Facturas por pagar (contado)">${facturas.map(f=>`<option value="f${f.id}">${esc(f.prov)} · ${esc(f.numero||'')} · ${fmt(f.saldo)} · ${esc(f.soc)}</option>`).join('')}</optgroup>`:''}
+      </select>
+      <select class="rCta hide" data-id="${e.id}" style="margin-top:6px"><option value="">¿Con qué cuenta o tarjeta pagó?</option>${cuentas.map(c=>`<option value="${c.id}"${c.id===e.cuenta_id?' selected':''}>${ctaTxt(c)}</option>`).join('')}</select>
+      <div class="row" style="margin-top:6px"><button class="btn2 rAsig" data-id="${e.id}" type="button">Asignar y emitir</button><button class="btn2 rDesc" data-id="${e.id}" type="button">Descartar</button></div>
+      <div class="rMsg" data-id="${e.id}"></div></div>`;
+  $('gRev').innerHTML = (rev.length ? `<div class="card"><h2>Comprobantes por revisar</h2>
+    <div class="muted" style="font-size:12.5px">Llegaron a la carpeta «Pagos» y no se pudieron cruzar solos. Escoja a qué pago o factura corresponden, o descártelos.</div>${rev.map(fila).join('')}</div>` : '')
+    + (esperan.length ? `<div class="card"><h2>Pagos de contado esperando la factura</h2>
+    <div class="muted" style="font-size:12.5px">Cuando llegue la factura, el comprobante de egreso se emite solo. Si a los 2 días no ha llegado, pasa a «Por revisar».</div>${esperan.map(fila).join('')}</div>` : '');
+  document.querySelectorAll('.rSel').forEach(sel => sel.onchange = () => show(document.querySelector(`.rCta[data-id="${sel.dataset.id}"]`), sel.value.startsWith('f')));
   document.querySelectorAll('.rAsig').forEach(b => b.onclick = async () => {
-    const id = Number(b.dataset.id), sel = document.querySelector(`.rSel[data-id="${id}"]`), out = document.querySelector(`.rMsg[data-id="${id}"]`);
-    if(!sel.value) return msg(out, 'Escoja el pago.');
-    const g = pr.find(x=>x.id===Number(sel.value));
-    if(!confirm(`¿Este comprobante es del pago n.º ${g.id} a ${g.proveedor} por ${fmt(g.valor)}? Se emite el comprobante de egreso.`)) return;
+    const id = Number(b.dataset.id), sel = document.querySelector(`.rSel[data-id="${id}"]`), cta = document.querySelector(`.rCta[data-id="${id}"]`), out = document.querySelector(`.rMsg[data-id="${id}"]`);
+    if(!sel.value) return msg(out, 'Escoja el pago o la factura.');
+    let rpc, args, txt;
+    if(sel.value.startsWith('p')){ const g = pr.find(x=>x.id===Number(sel.value.slice(1)));
+      rpc = 'pg_asignar_entrante'; args = { p_entrante:id, p_preparado:g.id }; txt = `del pago n.º ${g.id} a ${g.proveedor} por ${fmt(g.valor)}`; }
+    else { const f = facturas.find(x=>x.id===Number(sel.value.slice(1)));
+      if(!cta.value) return msg(out, 'Escoja con qué cuenta o tarjeta pagó.');
+      rpc = 'pg_asignar_entrante_factura'; args = { p_entrante:id, p_cxp:f.id, p_cuenta:Number(cta.value) }; txt = `de la factura ${f.numero||''} de ${f.prov} por ${fmt(f.saldo)}`; }
+    if(!confirm(`¿Este comprobante es ${txt}? Se emite el comprobante de egreso.`)) return;
     b.disabled = true;
-    const { error } = await sb.rpc('pg_asignar_entrante', { p_entrante:id, p_preparado:g.id });
+    const { data, error } = await sb.rpc(rpc, args);
     if(error){ b.disabled = false; return msg(out, limpiaErr(error)); }
+    if(data?.id) { try { await procesarEgreso(data.id); } catch(e){} }
     cargaPagos();
   });
   document.querySelectorAll('.rDesc').forEach(b => b.onclick = async () => {
