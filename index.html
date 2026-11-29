@@ -222,7 +222,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 6:40 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 6:55 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -909,7 +909,14 @@ function pintaRevisar(){
       <div class="rMsg" data-id="${e.id}"></div></div>`;
   const av = GCTX?.avisos_fp || [], ad = GCTX?.avisos_drive || [];
   const venc = ad.some(a => /token Google|invalid_grant/.test(a.error||''));
-  $('gRev').innerHTML = (ad.length ? `<div class="card"><h2>Comprobantes sin archivar en Drive</h2>
+  const af = GCTX?.avisos_facturas || [];
+  const mesTxt = p => new Date(p+'T12:00:00').toLocaleDateString('es-CO',{month:'long',year:'numeric'});
+  $('gRev').innerHTML = (af.length ? `<div class="card"><h2>Facturas de venta por revisar</h2>
+    <div class="muted" style="font-size:12.5px">Las facturas de Drive se enlazan solas a su cargo cuando todo cuadra. Estas no cuadraron:</div>
+    ${af.map(a=>`<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:13.5px"><b>${esc(a.contrato)}</b> · ${esc(mesTxt(a.periodo))} · ${a.tipo==='total_distinto'
+      ? `la factura ${esc(a.numero)} dice ${fmt(a.total_factura)} y el cargo ${fmt(a.total_cargo)}`
+      : `sin factura en Drive (cargo de ${fmt(a.total_cargo)})`}</div>`).join('')}</div>` : '')
+    + (ad.length ?`<div class="card"><h2>Comprobantes sin archivar en Drive</h2>
     <div class="muted" style="font-size:12.5px">${venc ? 'El permiso de Google se venció o se retiró: pídale a Claude un enlace nuevo de autorización. ' : ''}Se reintentan solos cada 30 minutos.</div>
     ${ad.map(a=>`<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:13.5px"><b>${esc(a.codigo)}</b>${a.anulado?' (anulado)':''} · ${esc(a.error||'pendiente')}</div>`).join('')}</div>` : '')
     + (av.length ?`<div class="card"><h2>Avisos de la sincronización de facturas</h2>
