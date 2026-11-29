@@ -220,7 +220,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 12:45 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 12:50 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -856,7 +856,8 @@ $('pAbrir').onclick = async () => {
   if(and && g.canal.android){
     // Abre la app instalada; si no abre, el navegador va a la página del banco.
     // Chrome no deja abrir directo la pantalla de inicio de las apps del banco; la Play Store sí la abre («market://launch»).
-    location.href = `intent://launch?id=${g.canal.android}#Intent;scheme=market;package=com.android.vending;` + (g.canal.web ? `S.browser_fallback_url=${encodeURIComponent(g.canal.web)};` : '') + 'end';
+    // Si la Play Store no la abre sola, queda en la ficha de la app con el botón «Abrir» (un toque más), no en la web del banco.
+    location.href = `intent://launch?id=${g.canal.android}#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=' + g.canal.android)};end`;
   } else if(g.canal.web) window.open(g.canal.web, 'portal_pago');
   show($('mPrep'), false);
 };
