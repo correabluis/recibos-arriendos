@@ -220,7 +220,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 12:30 a. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 12:45 a. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -740,11 +740,11 @@ $('gValor').addEventListener('input', e => { const n=num(e.target.value); e.targ
 function porBanco(){ return ['ahorros','corriente'].includes($('gCuenta').selectedOptions[0]?.dataset.t); }
 function porTarjeta(){ return $('gCuenta').selectedOptions[0]?.dataset.t === 'tarjeta_credito'; }
 function pintaDestinos(){
-  // Banco: cuentas bancarias del proveedor. Tarjeta de crédito: su portal de pago (si lo tiene).
+  // Banco: cuentas bancarias o portal de pago (PSE) del proveedor. Tarjeta de crédito: solo su portal.
   const prev = $('gDest').value, t = porTarjeta();
-  const cs = (GP?.cuentas||[]).filter(c => t ? c.tipo==='portal' : c.tipo!=='portal');
+  const cs = (GP?.cuentas||[]).filter(c => !t || c.tipo==='portal');
   $('gDest').innerHTML = cs.length ? cs.map(c=> c.tipo==='portal'
-      ? `<option value="${c.id}" data-v="1">Portal de pago · ${esc(String(c.url||'').replace(/^https:\/\//,'').slice(0,50))}</option>`
+      ? `<option value="${c.id}" data-v="${c.verificada?1:0}">Portal de pago · ${esc(String(c.url||'').replace(/^https:\/\/(www\.)?/,'').split('/')[0])}${c.verificada?' · verificado':' · SIN VERIFICAR'}</option>`
       : `<option value="${c.id}" data-v="${c.verificada?1:0}">${esc(c.banco)} ${esc(TIPOS_CTA[c.tipo]||c.tipo)} ****${esc(c.ultimos4)}${c.verificada?' · verificada':' · SIN VERIFICAR'}</option>`).join('')
     : `<option value="">${t ? 'El proveedor no tiene portal de pago registrado' : 'El proveedor no tiene cuenta registrada'}</option>`;
   if([...$('gDest').options].some(o=>o.value===prev)) $('gDest').value = prev;
@@ -752,7 +752,7 @@ function pintaDestinos(){
 function pintaMedioPago(){
   pintaDestinos();
   const b = porBanco(), t = porTarjeta(); show($('gDestW'), b || t); show($('gSopW'), b);
-  $('gDest').previousElementSibling.textContent = t ? 'Portal de pago del proveedor' : 'Cuenta del proveedor';
+  $('gDest').previousElementSibling.textContent = t ? 'Portal de pago del proveedor' : 'Cuenta o portal de pago del proveedor';
   show($('gPagar'), b || t); show($('gPagarAyuda'), b || t);
   const o = $('gDest').selectedOptions[0];
   if(b && o && o.value && o.dataset.v!=='1'){
