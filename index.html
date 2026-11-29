@@ -171,6 +171,8 @@
     <!-- Pagos a proveedores (comprobante de egreso al instante; decisión de Luis 2026-11-28) -->
     <div id="pPag" class="hide">
       <div id="gBanner" class="banner hide"><b>Modo prueba.</b> Los comprobantes de egreso salen de prueba (serie P) y no cambian saldos: la hoja «Egresos» sigue siendo la oficial.</div>
+      <div id="gLect"></div>
+      <div id="gRev"></div>
       <div id="gPend"></div>
       <div id="gSel">
         <input id="gBuscar" placeholder="Buscar proveedor">
@@ -214,13 +216,13 @@
           <div id="gMsg"></div>
           <div style="height:12px"></div>
           <button class="btn" type="button" id="gPagar">Pagar en el banco</button>
-          <div class="muted" id="gPagarAyuda" style="font-size:12.5px;margin:6px 0 10px">Deja el pago listo, copia la cuenta del proveedor y abre la app del banco. Después suba el comprobante arriba, en «Pagos por confirmar».</div>
+          <div class="muted" id="gPagarAyuda" style="font-size:12.5px;margin:6px 0 10px">Deja el pago listo, copia la cuenta del proveedor y abre la app del banco. Después guarde el comprobante en Drive, carpeta «0. Documentos entrantes/Pagos» (se lee solo en unos 5 minutos), o súbalo arriba en «Pagos por confirmar».</div>
           <button class="btn2" type="submit" style="width:100%">Ya pagué: registrar con el soporte</button>
         </form>
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 3:35 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 4:00 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -247,7 +249,7 @@
   <button class="btn" id="pAbrir" type="button">Copiar cuenta y abrir la app</button>
   <div style="height:8px"></div>
   <div class="row"><button class="btn2" id="pCopVal" type="button">Copiar valor</button><button class="btn2" id="pCerrar" type="button">Cerrar</button></div>
-  <p class="muted" style="font-size:12.5px;margin:8px 0 0">Al terminar, guarde el comprobante (captura o «Compartir»). Para volver al formulario use el botón de apps recientes del celular (no «atrás»): así no tiene que devolverse página por página. Aquí lo espera el pago en «Pagos por confirmar».</p>
+  <p class="muted" style="font-size:12.5px;margin:8px 0 0">Al terminar, en la app toque «Compartir» en el comprobante y guárdelo en Drive, carpeta «0. Documentos entrantes/Pagos»: se lee solo en unos 5 minutos. Para volver al formulario use el botón de apps recientes del celular (no «atrás»): así no tiene que devolverse página por página. Aquí lo espera el pago en «Pagos por confirmar».</p>
 </div></div>
 
 <div class="modal hide" id="mAnul"><div class="card">
@@ -655,7 +657,7 @@ const TIPOS_CTA = { ahorros:'Ahorros', corriente:'Corriente', tarjeta_credito:'T
 async function cargaPagos(){
   const { data, error } = await sb.rpc('pg_contexto');
   if(error){ $('gLista').innerHTML = `<div class="msg err">${esc(limpiaErr(error))}</div>`; return; }
-  GCTX = data; show($('gBanner'), !!GCTX.es_prueba); pintaPendientes();
+  GCTX = data; show($('gBanner'), !!GCTX.es_prueba); pintaPendientes(); pintaRevisar(); pdfLector();
   if(GP){ const p = GCTX.proveedores.find(x=>x.tercero_id===GP.tercero_id && x.sociedad===GP.sociedad); if(p){ GP = p; pintaProveedor(); } else volverPagos(); }
   pintaProveedores();
 }
@@ -866,6 +868,55 @@ $('pAbrir').onclick = async () => {
 };
 // Al volver del banco o del portal, la pestaña se refresca sola y muestra el pago en «Pagos por confirmar».
 document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible' && !$('pPag').classList.contains('hide') && GCTX) cargaPagos(); });
+
+// ---------- Comprobantes leídos de la carpeta de Drive «Pagos» (función leer-pagos, decisión de Luis 2026-11-29) ----------
+const LECT_HECHOS = new Set();
+async function pdfLector(){
+  // El lector emite el CE; aquí se genera su PDF, se archiva en Drive y queda el botón para enviarlo al proveedor.
+  const l = (GCTX?.ce_lector || []).filter(c => !LECT_HECHOS.has(c.id));
+  if(!l.length) return;
+  for(const c of l){
+    LECT_HECHOS.add(c.id);
+    const box = document.createElement('div'); box.className = 'card';
+    box.innerHTML = `<div class="msg ok">Comprobante ${esc(c.codigo)}${c.es_prueba?' (prueba)':''} emitido solo, con el comprobante que guardó en la carpeta «Pagos» (${esc(c.proveedor)}). Generando el PDF…</div>`;
+    $('gLect').appendChild(box);
+    try {
+      const res = await procesarEgreso(c.id);
+      box.innerHTML = `<div class="msg ok">Comprobante ${esc(c.codigo)}${c.es_prueba?' (prueba)':''} · ${esc(c.proveedor)}. <a href="${esc(res.url)}" target="_blank" rel="noopener">Ver PDF</a><br>
+        <button class="btn2" type="button" style="margin-top:8px">Enviar al proveedor por WhatsApp${c.es_prueba?' (prueba: le llega a usted)':''}</button></div>`;
+      box.querySelector('button').onclick = async ev => { ev.target.disabled = true;
+        try { const r2 = await procesarEgreso(c.id, { enviarProveedor:true }); ev.target.outerHTML = `<div>${esc(r2.envio?.estado==='enviado' ? 'Enviado por WhatsApp.' : r2.envio?.estado==='ya_enviado' ? 'Ya se había enviado.' : 'No enviado: ' + (r2.envio?.error||''))}</div>`; }
+        catch(e){ ev.target.disabled = false; alert(e.message); } };
+    } catch(e){ box.innerHTML = `<div class="msg err">Comprobante ${esc(c.codigo)} emitido, pero el PDF falló: ${esc(e.message)}. Recargue para reintentar.</div>`; LECT_HECHOS.delete(c.id); }
+  }
+}
+function pintaRevisar(){
+  const l = GCTX?.entrantes || [], pr = GCTX?.preparados || [];
+  $('gRev').innerHTML = !l.length ? '' : `<div class="card"><h2>Comprobantes por revisar</h2>
+    <div class="muted" style="font-size:12.5px">Llegaron a la carpeta «Pagos» y no se pudieron cruzar solos. Escoja a qué pago corresponden o descártelos.</div>
+    ${l.map(e=>`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px">
+      <div><b>${esc(e.nombre||'Comprobante')}</b> · <a href="https://drive.google.com/file/d/${encodeURIComponent(e.drive_id)}/view" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600">Ver ↗</a></div>
+      <div class="muted" style="font-size:12.5px">${esc(e.motivo||'')}${(e.valores||[]).length?' · valores leídos: '+e.valores.map(fmt).join(', '):''}</div>
+      ${pr.length ? `<select class="rSel" data-id="${e.id}" style="margin-top:6px"><option value="">Escoja el pago…</option>${pr.map(g=>`<option value="${g.id}">N.º ${Number(g.id)} · ${esc(g.proveedor)} · ${fmt(g.valor)}</option>`).join('')}</select>` : '<div class="muted" style="font-size:12.5px;margin-top:6px">No hay pagos por confirmar para asignarlo.</div>'}
+      <div class="row" style="margin-top:6px">${pr.length?`<button class="btn2 rAsig" data-id="${e.id}" type="button">Asignar y emitir</button>`:''}<button class="btn2 rDesc" data-id="${e.id}" type="button">Descartar</button></div>
+      <div class="rMsg" data-id="${e.id}"></div></div>`).join('')}</div>`;
+  document.querySelectorAll('.rAsig').forEach(b => b.onclick = async () => {
+    const id = Number(b.dataset.id), sel = document.querySelector(`.rSel[data-id="${id}"]`), out = document.querySelector(`.rMsg[data-id="${id}"]`);
+    if(!sel.value) return msg(out, 'Escoja el pago.');
+    const g = pr.find(x=>x.id===Number(sel.value));
+    if(!confirm(`¿Este comprobante es del pago n.º ${g.id} a ${g.proveedor} por ${fmt(g.valor)}? Se emite el comprobante de egreso.`)) return;
+    b.disabled = true;
+    const { error } = await sb.rpc('pg_asignar_entrante', { p_entrante:id, p_preparado:g.id });
+    if(error){ b.disabled = false; return msg(out, limpiaErr(error)); }
+    cargaPagos();
+  });
+  document.querySelectorAll('.rDesc').forEach(b => b.onclick = async () => {
+    const m = prompt('¿Por qué se descarta? (por ejemplo: no es un pago, imagen repetida)'); if(!m || !m.trim()) return;
+    const { error } = await sb.rpc('pg_descartar_entrante', { p_entrante:Number(b.dataset.id), p_motivo:m.trim() });
+    if(error) return alert(limpiaErr(error));
+    cargaPagos();
+  });
+}
 // Pagos preparados que esperan el soporte del banco
 function pintaPendientes(){
   const l = GCTX?.preparados || [];
