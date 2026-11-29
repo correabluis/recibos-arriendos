@@ -220,7 +220,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 12:50 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 3:35 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -690,7 +690,10 @@ function pintaProveedor(){
   avisoMismoDia();
   $('gFecha').value = GCTX.hoy; $('gFecha').max = GCTX.hoy;
   const cs = (GCTX.cuentas||[]).filter(c => c.sociedad===GP.sociedad || c.de_luis);
-  $('gCuenta').innerHTML = cs.map(c=>`<option value="${c.id}" data-t="${c.tipo}">${c.de_luis && c.sociedad!==GP.sociedad ? 'Luis · ' : ''}${esc(TIPOS_CTA[c.tipo]||c.tipo)} ${esc(c.ultimos4 ? '****'+c.ultimos4 : c.codigo)}</option>`).join('');
+  // Con el nombre del banco para escoger mejor (pedido de Luis 2026-11-29). «Bancolombia S.A.» → «Bancolombia».
+  const banco = c => String(c.banco||'').replace(/^Banco\s+/i,'').replace(/\s+S\.?A\.?$/i,'').trim();
+  const fin = c => c.ultimos4 || (String(c.codigo).match(/(\d{4})$/)||[])[1];
+  $('gCuenta').innerHTML = cs.map(c=>`<option value="${c.id}" data-t="${c.tipo}">${c.de_luis && c.sociedad!==GP.sociedad ? 'Luis · ' : ''}${c.banco ? esc(banco(c))+' · ' : ''}${esc(TIPOS_CTA[c.tipo]||c.tipo)} ${esc(fin(c) ? '****'+fin(c) : c.codigo)}</option>`).join('');
   ['gValor','gRef','gObs'].forEach(id=>$(id).value=''); $('gSop').value=''; $('gTotal').textContent = fmt(0); $('gRetT').textContent = fmt(0); $('gNeto').textContent = fmt(0); msg($('gMsg'),'');
   pintaMedioPago();
 }
