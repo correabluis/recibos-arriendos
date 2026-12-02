@@ -101,7 +101,7 @@
   <!-- App -->
   <section id="vApp" class="hide">
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button></div>
+    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button><button id="tCor" class="hide">Cortes de obra</button><button id="tAle" class="hide">Alertas</button></div>
 
     <div id="pRec">
       <div id="selK">
@@ -167,6 +167,35 @@
     </div>
 
     <div id="pCaja" class="hide"><div id="listaC" class="muted">Cargando…</div></div>
+
+
+    <!-- Cortes de obra en Supabase (decisión de Luis 2026-12-02; reemplaza la tarea «Firma de cortes») -->
+    <div id="pCor" class="hide">
+      <div id="cMsg"></div>
+      <div id="cAprob" class="card hide"><h2>Cortes por aprobar</h2><div id="cAprobL" class="muted">Cargando…</div></div>
+      <div class="card">
+        <h2>Elaborar corte</h2>
+        <label for="cContrato">Contrato</label>
+        <select id="cContrato"></select>
+        <div id="cForm" class="hide">
+          <div id="cEstado" style="margin-top:10px"></div>
+          <label for="cFecha">Fecha del corte</label>
+          <input id="cFecha" type="date">
+          <div class="muted" style="margin-top:10px">Escriba solo las cantidades medidas en este corte. Deje en blanco los ítems sin avance.</div>
+          <div id="cItems"></div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin:12px 0"><span class="muted">Valor del corte</span><span class="amt" id="cTotal" style="font-size:18px">0 COP</span></div>
+          <div id="cMsg2"></div>
+          <button class="btn" id="cGuardar">Guardar y generar PDF</button>
+          <div class="row" style="margin-top:8px">
+            <button class="btn2 hide" id="cVer">Ver PDF</button>
+            <button class="btn2 hide" id="cFirmar">Firmar como elaborado</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Alertas de calidad (calidad.v_alerta; decisión de Luis 2026-12-02) -->
+    <div id="pAle" class="hide"><div class="card"><h2>Alertas</h2><div id="aLista" class="muted">Cargando…</div></div></div>
 
     <!-- Pagos a proveedores (comprobante de egreso al instante; decisión de Luis 2026-11-28) -->
     <div id="pPag" class="hide">
@@ -313,6 +342,16 @@ $('salir').onclick = async () => { await sb.auth.signOut(); location.reload(); }
 async function iniciar(){
   const { data, error } = await sb.rpc('rc_contexto');
   if(error){
+    // Encargados de obra: solo la pestaña «Cortes de obra»
+    const co = await sb.rpc('pg_cortes_contexto');
+    if(!co.error){
+      CTX = { rol:'obra', contratos:[], medios:[] };
+      $('quien').textContent = 'Encargado de obra';
+      show($('vLogin'),false); show($('vApp'),true); show($('salir'),true); show($('banner'),false);
+      ['tRec','tList','tCaja','tPag','tAle'].forEach(b => show($(b),false));
+      show($('tCor'),true); tab('tCor');
+      return;
+    }
     show($('vLogin'),true); show($('vApp'),false);
     msg($('loginMsg'), /permiso/i.test(error.message) ? 'Su usuario aún no tiene permiso para recibos. Avísele al administrador.' : limpiaErr(error));
     show($('salir'),true);
@@ -327,6 +366,8 @@ async function iniciar(){
   $('medio').innerHTML = (CTX.medios||[]).map(m=>`<option value="${esc(m.codigo)}">${esc(m.nombre)}</option>`).join('');
   pintaContratos();
   show($('tPag'), CTX.rol==='admin');
+  show($('tCor'), CTX.rol==='admin');
+  show($('tAle'), CTX.rol==='admin');
 }
 
 function pintaContratos(){
@@ -507,15 +548,19 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
+  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
   if(cual==='tPag') cargaPagos();
+  if(cual==='tCor') cargaCortes();
+  if(cual==='tAle') cargaAlertas();
 }
 $('tRec').onclick = () => tab('tRec');
 $('tList').onclick = () => tab('tList');
 $('tCaja').onclick = () => tab('tCaja');
 $('tPag').onclick = () => tab('tPag');
+$('tCor').onclick = () => tab('tCor');
+$('tAle').onclick = () => tab('tAle');
 
 // ---------- Dinero en poder del cobrador y entregas ----------
 async function procesarEntrega(id, soloPdf){
@@ -1036,6 +1081,135 @@ $('gSi').onclick = async () => {
     } catch(e){ $('gEnviar').disabled = false; alert(e.message); }
   };
 };
+
+
+// ---------- Cortes de obra (Supabase, decisión de Luis 2026-12-02) ----------
+// Gustavo (o Luis) mide las cantidades → PDF → firma «Elaborado» → Luis aprueba → WhatsApp al contratista (ACEPTO = firma).
+let CCTX = null, CSEL = null;
+const hoyCO = () => new Date(Date.now() - 5*3600e3).toISOString().slice(0,10);
+const ESTADO_CORTE = { borrador:'Borrador: falta firmarlo como elaborado', por_aprobar:'Por aprobar (Luis)', enviado:'Enviado al contratista: esperando ACEPTO',
+  en_revision:'El contratista NO está de acuerdo: corrija y guarde una versión nueva', aceptado:'Aceptado', historico:'Histórico' };
+const cantNum = v => {
+  let t = String(v||'').trim().replace(/\s/g,'');
+  if(t==='') return 0;
+  if(t.includes(',')) t = t.replace(/\./g,'').replace(',', '.');          // 1.234,5 → 1234.5
+  else if(/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g,'');        // 1.234 → 1234 (miles)
+  return Number(t);                                                         // 1.5 → 1.5
+};
+const cantTxt = n => Number(n||0).toLocaleString('es-CO', { maximumFractionDigits:3 });
+
+async function verPdfCorte(versionId, btn){
+  const w = window.open('', '_blank');
+  if(btn) btn.disabled = true;
+  const { data, error } = await sb.functions.invoke('pdf-corte', { body:{ version_id: versionId } });
+  if(btn) btn.disabled = false;
+  if(error || data?.error){ if(w) w.close(); return alert(data?.error || limpiaErr(error)); }
+  if(data?.pendiente){ if(w) w.close(); return alert('El PDF todavía se está generando. Intente en unos segundos.'); }
+  if(w) w.location = data.url; else location.href = data.url;
+}
+
+async function cargaCortes(){
+  msg($('cMsg'),'');
+  const { data, error } = await sb.rpc('pg_cortes_contexto');
+  if(error) return msg($('cMsg'), limpiaErr(error));
+  CCTX = data;
+  show($('cAprob'), data.rol==='admin');
+  if(data.rol==='admin') cargaPorAprobar();
+  $('cContrato').innerHTML = '<option value="">Escoja el contrato…</option>' +
+    data.contratos.map(k => `<option value="${k.id}">${esc(k.codigo)} · ${esc(k.contratista)}${k.en_curso?' · corte en curso':''}</option>`).join('');
+  if(CSEL && data.contratos.some(k=>k.id===CSEL)){ $('cContrato').value = CSEL; pintaCorte(); } else { CSEL = null; show($('cForm'),false); }
+}
+$('cContrato').onchange = () => { CSEL = Number($('cContrato').value)||null; msg($('cMsg2'),''); pintaCorte(); };
+
+function pintaCorte(){
+  const k = CCTX.contratos.find(x => x.id===CSEL);
+  show($('cForm'), !!k); if(!k) return;
+  const ec = k.en_curso;
+  const cant = Object.fromEntries((ec?.lineas||[]).map(l => [l.contrato_item_id, l.cantidad]));
+  const editable = !ec || ec.estado==='borrador' || ec.estado==='en_revision';
+  $('cEstado').innerHTML = ec
+    ? `<b>Corte N.º ${ec.numero}${ec.version>1?' · versión '+ec.version:''}</b> · ${fmt(ec.valor)}<div class="muted">${esc(ESTADO_CORTE[ec.estado]||ec.estado)}</div>`
+    : `<b>Corte nuevo</b> · ${esc(k.obra)} · ${esc(k.sociedad)}`;
+  $('cFecha').value = ec?.fecha_corte || hoyCO(); $('cFecha').max = hoyCO(); $('cFecha').disabled = !editable;
+  $('cItems').innerHTML = k.items.map(i => `
+    <div class="rec rec2" style="grid-template-areas:'ben money' 'meta meta'">
+      <div class="ben" style="font-size:14px">${esc(i.item)} · ${esc(i.descripcion)}</div>
+      <div class="money"><input class="cQ" data-id="${i.id}" data-vu="${i.valor_unitario}" inputmode="decimal" placeholder="0" style="width:96px;text-align:right;padding:8px"
+        value="${cant[i.id]!=null ? cantTxt(cant[i.id]) : ''}" ${editable?'':'disabled'}></div>
+      <div class="meta">${esc(i.unidad||'')} · ${fmt(i.valor_unitario)} c/u · ejecutado ${cantTxt(i.ejecutada)}${i.disponible==null ? ' · sin tope' : ' · disponible ' + cantTxt(i.disponible)}</div>
+    </div>`).join('') || '<p class="muted">El contrato no tiene ítems.</p>';
+  $('cItems').querySelectorAll('.cQ').forEach(x => x.addEventListener('input', totalCorte));
+  totalCorte();
+  show($('cGuardar'), editable);
+  $('cGuardar').textContent = ec?.estado==='en_revision' ? 'Guardar versión corregida y generar PDF' : 'Guardar y generar PDF';
+  show($('cVer'), !!ec);
+  show($('cFirmar'), ec?.estado==='borrador');
+  $('cVer').onclick = () => verPdfCorte(ec.version_id, $('cVer'));
+  $('cFirmar').onclick = () => firmarCorte(ec.version_id, 'elaboro', $('cFirmar'));
+}
+function totalCorte(){
+  let t = 0, malo = false;
+  $('cItems').querySelectorAll('.cQ').forEach(x => { const q = cantNum(x.value); if(isNaN(q) || q < 0) malo = true; else t += Math.round(q * Number(x.dataset.vu)); });
+  $('cTotal').textContent = malo ? 'Revise las cantidades' : fmt(t);
+}
+$('cGuardar').onclick = async () => {
+  const lineas = [...$('cItems').querySelectorAll('.cQ')].map(x => ({ contrato_item_id:Number(x.dataset.id), cantidad:cantNum(x.value) })).filter(l => l.cantidad > 0);
+  if(lineas.some(l => isNaN(l.cantidad))) return msg($('cMsg2'), 'Hay una cantidad mal escrita.');
+  if(!lineas.length) return msg($('cMsg2'), 'Escriba al menos una cantidad.');
+  $('cGuardar').disabled = true; msg($('cMsg2'), '');
+  const { data, error } = await sb.rpc('pg_corte_guardar', { p:{ contrato_obra_id:CSEL, fecha_corte:$('cFecha').value, lineas } });
+  $('cGuardar').disabled = false;
+  if(error) return msg($('cMsg2'), limpiaErr(error));
+  msg($('cMsg2'), `Corte guardado por ${fmt(data.valor)}. El PDF queda listo en unos segundos: revíselo con «Ver PDF» y luego fírmelo como elaborado.`, true);
+  setTimeout(cargaCortes, 4000);
+};
+async function firmarCorte(versionId, papel, btn){
+  const txt = papel==='aprobo'
+    ? '¿Aprueba este corte? Se le enviará al contratista por WhatsApp para que lo acepte.'
+    : '¿Firma este corte como elaborado? Revise antes el PDF: después de firmar no se puede cambiar.';
+  if(!confirm(txt)) return;
+  btn.disabled = true;
+  const { data, error } = await sb.rpc('pg_corte_firmar', { p_version:versionId, p_papel:papel });
+  btn.disabled = false;
+  if(error) return alert(limpiaErr(error));
+  alert(papel==='aprobo' ? 'Corte aprobado. La cuenta de cobro sale por WhatsApp al contratista (entre 7:00 a. m. y 8:00 p. m.).' : 'Corte firmado. Queda por aprobar.');
+  cargaCortes();
+}
+async function cargaPorAprobar(){
+  const { data, error } = await sb.rpc('pg_cortes_por_aprobar');
+  if(error) return msg($('cAprobL'), limpiaErr(error));
+  $('cAprobL').innerHTML = (data||[]).map(c => `
+    <div class="rec rec2">
+      <div class="ben">${esc(c.contrato)} · corte N.º ${c.numero}${c.version>1?' (v'+c.version+')':''}</div>
+      <div class="money">${fmt(c.valor)}</div>
+      <div class="meta">${esc(c.contratista)} · ${esc(c.obra)} · ${fecha(c.fecha_corte)}${Number(c.retencion_garantia)?' · garantía '+fmt(c.retencion_garantia):''}<br>
+        ${esc(ESTADO_CORTE[c.estado]||c.estado)}${c.elaboro?' · elaboró '+esc(c.elaboro):''}</div>
+      <div class="chips"><button class="cvP" data-v="${c.version_id}">Ver PDF</button>${c.estado==='por_aprobar'?`<button class="cvA" data-v="${c.version_id}">Aprobar y enviar</button>`:''}</div>
+    </div>`).join('') || 'No hay cortes pendientes.';
+  $('cAprobL').querySelectorAll('.cvP').forEach(b => b.onclick = () => verPdfCorte(Number(b.dataset.v), b));
+  $('cAprobL').querySelectorAll('.cvA').forEach(b => b.onclick = () => firmarCorte(Number(b.dataset.v), 'aprobo', b));
+}
+
+// ---------- Alertas (calidad.v_alerta) ----------
+async function cargaAlertas(){
+  const { data, error } = await sb.rpc('pg_alertas');
+  if(error) return msg($('aLista'), limpiaErr(error));
+  const cls = { alta:'mal', media:'pend', baja:'ok' };
+  $('aLista').innerHTML = (data||[]).map(a => `
+    <div class="rec rec2">
+      <div class="ben">${esc(a.regla)} · ${esc(a.referencia||'')}</div>
+      <div class="money"><span class="chip ${cls[a.severidad]||'pend'}">${esc(a.severidad)}</span></div>
+      <div class="meta">${esc(a.detalle)}<br><b>Qué hacer:</b> ${esc(a.accion||'')}</div>
+      <div class="chips"><button class="aD" data-c="${esc(a.clave)}">Descartar</button></div>
+    </div>`).join('') || 'Sin alertas abiertas.';
+  $('aLista').querySelectorAll('.aD').forEach(b => b.onclick = async () => {
+    const m = prompt('¿Por qué no aplica esta alerta? (queda registrado)');
+    if(!m || !m.trim()) return;
+    const { error } = await sb.rpc('pg_descartar_alerta', { p_clave:b.dataset.c, p_motivo:m.trim() });
+    if(error) return alert(limpiaErr(error));
+    cargaAlertas();
+  });
+}
 
 // ---------- Arranque ----------
 sb.auth.onAuthStateChange((ev, ses) => { if(ev==='SIGNED_IN' && ses && !CTX) iniciar(); });
