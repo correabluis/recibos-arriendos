@@ -273,7 +273,13 @@ export async function generarPdfEgreso(d: J, logo?: { bytes: Uint8Array; mime: s
   const el = d.elaboro || {};
   const bw = (W - 2 * M - 8 * MM) / 3, bh = 42 * MM;
   const ap = aparato(d.firma_user_agent);
-  const medioForm = "Formulario de recibos, pestaña «Registrar egreso»" + (ap ? ` desde ${ap}` : "") + ". Usuario verificado con código enviado a su correo";
+  const app = d.aplicativo || "Administración Constante";
+  const ua = String(d.firma_user_agent || "");
+  const navegador = /mozilla|applewebkit|android|iphone/i.test(ua);
+  // Un CE emitido por una tarea (tesoreria.fn_emitir_ce_tarea) no trae navegador: se dice quién lo registró (corrige «aparato no identificado»)
+  const medioForm = ua.startsWith("Tarea") ? `${ua}: registro automático a nombre del administrador`
+    : (ua && !navegador) ? `Registro a nombre del administrador (${ua})`
+    : `Aplicativo «${app}», pestaña «Registrar egreso»` + (ap ? ` desde ${ap}` : "") + ". Usuario verificado con código enviado a su correo";
   const porBanco = ["transferencia", "consignacion", "pse"].includes(d.medio) || (d.medio === "pagado_por_tercero" && ["ahorros", "corriente"].includes(d.cuenta_pagador?.tipo));
   const aprobMedio = d.medio === "pagado_por_tercero" && d.cuenta_pagador ? `Pagó con su ${producto(d.cuenta_pagador)}` + (d.referencia ? ` (${d.referencia})` : "")
     : d.cuenta ? `Pago desde la ${producto(d.cuenta)}` : medioForm;

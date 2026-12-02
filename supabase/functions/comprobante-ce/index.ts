@@ -61,6 +61,7 @@ async function procesarEgreso(id: number, uid: string, usr: any, body: any) {
   if (!usr || usr.rol !== "admin") return json({ error: "Solo el administrador maneja comprobantes de egreso" }, 403);
   const [{ d }] = await sql`select tesoreria.fn_datos_egreso(${id}) as d`;
   if (!d) return json({ error: "Comprobante de egreso no disponible" }, 404);
+  d.aplicativo = (await sql`select valor from maestros.parametro_texto where clave = 'nombre_aplicativo'`)[0]?.valor ?? null;
   const [logo] = await sql`select logo, logo_mime from maestros.entidad_propia where codigo = ${d.titular.codigo}`;
   const soloComprobante = await generarPdfEgreso(d, logo?.logo ? { bytes: new Uint8Array(logo.logo), mime: logo.logo_mime || "image/jpeg" } : null);
   const soportes = await sql`select contenido, mime, origen, nombre, creado_en from tesoreria.comprobante_soporte where comprobante_id = ${id} order by id`;
