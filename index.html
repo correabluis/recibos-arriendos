@@ -159,7 +159,7 @@
   <!-- App -->
   <section id="vApp" class="hide">
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button><button id="tCor" class="hide">Cortes de obra</button><button id="tAle" class="hide">Alertas</button><button id="tSop" class="hide">Soportes</button><button id="tTer" class="hide">Terceros</button><button id="tPro" class="hide">Proyectos</button><button id="tPrv" class="hide">Proveedores</button></div>
+    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button><button id="tCor" class="hide">Cortes de obra</button><button id="tAle" class="hide">Alertas</button><button id="tSop" class="hide">Soportes</button><button id="tTer" class="hide">Terceros</button><button id="tPro" class="hide">Proyectos</button><button id="tPrv" class="hide">Proveedores</button><button id="tCom" class="hide">Comprobantes</button><button id="tUsu" class="hide">Usuarios</button></div>
 
     <div id="pRec">
       <div id="selK">
@@ -307,6 +307,31 @@
 
 
     <!-- Resumen de proyectos (decisión de Luis 2026-12-03): costo total con IVA por fase y capítulo, presupuesto, pagado, contratos -->
+    <div id="pCom" class="hide"><div class="card">
+      <h2>Comprobantes de ingreso y egreso</h2>
+      <div class="muted" style="font-size:12.5px">Comprobantes emitidos desde el aplicativo, con su PDF. Los registros históricos del Excel no tienen PDF y no salen aquí.</div>
+      <div class="row"><div><label for="cmSoc">Sociedad</label><select id="cmSoc"></select></div><div><label for="cmTipo">Tipo</label><select id="cmTipo"><option value="">Ingresos y egresos</option><option value="CI">Comprobantes de ingreso</option><option value="CE">Comprobantes de egreso</option></select></div></div>
+      <div class="row"><div><label for="cmDesde">Desde</label><input id="cmDesde" type="date"></div><div><label for="cmHasta">Hasta</label><input id="cmHasta" type="date"></div></div>
+      <label for="cmQ">Buscar (nombre, cédula, NIT o número)</label><input id="cmQ" autocomplete="off">
+      <div id="cmMsg"></div><button class="btn" id="cmIr" style="margin-top:10px">Consultar</button>
+    </div><div id="cmOut" class="card hide"></div></div>
+    <div id="pUsu" class="hide">
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Usuarios del aplicativo</h2><button class="btn" id="usNuevo" style="width:auto;padding:8px 14px">+ Nuevo usuario</button></div>
+        <div class="muted" style="font-size:12.5px;margin-top:4px">Cada persona entra con su correo y un código que le llega a ese correo. Lo que puede ver o hacer depende de su rol y de las obras o sociedades asignadas.</div>
+        <div id="usForm" class="caja hide" style="margin-top:12px"><div class="caja-b" style="padding:12px">
+          <div id="usPerW"><label for="usB">Persona (debe existir en Terceros)</label><div id="usSel" class="hide"></div><div id="usBW"><input id="usB" placeholder="Escriba nombre o cédula" autocomplete="off"><div id="usR"></div></div></div>
+          <label for="usMail">Correo con que va a entrar</label><input id="usMail" type="email" autocomplete="off">
+          <label for="usRol">Rol</label><select id="usRol"></select>
+          <div id="usObrasW" class="hide"><label>Obras a su cargo</label><div id="usObras"></div></div>
+          <div id="usSocW" class="hide"><label>Sociedades que puede consultar</label><div id="usSoc"></div></div>
+          <div id="usInfo" class="muted" style="font-size:12.5px;margin-top:6px"></div>
+          <div id="usActW" class="hide" style="margin-top:8px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="usAct" style="width:auto"> Usuario activo (si se desmarca, no puede entrar)</label></div>
+          <div id="usMsg"></div>
+          <div class="row" style="margin-top:10px"><button class="btn" id="usGuardar">Guardar</button><button class="btn2" id="usCancelar">Cancelar</button></div>
+        </div></div>
+        <div id="usL" style="margin-top:12px"></div>
+      </div>
+    </div>
     <div id="pPrv" class="hide">
       <div class="card">
         <h2>Relación por proveedor</h2>
@@ -623,6 +648,18 @@ async function iniciar(){
       show($('tCor'),true); show($('tTer'),true); show($('tSop'),true); tab('tSop');
       return;
     }
+    // Socios y contadores: solo consulta de sus sociedades
+    const cq = await sb.rpc('pg_consulta_contexto');
+    if(!cq.error){
+      CTX = { rol:cq.data.rol, contratos:[], medios:[], soloConsulta:true, sociedades:cq.data.sociedades||[] };
+      $('quien').textContent = `${cq.data.usuario} · ${cq.data.rol_nombre}`;
+      show($('vLogin'),false); show($('vApp'),true); show($('salir'),true); show($('banner'),false);
+      ['tRec','tList','tCaja','tPag','tCor','tAle','tTer','tSop','tUsu'].forEach(b => show($(b),false));
+      show($('tPrv'),true); show($('tCom'),true);
+      show($('tPro'), !!cq.data.tiene_obras);
+      tab(cq.data.tiene_obras && cq.data.rol === 'socio' ? 'tPro' : 'tCom');
+      return;
+    }
     show($('vLogin'),true); show($('vApp'),false);
     msg($('loginMsg'), /permiso/i.test(error.message) ? 'Su usuario aún no tiene permiso para recibos. Avísele al administrador.' : limpiaErr(error));
     show($('salir'),true);
@@ -643,6 +680,8 @@ async function iniciar(){
   show($('tSop'), CTX.rol==='admin');
   show($('tPro'), CTX.rol==='admin');
   show($('tPrv'), CTX.rol==='admin');
+  show($('tCom'), CTX.rol==='admin');
+  show($('tUsu'), CTX.rol==='admin');
 }
 
 function pintaContratos(){
@@ -823,7 +862,7 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tPrv','pPrv']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
+  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tPrv','pPrv'],['tCom','pCom'],['tUsu','pUsu']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
   if(cual==='tPag') cargaPagos();
@@ -833,6 +872,8 @@ function tab(cual){
   if(cual==='tSop') cargaSoportes();
   if(cual==='tPro') cargaProyecto();
   if(cual==='tPrv') cargaProveedores();
+  if(cual==='tCom') cargaComprobantes();
+  if(cual==='tUsu') cargaUsuarios();
 }
 $('tRec').onclick = () => tab('tRec');
 $('tList').onclick = () => tab('tList');
@@ -844,6 +885,8 @@ $('tTer').onclick = () => tab('tTer');
 $('tSop').onclick = () => tab('tSop');
 $('tPro').onclick = () => tab('tPro');
 $('tPrv').onclick = () => tab('tPrv');
+$('tCom').onclick = () => tab('tCom');
+$('tUsu').onclick = () => tab('tUsu');
 
 // ---------- Resumen de proyectos (pg_proyecto_resumen / pg_proyecto_detalle; solo admin) ----------
 let PRO = null;
@@ -1026,6 +1069,7 @@ $('rcAplicar').onclick = async () => {
 };
 
 function apDoc(m){
+  if(CTX.rol !== 'admin') return m.pdf ? `<button class="link apDoc" data-pdf="${esc(m.pdf)}" style="font-size:12px;white-space:nowrap">${esc(m.comprobante)} ↗</button>` : '';
   if(m.comprobante_id) return `<button class="link apDoc" data-${m.tipo === 'devolucion' ? 'ce' : 'ci'}="${m.comprobante_id}" style="font-size:12px;white-space:nowrap">${esc(m.comprobante)} ↗</button>`;
   if(m.soporte) return `<button class="link apDoc" data-sop="${m.id}" style="font-size:12px;white-space:nowrap">Soporte ↗</button>`;
   return '';
@@ -1034,7 +1078,8 @@ function apDocClicks(root){
   root.querySelectorAll('.apDoc').forEach(b => b.onclick = async (ev) => {
     ev.stopPropagation(); const w = window.open('', '_blank'); b.disabled = true;
     try {
-      if(b.dataset.ci){ const j = await procesarRecibo(Number(b.dataset.ci), true); w.location = j.url; }
+      if(b.dataset.pdf){ w.location = await urlPdf(b.dataset.pdf); }
+      else if(b.dataset.ci){ const j = await procesarRecibo(Number(b.dataset.ci), true); w.location = j.url; }
       else if(b.dataset.ce){ const j = await procesarEgreso(Number(b.dataset.ce)); w.location = j.url; }
       else { const { data, error } = await sb.rpc('pg_aporte_soporte', { p_id: Number(b.dataset.sop) }); if(error) throw new Error(limpiaErr(error));
         const bin = Uint8Array.from(atob(data.base64), c => c.charCodeAt(0)); w.location = URL.createObjectURL(new Blob([bin], { type: data.mime })); }
@@ -1082,7 +1127,10 @@ async function cargaAportes(d){
     const { error } = await sb.rpc('pg_aporte_anular', { p_id:Number(b.dataset.id), p_motivo:m.trim() }); if(error) return alert(limpiaErr(error));
     if(b.dataset.ci) await (b.dataset.tipo === 'devolucion' ? procesarEgreso(Number(b.dataset.ci)) : procesarRecibo(Number(b.dataset.ci), true)).catch(() => {}); // PDF con marca ANULADO en el Drive
     cargaAportes(PRO); });
-  cargaFormAporte(d.obra.id);
+  const adm = CTX.rol === 'admin';
+  show($('apNuevoW'), adm); $('prFotoIn').parentElement.classList.toggle('hide', !adm);
+  $('apMov').querySelectorAll('.apAn').forEach(b => show(b, adm));
+  if(adm) cargaFormAporte(d.obra.id);
   $('apNota').textContent = [data.movimientos.some(m => m.origen==='excel_aport') ? 'Los movimientos hasta septiembre de 2026 vienen de la hoja «Aport» del Excel histórico.' : '',
     data.cubre_faltante ? `Lo pagado del proyecto que no cubren los aportes registrados lo puso ${data.cubre_faltante} de su propio dinero; se calcula solo y crece a medida que se paga lo pendiente.` : ''].filter(Boolean).join(' ');
   try { await cargaChart(); } catch { return; }
@@ -2337,8 +2385,131 @@ async function cargaFacturasClasificar(){
 // Buscador de contratistas: tarjetas con nombre, documento, tipo y contratos previos; se escoge con un toque.
 let NK_TER = null;
 const sinTilde = t => String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+// PDF de un comprobante guardado (CI/CE): enlace firmado de 10 minutos; el permiso lo decide la base por sociedad
+async function urlPdf(ruta){
+  const { data, error } = await sb.storage.from('recibos').createSignedUrl(ruta, 600);
+  if(error || !data?.signedUrl) throw new Error('No tiene acceso a este PDF o aún no se ha generado.');
+  return data.signedUrl;
+}
+// ===== Comprobantes (consulta por sociedad; admin, socios y contadores) =====
+let CMI = false;
+async function cargaComprobantes(){
+  if(!CMI){
+    CMI = true;
+    let soc = CTX.sociedades;
+    if(!soc){ const r = await sb.rpc('pg_consulta_contexto'); soc = r.data?.sociedades || []; }
+    $('cmSoc').innerHTML = (soc.length > 1 ? '<option value="">Todas</option>' : '') + soc.map(x => `<option value="${x.id}">${esc(x.n)}</option>`).join('');
+    const d = new Date(Date.now() - 5*3600e3); $('cmHasta').value = d.toISOString().slice(0,10);
+    d.setUTCMonth(d.getUTCMonth() - 3); $('cmDesde').value = d.toISOString().slice(0,10);
+    $('cmIr').onclick = cmConsulta; $('cmQ').addEventListener('keydown', e => { if(e.key === 'Enter') cmConsulta(); });
+    ['cmSoc','cmTipo','cmDesde','cmHasta'].forEach(id => $(id).onchange = cmConsulta);
+  }
+  cmConsulta();
+}
+async function cmConsulta(){
+  $('cmMsg').innerHTML = ''; show($('cmOut'), true); $('cmOut').innerHTML = '<p class="muted">Cargando…</p>';
+  const { data, error } = await sb.rpc('pg_comprobantes_consulta', { p:{ entidad_id:$('cmSoc').value||null, tipo:$('cmTipo').value||null, desde:$('cmDesde').value||null, hasta:$('cmHasta').value||null, q:$('cmQ').value } });
+  if(error){ show($('cmOut'), false); return msg($('cmMsg'), limpiaErr(error)); }
+  const F = data.filas || [], vig = F.filter(f => f.estado !== 'anulado');
+  const ing = vig.filter(f => f.tipo==='CI').reduce((a,f) => a + Number(f.valor||0), 0), egr = vig.filter(f => f.tipo==='CE').reduce((a,f) => a + Number(f.valor||0) - Number(f.retencion||0), 0);
+  const k = (l, v, s, c) => `<div class="pr-kpi"${c?` style="border-left-color:${c}"`:''}><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s||'&nbsp;'}</div></div>`;
+  $('cmOut').innerHTML = `<div class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:12px">${k('Ingresos', fmt(ing), vig.filter(f=>f.tipo==='CI').length + ' comprobantes', '#2f9a6c')}${k('Egresos (neto pagado)', fmt(egr), vig.filter(f=>f.tipo==='CE').length + ' comprobantes', '#e07a6e')}${k('Anulados', F.length - vig.length, 'no suman')}</div>
+    <div style="overflow-x:auto"><table class="pr-tab"><thead><tr><th>Fecha</th><th>Comprobante</th><th>Tercero</th><th>Detalle</th><th class="n">Valor</th><th class="n">Retención</th><th>Medio</th><th></th></tr></thead><tbody>
+    ${F.map(f => `<tr${f.estado==='anulado'?' style="opacity:.55"':''}><td style="white-space:nowrap">${fecha(f.fecha)}</td><td style="white-space:nowrap"><b style="color:${f.tipo==='CI'?'var(--ing)':'var(--egr)'}">${esc(f.codigo)}</b>${f.estado==='anulado'?'<br><span class="chip mal">Anulado</span>':''}</td>
+      <td>${esc(f.tercero||'')}</td><td style="font-size:12.5px;max-width:300px">${esc(f.detalle||'')}${f.motivo?'<br><span class="muted">Motivo: '+esc(f.motivo)+'</span>':''}</td>
+      <td class="n">${fmt(f.valor)}</td><td class="n">${Number(f.retencion)?fmt(f.retencion):''}</td><td style="font-size:12.5px">${esc(MEDIOS_TX[f.medio]||f.medio||'')}</td>
+      <td>${f.pdf?`<button class="link cmPdf" data-pdf="${esc(f.pdf)}" style="font-size:12.5px;white-space:nowrap">PDF ↗</button>`:''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No hay comprobantes con esos filtros.</td></tr>'}
+    </tbody></table></div>`;
+  $('cmOut').querySelectorAll('.cmPdf').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); try { w.location = await urlPdf(b.dataset.pdf); } catch(e){ w.close(); alert(e.message); } });
+}
+const MEDIOS_TX = { transferencia:'Transferencia', consignacion:'Consignación', pse:'PSE', efectivo:'Efectivo', cheque:'Cheque', cruce:'Cruce de cuentas', pagado_por_tercero:'Pagado por un tercero', tarjeta_debito:'Tarjeta débito' };
+// ===== Usuarios (administrador) =====
+let USU = null, USSEL = null, USED = null;
+async function cargaUsuarios(){
+  const { data, error } = await sb.rpc('pg_usuarios');
+  if(error) return msg($('usL'), limpiaErr(error));
+  USU = data;
+  $('usRol').innerHTML = (USU.roles||[]).map(r => `<option value="${r.c}">${esc(r.n)}</option>`).join('');
+  $('usObras').innerHTML = (USU.obras||[]).map(o => `<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" class="usOb" value="${o.id}" style="width:auto"> ${esc(o.n)}</label>`).join('');
+  $('usSoc').innerHTML = (USU.sociedades||[]).map(o => `<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" class="usSo" value="${o.id}" style="width:auto"> ${esc(o.n)}</label>`).join('');
+  const rolN = c => (USU.roles||[]).find(r => r.c===c)?.n.split(':')[0] || c;
+  const ago = t => { if(!t) return 'nunca ha entrado'; const d = new Date(t); return 'último ingreso ' + d.toLocaleString('es-CO', { timeZone:'America/Bogota', dateStyle:'medium', timeStyle:'short' }); };
+  const alc = p => p.rol==='obra' ? 'Obras: ' + ((p.obras||[]).map(id => (USU.obras.find(o=>o.id===id)||{}).n).filter(Boolean).join(', ') || 'ninguna')
+    : p.rol==='contador' ? 'Sociedades: ' + ((p.sociedades||[]).map(id => (USU.sociedades.find(o=>o.id===id)||{}).codigo).filter(Boolean).join(', ') || 'ninguna')
+    : p.rol==='socio' ? 'Socio de: ' + ((p.socio_de||[]).join(', ') || 'ninguna sociedad')
+    : p.rol==='recaudador' ? 'Cajas: ' + ((p.cajas||[]).join(', ') || 'ninguna') : 'Acceso total';
+  const est = { activo:['ok','Activo'], inactivo:['mal','Inactivo'], invitado:['pend','Invitado, aún no entra'] };
+  $('usL').innerHTML = (USU.personas||[]).map(p => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(p.nombre)}</div>
+    <div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px;display:flex;gap:10px">${p.estado==='invitado'?`<button class="link usBien" data-t="${p.tercero_id}">Mensaje de bienvenida</button>`:''}<button class="link usEd" data-t="${p.tercero_id}">Editar</button></div>
+    <div class="meta"><span class="chip ${est[p.estado][0]}">${est[p.estado][1]}</span> <b>${esc(rolN(p.rol))}</b> · ${esc(p.correo||'')}<br>${esc(alc(p))} · ${p.estado==='invitado' ? 'invitado el ' + fecha(p.invitado_en) : esc(ago(p.ultimo_ingreso))}</div></div>`).join('');
+  $('usL').querySelectorAll('.usEd').forEach(b => b.onclick = () => usAbrir((USU.personas||[]).find(p => String(p.tercero_id)===b.dataset.t)));
+  $('usL').querySelectorAll('.usBien').forEach(b => b.onclick = () => usBienvenida((USU.personas||[]).find(p => String(p.tercero_id)===b.dataset.t)));
+  if(!STER){ const r = await sb.rpc('pg_terceros_lista'); if(!r.error) STER = r.data; }
+}
+function usAjusta(){
+  const r = $('usRol').value;
+  show($('usObrasW'), r==='obra'); show($('usSocW'), r==='contador');
+  const p = USED || {};
+  $('usInfo').textContent = r==='socio' ? 'Ve los proyectos, aportes, proveedores y comprobantes de las sociedades donde figura como socio' + ((p.socio_de||[]).length ? ' (' + p.socio_de.join(', ') + ').' : '. Si aún no figura como socio de ninguna sociedad, hay que registrarlo primero.')
+    : r==='recaudador' ? 'Las cajas del recaudador se asignan en la cuenta de caja (responsable).' : r==='admin' ? 'Acceso total, incluido dinero y usuarios. Úselo solo para personas de total confianza.' : '';
+}
+$('usRol').onchange = usAjusta;
+function usAbrir(p){
+  USED = p || null; USSEL = p ? { id:p.tercero_id, nombre:p.nombre } : null;
+  show($('usForm'), true); $('usMsg').innerHTML = '';
+  if(p){ $('usSel').innerHTML = `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(p.nombre)}</div><div class="money"></div><div class="meta">Editando usuario</div></div>`; show($('usSel'), true); show($('usBW'), false); }
+  $('usMail').value = p?.correo || ''; $('usMail').disabled = !!(p && p.estado!=='invitado');
+  $('usRol').value = p?.rol || 'obra';
+  document.querySelectorAll('.usOb').forEach(c => c.checked = (p?.obras||[]).includes(Number(c.value)));
+  document.querySelectorAll('.usSo').forEach(c => c.checked = (p?.sociedades||[]).includes(Number(c.value)));
+  show($('usActW'), !!(p && p.estado!=='invitado')); $('usAct').checked = p ? p.estado!=='inactivo' : true;
+  if(!p){ show($('usSel'), false); show($('usBW'), true); $('usB').value=''; $('usR').innerHTML=''; }
+  $('usGuardar').textContent = p ? 'Guardar cambios' : 'Invitar';
+  usAjusta(); $('usForm').scrollIntoView({ behavior:'smooth', block:'start' });
+}
+$('usNuevo').onclick = () => usAbrir(null);
+$('usCancelar').onclick = () => { show($('usForm'), false); USED = null; };
+$('usB').oninput = () => {
+  const q = $('usB').value.trim().toLowerCase(), qd = q.replace(/\D/g,'');
+  if(q.length < 2) return $('usR').innerHTML = '';
+  const l = (STER||[]).filter(t => (t.nombre||'').toLowerCase().includes(q) || (qd.length>=4 && String(t.doc||'').includes(qd))).slice(0, 6);
+  $('usR').innerHTML = l.map(t => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(t.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="btn2 usEs" data-c="${esc(t.codigo)}" style="padding:6px 10px">Escoger</button></div><div class="meta">${esc(docTer(t))}</div></div>`).join('') || '<p class="muted">No está en Terceros: créelo primero en la pestaña Terceros.</p>';
+  $('usR').querySelectorAll('.usEs').forEach(b => b.onclick = () => {
+    const t = STER.find(x => x.codigo===b.dataset.c); USSEL = { codigo:t.codigo, nombre:t.nombre };
+    const ya = (USU.personas||[]).find(p => p.nombre===t.nombre);
+    if(ya) return usAbrir(ya);
+    $('usSel').innerHTML = `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(t.nombre)}</div><div class="money"></div><div class="meta">${esc(docTer(t))}</div></div>`;
+    show($('usSel'), true); show($('usBW'), false); if(t.correo) $('usMail').value = t.correo;
+  });
+};
+$('usGuardar').onclick = async () => {
+  if(!USSEL) return msg($('usMsg'), 'Escoja la persona.');
+  const p = { tercero_id:USSEL.id||null, tercero_codigo:USSEL.codigo||null, rol:$('usRol').value, correo:$('usMail').value,
+    obras:[...document.querySelectorAll('.usOb:checked')].map(c => Number(c.value)), sociedades:[...document.querySelectorAll('.usSo:checked')].map(c => Number(c.value)) };
+  if(USED && USED.estado!=='invitado') p.activo = $('usAct').checked;
+  $('usGuardar').disabled = true;
+  const { data, error } = await sb.rpc('pg_usuario_guardar', { p });
+  $('usGuardar').disabled = false;
+  if(error) return msg($('usMsg'), limpiaErr(error));
+  show($('usForm'), false); USED = null;
+  await cargaUsuarios();
+  const per = (USU.personas||[]).find(x => x.tercero_id===data.tercero_id);
+  if(per && per.estado==='invitado') usBienvenida(per);
+};
+// Mensaje de bienvenida: lo envía el administrador desde su WhatsApp (el sistema no le escribe a nadie solo)
+function usBienvenida(p){
+  const url = location.origin + location.pathname;
+  const nombre = (p.nombre||'').split(' ')[0];
+  const txt = `Hola ${nombre}. Le di acceso al aplicativo de nuestras sociedades: ${url}\nEntre con su correo ${p.correo}; le llega un código a ese correo para ingresar.`;
+  const w = document.createElement('div');
+  w.className = 'caja'; w.style.marginTop = '12px';
+  w.innerHTML = `<div class="caja-b" style="padding:12px"><b>Mensaje de bienvenida para ${esc(p.nombre)}</b><textarea style="width:100%;min-height:90px;margin-top:8px">${esc(txt)}</textarea>
+    <div class="row" style="margin-top:8px"><button class="btn2 ubC">Copiar</button><a class="btn" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">Abrir en WhatsApp</a></div></div>`;
+  $('usL').prepend(w);
+  w.querySelector('.ubC').onclick = () => { navigator.clipboard?.writeText(w.querySelector('textarea').value); w.querySelector('.ubC').textContent = 'Copiado'; };
+}
 // ===== Relación por proveedor (Luis, 2026-12-03) =====
-let PVF = null, PVSEL = null, PVD = null;
+let PVF = null, PVSEL = null, PVD = null, PVT = null;
 async function cargaProveedores(){
   if(!PVF){
     const { data, error } = await sb.rpc('pg_proveedor_relacion', { p:{} });
@@ -2357,16 +2528,16 @@ async function cargaProveedores(){
     };
     $('pvB').addEventListener('keydown', e => { if(e.key === 'Enter') $('pvIr').click(); });
   }
-  if(!STER){ const r = await sb.rpc('pg_terceros_lista'); if(!r.error) STER = r.data; }
+  if(!PVT){ const r = await sb.rpc('pg_proveedores_buscar'); if(!r.error) PVT = r.data; }
   pvPinta();
 }
 function pvPinta(){
   const q = $('pvB').value.trim().toLowerCase(), qd = q.replace(/\D/g,'');
   if(q.length < 2){ $('pvR').innerHTML = ''; return; }
-  const l = (STER||[]).filter(t => (t.nombre||'').toLowerCase().includes(q) || (qd.length>=4 && String(t.doc||'').includes(qd))).slice(0, 8);
+  const l = (PVT||[]).filter(t => (t.nombre||'').toLowerCase().includes(q) || (qd.length>=4 && String(t.doc||'').includes(qd))).slice(0, 8);
   $('pvR').innerHTML = l.map(t => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(t.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="btn2 pvEs" data-c="${esc(t.codigo)}" style="padding:6px 10px">Escoger</button></div><div class="meta">${esc(docTer(t))}</div></div>`).join('') || '<p class="muted">No hay terceros con ese nombre o documento.</p>';
   $('pvR').querySelectorAll('.pvEs').forEach(b => b.onclick = () => {
-    PVSEL = (STER||[]).find(t => t.codigo===b.dataset.c);
+    PVSEL = (PVT||[]).find(t => t.codigo===b.dataset.c);
     $('pvSel').innerHTML = `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(PVSEL.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="link" id="pvCam">Cambiar</button></div><div class="meta">${esc(docTer(PVSEL))}</div></div>`;
     show($('pvSel'), true); show($('pvW'), false);
     $('pvCam').onclick = () => { PVSEL = null; show($('pvSel'), false); show($('pvW'), true); show($('pvOut'), false); $('pvB').focus(); };
@@ -2380,7 +2551,7 @@ async function pvConsulta(){
   if(error){ $('pvOut').innerHTML = ''; return msg($('pvMsg'), limpiaErr(error)); }
   PVD = data; const r = data.resumen, D = data.docs || [];
   const k = (l, v, s) => `<div class="pr-kpi"><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
-  const pagosH = d => (d.pagos||[]).map(p => p.codigo && /^CE-/.test(p.codigo) ? `<button class="link pvCe" data-id="${p.id}" style="font-size:12px;white-space:nowrap">${esc(p.codigo)} ↗</button>` : `<span class="muted" style="font-size:12px">${p.codigo ? esc(p.codigo) : 'Pago histórico'}</span>`).join('<br>');
+  const pagosH = d => (d.pagos||[]).map(p => p.codigo && p.pdf ? `<button class="link pvCe" data-pdf="${esc(p.pdf)}" style="font-size:12px;white-space:nowrap">${esc(p.codigo)} ↗</button>` : `<span class="muted" style="font-size:12px">${p.codigo ? esc(p.codigo) : 'Pago histórico'}</span>`).join('<br>');
   $('pvOut').innerHTML = `
     <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start">
       <div><h2 style="margin:0">${esc(data.proveedor.nombre)}</h2><div class="muted" style="font-size:13px">${esc(docTer({doc:data.proveedor.num_doc, tipo_doc:data.proveedor.tipo_doc, dv:data.proveedor.dv}))} · ${r.n} documentos</div></div>
@@ -2397,7 +2568,7 @@ async function pvConsulta(){
       <td class="n" style="${Number(d.saldo)>0?'color:#e0a75e;font-weight:600':''}">${fmt(d.saldo)}</td><td>${pagosH(d)}</td>
       <td>${d.soporte_drive_id ? `<a href="https://drive.google.com/file/d/${encodeURIComponent(d.soporte_drive_id)}/view" target="_blank" rel="noopener" style="font-size:12px;white-space:nowrap">Documento ↗</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">Sin documentos con esos filtros.</td></tr>'}
     </tbody><tfoot><tr class="pr-tot"><td colspan="4">Total</td><td class="n">${fmt(r.facturado)}</td><td class="n">${fmt(r.retenciones)}</td><td class="n">${fmt(r.pagado)}</td><td class="n">${fmt(r.saldo)}</td><td colspan="2"></td></tr></tfoot></table></div>`;
-  $('pvOut').querySelectorAll('.pvCe').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); try { const j = await procesarEgreso(Number(b.dataset.id)); w.location = j.url; } catch(e){ w.close(); alert(e.message); } });
+  $('pvOut').querySelectorAll('.pvCe').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); try { w.location = await urlPdf(b.dataset.pdf); } catch(e){ w.close(); alert(e.message); } });
   $('pvCsv').onclick = pvCsv; $('pvPdf').onclick = pvPdf;
 }
 function pvFilas(){
