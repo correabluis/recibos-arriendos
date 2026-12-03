@@ -236,7 +236,7 @@
 
     <!-- Crear terceros (maestros.tercero; decisión de Luis 2026-12-02) -->
     <div id="pTer" class="hide"><div class="card">
-      <h2>Crear tercero</h2>
+      <h2 id="trTit">Crear tercero</h2>
       <div class="muted" style="font-size:12.5px">Una persona o sociedad se crea una sola vez. Si ya existe con ese documento, el sistema no la duplica.</div>
       <label>Tipo de persona</label>
       <div class="row"><button class="btn2 tpB" data-tp="natural">Persona natural</button><button class="btn2 tpB" data-tp="juridica">Sociedad (NIT)</button></div>
@@ -266,6 +266,7 @@
         </details>
         <div id="trMsg"></div>
         <button class="btn" id="trCrear" style="margin-top:10px">Crear tercero</button>
+        <button class="btn2 hide" id="trCancel" style="width:100%;margin-top:8px">Cancelar edición</button>
       </div>
     </div>
     <div class="card">
@@ -1400,6 +1401,7 @@ $('trCrear').onclick = async () => {
   const p = { tipo_persona:TR_TP, celular:$('trCel').value, correo:$('trCor').value, correo_fe:$('trFe').checked, direccion:leeDir() };
   if(TR_TP==='natural') Object.assign(p,{ tipo_doc:$('trTd').value, num_doc:$('trDoc').value, primer_nombre:$('trN1').value, otros_nombres:$('trN2').value, primer_apellido:$('trA1').value, segundo_apellido:$('trA2').value });
   else Object.assign(p,{ num_doc:$('trNit').value, razon_social:$('trRs').value });
+  if(TR_EDIT) return guardarEdicion(p);
   const nombre = TR_TP==='natural' ? [p.primer_nombre,p.otros_nombres,p.primer_apellido,p.segundo_apellido].map(x=>x.trim()).filter(Boolean).join(' ') : p.razon_social.trim();
   if(!confirm(`¿Crear a «${nombre}»? Revise que el nombre y el documento estén exactos.`)) return;
   $('trCrear').disabled = true;
@@ -1411,6 +1413,51 @@ $('trCrear').onclick = async () => {
   $('trVia').value=''; $('trDirV').textContent=''; OCAT = null;
   if(TLISTA){ TLISTA = null; show($('tlW'),false); $('tlVer').textContent='Ver todos los terceros'; }
 };
+// Edición de terceros (solo administrador; el dato anterior queda como no vigente)
+let TR_EDIT = null, TR_ORIG = null;
+const nomDe = d => d.tipo_persona==='juridica' ? (d.razon_social||'').trim() : [d.primer_nombre,d.otros_nombres,d.primer_apellido,d.segundo_apellido].map(x=>(x||'').trim()).filter(Boolean).join(' ');
+async function editarTercero(cod){
+  await cargaTerForm();
+  const { data:d, error } = await sb.rpc('pg_tercero_detalle', { p_codigo:cod });
+  if(error) return alert(limpiaErr(error));
+  TR_EDIT = cod; TR_ORIG = d; TR_TP = d.tipo_persona;
+  document.querySelectorAll('.tpB').forEach(x => { x.classList.toggle('on', x.dataset.tp===TR_TP); x.disabled = true; });
+  show($('trF'),true); show($('trNat'),TR_TP==='natural'); show($('trJur'),TR_TP==='juridica');
+  const v = (i,x) => $(i).value = x==null ? '' : x;
+  if(TR_TP==='natural'){ v('trTd',d.tipo_doc); v('trDoc',d.num_doc); v('trN1',d.primer_nombre); v('trN2',d.otros_nombres); v('trA1',d.primer_apellido); v('trA2',d.segundo_apellido); }
+  else { v('trNit',d.num_doc); v('trDv',d.dv); v('trRs',d.razon_social); }
+  v('trCel',d.celular); v('trCor',d.correo); $('trFe').checked = !!d.correo_fe;
+  const r = d.direccion||{};
+  v('trVia',r.tipo_via); v('trNum',r.numero); v('trL1',r.letra); v('trCu',r.cuadrante); v('trCr',r.numero_cruce); v('trL2',r.letra_cruce); v('trPl',r.placa);
+  v('trCo',r.complemento); v('trCoN',r.numero_complemento); v('trTxt',r.texto_libre); $('trMun').value = r.municipio || (TCAT.municipio?.[0]?.c||''); v('trMunO',r.municipio_otro);
+  show($('trDirE'), r.tipo_via!=='otra'); show($('trDirL'), r.tipo_via==='otra'); show($('trMunOW'), r.municipio==='otro'); trDirVer();
+  $('trDirW').open = !!d.direccion;
+  $('trTit').textContent = `Editar ${cod} · ${nomDe(d)}`; $('trCrear').textContent = 'Guardar cambios'; show($('trCancel'),true);
+  msg($('trMsg'), d.pendiente ? 'Al guardar, este tercero queda verificado por usted.' : '', true);
+  $('pTer').scrollIntoView({behavior:'smooth'});
+}
+function salirEdicion(){
+  TR_EDIT = null; TR_ORIG = null; TR_TP = null;
+  document.querySelectorAll('.tpB').forEach(x => { x.classList.remove('on'); x.disabled = false; });
+  $('pTer').querySelectorAll('#trF input').forEach(i => { if(i.type==='checkbox') i.checked=false; else i.value=''; });
+  $('trVia').value=''; $('trDirV').textContent=''; show($('trF'),false);
+  $('trTit').textContent = 'Crear tercero'; $('trCrear').textContent = 'Crear tercero'; show($('trCancel'),false);
+}
+$('trCancel').onclick = () => { salirEdicion(); msg($('trMsg'),''); };
+async function guardarEdicion(p){
+  p.codigo = TR_EDIT;
+  if(!p.direccion && TR_ORIG.direccion) p.quitar_direccion = confirm('Dejó la dirección vacía. ¿Quiere retirar la dirección que tenía? (Cancelar = conservarla)');
+  const nAnt = nomDe(TR_ORIG), nNue = nomDe(p.tipo_persona ? p : {...p, tipo_persona:TR_TP});
+  if(!confirm(`¿Guardar los cambios de ${TR_EDIT}?` + (nAnt!==nNue ? `\nNombre: «${nAnt}» → «${nNue}»` : '') + '\nLos datos anteriores quedan en el historial como no vigentes.')) return;
+  $('trCrear').disabled = true;
+  const { data, error } = await sb.rpc('pg_tercero_actualizar', { p });
+  $('trCrear').disabled = false;
+  if(error) return msg($('trMsg'), limpiaErr(error));
+  const c = [...(nAnt!==nNue ? [`nombre «${nAnt}» → «${nNue}»`] : []), ...(data.cambios||[])];
+  const cod = TR_EDIT; salirEdicion(); OCAT = null;
+  msg($('trMsg'), `${cod} actualizado.` + (c.length ? ' ' + c.join(' · ') : ' Sin cambios en los datos; quedó verificado.'), true);
+  if(TLISTA){ const r = await sb.rpc('pg_terceros_lista'); if(!r.error){ TLISTA = r.data; pintaTLista(); } }
+}
 // Listado de todos los terceros (pg_terceros_lista)
 let TLISTA = null;
 $('tlVer').onclick = async () => {
@@ -1429,9 +1476,10 @@ function pintaTLista(){
   $('tlCuenta').textContent = `${l.length} de ${(TLISTA||[]).length} terceros` + (pend ? ` · ${pend} pendiente(s) de verificación` : '');
   $('tlLista').innerHTML = l.slice(0,300).map(t => `<div class="rec rec2" style="grid-template-areas:'ben money' 'meta meta'">
     <div class="ben" style="font-size:14px">${esc(t.nombre)}</div>
-    <div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px">${esc(t.codigo)}${t.pendiente?' <span class="chip pend">Por verificar</span>':''}</div>
+    <div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px">${esc(t.codigo)}${t.pendiente?' <span class="chip pend">Por verificar</span>':''}${CTX?.rol==='admin'?` <button class="link tlEd" data-c="${esc(t.codigo)}">Editar</button>`:''}</div>
     <div class="meta">${esc(docTer(t))} · ${t.tipo_persona==='juridica'?'Sociedad':'Persona natural'}${t.celular?' · '+esc(t.celular.length>4?t.celular.replace(/^\+57/,''):'cel. …'+t.celular):''}${t.correo?' · '+esc(t.correo):''}${t.direccion?'<br>'+esc(t.direccion):''}</div></div>`).join('')
     || '<p class="muted">Ninguno coincide.</p>';
+  $('tlLista').querySelectorAll('.tlEd').forEach(b => b.onclick = () => editarTercero(b.dataset.c));
 }
 // Buscador de contratistas: tarjetas con nombre, documento, tipo y contratos previos; se escoge con un toque.
 let NK_TER = null;
