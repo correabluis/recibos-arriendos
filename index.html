@@ -302,7 +302,7 @@
       </div>
       <div id="rcW" class="card hide">
         <h2>Clasificar gastos históricos sin capítulo</h2>
-        <div class="muted" style="font-size:13px">Cada proveedor trae un capítulo sugerido. Cambie los que no correspondan y pulse «Aplicar». Solo cambia la clasificación: los valores y los pagos no se tocan, y el total del proyecto se verifica antes y después.</div>
+        <div class="muted" style="font-size:13px">Cada proveedor trae un capítulo sugerido. Cambie los que no correspondan; si un proveedor vendió para varios capítulos, abra «Ver y separar facturas» y asigne cada factura. Luego pulse «Aplicar». Solo cambia la clasificación: los valores y los pagos no se tocan, y el total del proyecto se verifica antes y después.</div>
         <div id="rcRes" style="margin:10px 0;font-weight:600"></div>
         <div style="overflow-x:auto"><table id="rcTab" style="width:100%;border-collapse:collapse;font-size:13.5px"></table></div>
         <div id="rcMsg"></div>
@@ -871,7 +871,7 @@ $('prFotoIn').onchange = async ev => {
   FOTOS[PRO.obra.id] = url; $('prHero').style.backgroundImage = `url("${url}")`;
 };
 
-let RC = null;
+let RC = null, RCL = {}, RCLIN = {};
 async function cargaReclasif(obraId){
   const { data, error } = await sb.rpc('pg_reclasif_lista', { p_obra: obraId });
   RC = error ? null : data;
@@ -882,23 +882,48 @@ async function cargaReclasif(obraId){
     RC.filas.map(f => `<tr style="border-top:1px solid var(--line)">
       <td style="padding:6px 4px"><b>${esc(f.proveedor)}</b><div class="muted" style="font-size:11.5px">${esc(f.ejemplo||'')}</div></td>
       <td>${esc(f.tipo||'')}</td><td style="text-align:right">${Number(f.n)}</td><td style="text-align:right;padding-right:10px;white-space:nowrap">${fmt(f.total)}</td>
-      <td><select class="rcSel" data-id="${f.id}" style="min-width:200px;padding:6px">${opts}</select></td></tr>`).join('');
+      <td><select class="rcSel" data-id="${f.id}" style="min-width:200px;padding:6px">${opts}</select>
+        <div><a href="#" class="rcVer" data-id="${f.id}" style="color:var(--brand);font-size:12.5px;font-weight:600">Ver y separar facturas (${Number(f.n)}) ▾</a></div></td></tr>
+      <tr class="rcSub hide" data-id="${f.id}"><td colspan="5" style="padding:0 0 8px 14px"></td></tr>`).join('');
   $('rcTab').querySelectorAll('.rcSel').forEach(x => { const f = RC.filas.find(y => String(y.id)===x.dataset.id); x.value = f.capitulo_id ?? ''; x.onchange = resumenReclasif; });
+  RCL = {}; RCLIN = {};
+  $('rcTab').querySelectorAll('.rcVer').forEach(a => a.onclick = ev => { ev.preventDefault(); abreLineas(a.dataset.id, opts); });
   resumenReclasif();
 }
+async function abreLineas(id, opts){
+  const tr = $('rcTab').querySelector(`.rcSub[data-id="${id}"]`), td = tr.firstElementChild;
+  if(!tr.classList.contains('hide')){ show(tr, false); return; }
+  show(tr, true);
+  if(!RCLIN[id]){
+    td.innerHTML = '<div class="muted">Cargando…</div>';
+    const { data, error } = await sb.rpc('pg_reclasif_lineas', { p_id: Number(id) });
+    if(error){ td.textContent = limpiaErr(error); return; }
+    RCLIN[id] = data; RCL[id] = RCL[id] || {};
+  }
+  td.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:12.5px">' + RCLIN[id].map(l => `
+    <tr style="border-top:1px dashed var(--line)"><td style="padding:4px 4px;white-space:nowrap">${esc(l.fecha)}</td>
+      <td>${l.numero?esc(l.numero)+' · ':''}${esc(l.descripcion||'')}${l.soporte?` · <a href="https://drive.google.com/file/d/${encodeURIComponent(l.soporte)}/view" target="_blank" rel="noopener" style="color:var(--brand)">Ver ↗</a>`:''}</td>
+      <td style="text-align:right;white-space:nowrap;padding:0 10px">${fmt(l.total)}</td>
+      <td><select class="rcLin" data-l="${l.linea_id}" style="min-width:190px;padding:4px"><option value="">Igual que el proveedor</option>${opts}</select></td></tr>`).join('') + '</table>';
+  td.querySelectorAll('.rcLin').forEach(x => { x.value = RCL[id][x.dataset.l] ?? ''; x.onchange = () => { if(x.value) RCL[id][x.dataset.l] = Number(x.value); else delete RCL[id][x.dataset.l]; resumenReclasif(); }; });
+}
 function resumenReclasif(){
-  const t = {}; $('rcTab').querySelectorAll('.rcSel').forEach(x => { const f = RC.filas.find(y => String(y.id)===x.dataset.id); const c = x.options[x.selectedIndex]?.text.split(' · ')[0] || '—'; t[c] = (t[c]||0) + Number(f.total); });
+  const nom = cid => (RC.capitulos.find(c => c.id===Number(cid))?.codigo) || '—';
+  const t = {}; $('rcTab').querySelectorAll('.rcSel').forEach(x => {
+    const f = RC.filas.find(y => String(y.id)===x.dataset.id); let resto = Number(f.total);
+    for(const [lid, cid] of Object.entries(RCL[x.dataset.id]||{})){ const l = (RCLIN[x.dataset.id]||[]).find(z => String(z.linea_id)===lid); if(!l) continue; resto -= Number(l.total); t[nom(cid)] = (t[nom(cid)]||0) + Number(l.total); }
+    const c = nom(x.value); t[c] = (t[c]||0) + resto; });
   $('rcRes').innerHTML = `${RC.filas.length} grupos · ${fmt(RC.filas.reduce((a,f)=>a+Number(f.total),0))}<div class="muted" style="font-weight:400;font-size:12.5px;margin-top:2px">` +
     Object.entries(t).sort((a,b)=>b[1]-a[1]).map(([c,v]) => `${esc(c)} ${fmtM(v)}`).join(' · ') + '</div>';
 }
 $('rcAplicar').onclick = async () => {
-  const filas = [...$('rcTab').querySelectorAll('.rcSel')].map(x => ({ id:Number(x.dataset.id), capitulo_id:Number(x.value) }));
+  const filas = [...$('rcTab').querySelectorAll('.rcSel')].map(x => ({ id:Number(x.dataset.id), capitulo_id:Number(x.value), lineas: Object.entries(RCL[x.dataset.id]||{}).map(([l,c]) => ({ linea_id:Number(l), capitulo_id:c })) }));
   if(!confirm(`Se asignará capítulo a ${filas.length} grupos de gastos históricos. ¿Aplicar?`)) return;
   $('rcAplicar').disabled = true;
   const { data, error } = await sb.rpc('pg_reclasif_aplicar', { p_obra: PRO.obra.id, p_filas: filas });
   $('rcAplicar').disabled = false;
   if(error) return msg($('rcMsg'), limpiaErr(error));
-  msg($('rcMsg'), `Listo: ${data.lineas} gastos clasificados. El total del proyecto sigue en ${fmt(data.total_proyecto)}.`, true);
+  msg($('rcMsg'), `Listo: ${data.lineas} gastos clasificados${Number(data.pendientes)?` (quedan ${data.pendientes} sin capítulo)`:''}. El total del proyecto sigue en ${fmt(data.total_proyecto)}.`, true);
   cargaProyecto(PRO.obra.id);
 };
 async function verDetalle(el, cap, tg, porTipo){
