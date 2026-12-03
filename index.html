@@ -89,6 +89,8 @@
     #prKpi{grid-template-columns:repeat(4,1fr)!important}
     #prFases{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;margin-bottom:12px}
     #prFases>.card{margin:0}
+    #prHero{height:320px!important}
+    #prGraf{grid-template-columns:1fr 1fr!important}
     #prFases>.prAncha{grid-column:1/-1}
     #prFases>.prAncha .prCaps{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start;margin-top:8px}
     #prFases>.prAncha .prCaps>.rec{margin:0}
@@ -281,6 +283,14 @@
 
     <!-- Resumen de proyectos (decisión de Luis 2026-12-03): costo total con IVA por fase y capítulo, presupuesto, pagado, contratos -->
     <div id="pPro" class="hide">
+      <div id="prHero" class="hide" style="height:210px;position:relative;border-radius:14px;overflow:hidden;margin-bottom:12px;border:1px solid var(--line);background:var(--field) center/cover no-repeat">
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 30%,rgba(8,20,14,.92) 100%)"></div>
+        <div style="position:absolute;left:20px;right:20px;bottom:16px;color:#fff;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+          <div><div id="prHeroT" style="font-size:24px;font-weight:700;letter-spacing:.2px"></div><div id="prHeroS" style="opacity:.85;font-size:13.5px;margin-top:2px"></div></div>
+          <div style="text-align:right"><div style="opacity:.8;font-size:12.5px">Lleva invertido</div><div id="prHeroV" style="font-size:24px;font-weight:700"></div></div>
+        </div>
+        <label class="btn2" style="position:absolute;top:12px;right:12px;padding:6px 12px;font-size:13px;background:rgba(0,0,0,.45);color:#fff;border:1px solid rgba(255,255,255,.35);cursor:pointer;border-radius:8px">Cambiar foto<input id="prFotoIn" type="file" accept="image/*" hidden></label>
+      </div>
       <div class="card">
         <h2>Resumen del proyecto</h2>
         <label for="prObra">Proyecto</label>
@@ -289,6 +299,14 @@
         <div id="prCab" class="muted" style="margin-top:8px"></div>
         <div id="prKpi" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"></div>
         <div class="muted" style="margin-top:8px;font-size:12.5px">Valores con IVA (lo que costó). Toque un capítulo para ver cada gasto con su soporte.</div>
+      </div>
+      <div class="card"><h2>Gráficas</h2>
+        <div id="prGraf" style="display:grid;grid-template-columns:1fr;gap:16px">
+          <div><div class="muted" style="font-size:13px;margin-bottom:4px">Inversión mes a mes (barras) y acumulada (línea)</div><div style="height:260px"><canvas id="gMes"></canvas></div></div>
+          <div><div class="muted" style="font-size:13px;margin-bottom:4px">Distribución del costo por fase</div><div style="height:260px"><canvas id="gFase"></canvas></div></div>
+          <div><div class="muted" style="font-size:13px;margin-bottom:4px">Presupuesto vs. real por capítulo de obra</div><div id="gPvrW" style="height:300px"><canvas id="gPvr"></canvas></div><div class="muted" style="font-size:12px;margin-top:4px">El real no incluye los gastos históricos sin capítulo.</div></div>
+          <div><div class="muted" style="font-size:13px;margin-bottom:4px">Construcción por tipo de gasto</div><div id="gTipoW" style="height:300px"><canvas id="gTipo"></canvas></div></div>
+        </div>
       </div>
       <div id="prFases"></div>
       <div class="card"><h2>Contratos de obra</h2><div id="prCon" class="muted"></div></div>
@@ -751,6 +769,7 @@ async function cargaProyecto(obraId){
   const { data, error } = await sb.rpc('pg_proyecto_resumen', { p_obra: obraId ?? (PRO?.obra?.id || null) });
   if(error) return msg($('prMsg'), limpiaErr(error));
   PRO = data;
+  pintaHero(data); pintaGraficas(data);
   $('prObra').innerHTML = data.obras.map(o => `<option value="${o.id}"${o.id===data.obra.id?' selected':''}>${esc(o.nombre)}</option>`).join('');
   const o = data.obra;
   $('prCab').innerHTML = `${esc(o.sociedad)}${o.inmueble?` · ${esc(o.inmueble)} · ${esc(o.direccion||'')}`:''}`;
@@ -783,6 +802,66 @@ async function cargaProyecto(obraId){
       <div class="meta">${esc(k.objeto||'')} · contrato ${fmt(k.valor)} · ${pctP(Number(k.cortado), Number(k.valor))}${k.estado!=='vigente'?' · '+esc(k.estado):''}${barra(Number(k.cortado), Number(k.valor))}</div>
     </div>`).join('') : 'Este proyecto no tiene contratos de obra.';
 }
+
+const COLG = ['#2f9a6c','#7fd6ad','#f2b65c','#5b8def','#e07a6e','#a68bd8','#c9d46a','#5cc2c9','#d98ac0','#9aa6a0'];
+const fmtM = v => { const n = Number(v||0); return Math.abs(n) >= 1e6 ? (n/1e6).toLocaleString('es-CO',{maximumFractionDigits:1}) + ' M' : n.toLocaleString('es-CO'); };
+const MES_TX = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+let GRAF = {}, chartPromesa = null;
+function cargaChart(){
+  if(window.Chart) return Promise.resolve();
+  return chartPromesa ??= new Promise((ok, mal) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'; sc.onload = ok; sc.onerror = mal; document.head.appendChild(sc); });
+}
+async function pintaGraficas(d){
+  try { await cargaChart(); } catch { return; }
+  const css = getComputedStyle(document.documentElement);
+  Chart.defaults.color = css.getPropertyValue('--muted').trim(); Chart.defaults.borderColor = css.getPropertyValue('--line').trim();
+  Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
+  Object.values(GRAF).forEach(g => g.destroy()); GRAF = {};
+  const tip = { callbacks:{ label: c => ` ${c.dataset.label ? c.dataset.label + ': ' : ''}${fmt(c.raw)}` } };
+  let acum = 0; const meses = d.por_mes || [];
+  GRAF.mes = new Chart($('gMes'), { data:{ labels: meses.map(m => { const [y,mm] = m.mes.split('-'); return MES_TX[Number(mm)-1] + ' ' + y.slice(2); }),
+    datasets:[ { type:'bar', label:'Del mes', data: meses.map(m => Number(m.total)), backgroundColor:'#2f9a6c', yAxisID:'y', order:2 },
+               { type:'line', label:'Acumulado', data: meses.map(m => (acum += Number(m.total))), borderColor:'#f2b65c', backgroundColor:'#f2b65c', pointRadius:2, tension:.25, yAxisID:'y2', order:1 } ] },
+    options:{ maintainAspectRatio:false, interaction:{ mode:'index', intersect:false }, plugins:{ tooltip:tip, legend:{ position:'bottom' } },
+      scales:{ y:{ beginAtZero:true, ticks:{ callback:fmtM } }, y2:{ position:'right', beginAtZero:true, grid:{ drawOnChartArea:false }, ticks:{ callback:fmtM } } } } });
+  const fases = (d.fases||[]).filter(f => !f.excluida);
+  GRAF.fase = new Chart($('gFase'), { type:'doughnut', data:{ labels: fases.map(f => f.nombre), datasets:[{ data: fases.map(f => Number(f.total)), backgroundColor: COLG, borderColor: css.getPropertyValue('--card').trim(), borderWidth:2 }] },
+    options:{ maintainAspectRatio:false, cutout:'62%', plugins:{ legend:{ position:'bottom' }, tooltip:{ callbacks:{ label: c => ` ${fmt(c.raw)} · ${pctP(c.raw, d.total)}` } } } } });
+  const pvr = d.presu_vs_real || [];
+  $('gPvrW').style.height = Math.max(180, 34 * pvr.length + 60) + 'px';
+  GRAF.pvr = new Chart($('gPvr'), { type:'bar', data:{ labels: pvr.map(c => c.codigo + ' ' + (c.nombre||'')), datasets:[
+      { label:'Presupuesto', data: pvr.map(c => Number(c.presupuesto)), backgroundColor:'#5b8def' },
+      { label:'Real', data: pvr.map(c => Number(c.real)), backgroundColor: pvr.map(c => Number(c.real) > Number(c.presupuesto) ? '#e07a6e' : '#2f9a6c') } ] },
+    options:{ indexAxis:'y', maintainAspectRatio:false, plugins:{ tooltip:tip, legend:{ position:'bottom' } }, scales:{ x:{ ticks:{ callback:fmtM } } } } });
+  const tipos = d.por_tipo || [];
+  $('gTipoW').style.height = Math.max(180, 30 * tipos.length + 40) + 'px';
+  GRAF.tipo = new Chart($('gTipo'), { type:'bar', data:{ labels: tipos.map(t => t.tipo), datasets:[{ data: tipos.map(t => Number(t.total)), backgroundColor: COLG }] },
+    options:{ indexAxis:'y', maintainAspectRatio:false, plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: c => ` ${fmt(c.raw)} · ${pctP(c.raw, tipos.reduce((a,t)=>a+Number(t.total),0))}` } } }, scales:{ x:{ ticks:{ callback:fmtM } } } } });
+}
+const FOTOS = {};
+async function pintaHero(d){
+  const o = d.obra;
+  $('prHeroT').textContent = `${o.codigo} ${o.nombre}`;
+  $('prHeroS').textContent = [o.sociedad, o.inmueble && `${o.inmueble} · ${o.direccion||''}`].filter(Boolean).join(' · ');
+  $('prHeroV').textContent = fmt(d.total);
+  show($('prHero'), true);
+  let f = FOTOS[o.id];
+  if(f === undefined){ const r = await sb.rpc('pg_obra_foto', { p_obra:o.id }); f = FOTOS[o.id] = r.data ? `data:${r.data.mime};base64,${r.data.b64}` : null; }
+  $('prHero').style.backgroundImage = f ? `url("${f}")` : 'linear-gradient(135deg,#16382b,#2f9a6c)';
+}
+$('prFotoIn').onchange = async ev => {
+  const file = ev.target.files[0]; ev.target.value = '';
+  if(!file || !PRO) return;
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 1800 / Math.max(img.width, img.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(img.width*k); cv.height = Math.round(img.height*k);
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  let q = .85, url = cv.toDataURL('image/jpeg', q);
+  while(url.length > 1.15e6 && q > .4){ q -= .1; url = cv.toDataURL('image/jpeg', q); }
+  const { error } = await sb.rpc('pg_obra_foto_subir', { p_obra: PRO.obra.id, p_b64: url.split(',')[1], p_mime:'image/jpeg' });
+  if(error) return alert(limpiaErr(error));
+  FOTOS[PRO.obra.id] = url; $('prHero').style.backgroundImage = `url("${url}")`;
+};
 async function verDetalle(el, cap, tg, porTipo){
   const box = el.querySelector('.prDet');
   const clave = cap + '|' + (porTipo ? tg : '');
