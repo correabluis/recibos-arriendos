@@ -839,8 +839,17 @@ async function pintaGraficas(d){
     options:{ maintainAspectRatio:false, interaction:{ mode:'index', intersect:false }, plugins:{ tooltip:tip, legend:{ position:'bottom' } },
       scales:{ y:{ beginAtZero:true, ticks:{ callback:fmtM } }, y2:{ position:'right', beginAtZero:true, grid:{ drawOnChartArea:false }, ticks:{ callback:fmtM } } } } });
   const fases = (d.fases||[]).filter(f => !f.excluida);
-  GRAF.fase = new Chart($('gFase'), { type:'doughnut', data:{ labels: fases.map(f => f.nombre), datasets:[{ data: fases.map(f => Number(f.total)), backgroundColor: COLG, borderColor: css.getPropertyValue('--card').trim(), borderWidth:2 }] },
-    options:{ maintainAspectRatio:false, cutout:'62%', plugins:{ legend:{ position:'bottom' }, tooltip:{ callbacks:{ label: c => ` ${fmt(c.raw)} · ${pctP(c.raw, d.total)}` } } } } });
+  const totF = fases.reduce((a,f) => a + Number(f.total), 0);
+  const pctTxt = v => totF ? (v*100/totF).toLocaleString('es-CO',{maximumFractionDigits:1}) + ' %' : '';
+  // Porcentaje sobre cada porción (si es de al menos 3 %) y en la leyenda
+  const rotulos = { id:'rotulos', afterDatasetsDraw(ch){ const { ctx } = ch; ch.getDatasetMeta(0).data.forEach((arc, i) => {
+      const v = Number(ch.data.datasets[0].data[i]); if(!totF || v/totF < .03) return;
+      const p = arc.tooltipPosition(); ctx.save(); ctx.fillStyle = '#fff'; ctx.font = '600 13px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4; ctx.fillText(pctTxt(v), p.x, p.y); ctx.restore(); }); } };
+  GRAF.fase = new Chart($('gFase'), { type:'doughnut', plugins:[rotulos], data:{ labels: fases.map(f => f.nombre), datasets:[{ data: fases.map(f => Number(f.total)), backgroundColor: COLG, borderColor: css.getPropertyValue('--card').trim(), borderWidth:2 }] },
+    options:{ maintainAspectRatio:false, cutout:'52%', plugins:{
+      legend:{ position:'bottom', labels:{ generateLabels: ch => Chart.overrides.doughnut.plugins.legend.labels.generateLabels(ch).map(l => ({ ...l, text: `${l.text} · ${pctTxt(Number(ch.data.datasets[0].data[l.index]))}` })) } },
+      tooltip:{ callbacks:{ label: c => ` ${fmt(c.raw)} · ${pctTxt(Number(c.raw))}` } } } } });
   const pvr = d.presu_vs_real || [];
   $('gPvrW').style.height = Math.max(180, 34 * pvr.length + 60) + 'px';
   GRAF.pvr = new Chart($('gPvr'), { type:'bar', data:{ labels: pvr.map(c => c.codigo + ' ' + (c.nombre||'')), datasets:[
