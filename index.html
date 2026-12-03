@@ -324,6 +324,16 @@
           </div>
         </div>
       </section>
+      <section class="caja pr-sec" id="apSec">
+        <div class="caja-h pr-h"><b style="color:#fff">Financiación del proyecto · aportes de socios</b><span class="pr-s">Préstamos de los socios a la sociedad</span></div>
+        <div class="caja-b">
+          <div id="apKpi" class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))"></div>
+          <div style="overflow-x:auto;margin-top:12px" id="apTab"></div>
+          <div style="margin-top:16px"><div class="pr-gt">Aportes acumulados por socio</div><div style="height:260px"><canvas id="gApo"></canvas></div></div>
+          <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Ver los movimientos</summary><div style="overflow-x:auto" id="apMov"></div></details>
+          <div class="muted" style="font-size:11.5px;margin-top:8px" id="apNota"></div>
+        </div>
+      </section>
       <section class="caja pr-sec">
         <div class="caja-h pr-h"><b style="color:#fff">Indicadores</b></div>
         <div class="caja-b"><div id="prGraf" class="pr-graf">
@@ -809,7 +819,7 @@ async function cargaProyecto(obraId){
   const { data, error } = await sb.rpc('pg_proyecto_resumen', { p_obra: obraId ?? (PRO?.obra?.id || null) });
   if(error) return msg($('prMsg'), limpiaErr(error));
   PRO = data;
-  pintaHero(data); pintaGraficas(data);
+  pintaHero(data); pintaGraficas(data); cargaAportes(data);
   $('prObra').innerHTML = data.obras.map(o => `<option value="${o.id}"${o.id===data.obra.id?' selected':''}>${esc(o.nombre)}</option>`).join('');
   const T = Number(data.total), P = Number(data.pagado), porPagar = T - P, presu = Number(data.presupuesto), contr = Number(data.contratado);
   const kpi = (t, v, sub, color) => `<div class="pr-kpi"${color?` style="border-left-color:${color}"`:''}><div class="l">${t}</div><div class="v">${fmt(v)}</div><div class="s">${sub||'&nbsp;'}</div></div>`;
@@ -979,6 +989,39 @@ $('rcAplicar').onclick = async () => {
   msg($('rcMsg'), `Listo: ${data.lineas} gastos clasificados${Number(data.pendientes)?` (quedan ${data.pendientes} sin capítulo)`:''}. El total del proyecto sigue en ${fmt(data.total_proyecto)}.`, true);
   cargaReclasifObras();
 };
+
+async function cargaAportes(d){
+  const { data, error } = await sb.rpc('pg_proyecto_aportes', { p_obra: d.obra.id });
+  if(error || (!data.socios.length && !data.movimientos.length)){ show($('apSec'), false); return; }
+  show($('apSec'), true);
+  const S = data.socios, tot = S.reduce((a,x)=>a+Number(x.aportado),0), dev = S.reduce((a,x)=>a+Number(x.devuelto),0), T = Number(d.total);
+  const kpi = (t, v, sub, color) => `<div class="pr-kpi"${color?` style="border-left-color:${color}"`:''}><div class="l">${t}</div><div class="v">${fmt(v)}</div><div class="s">${sub||'&nbsp;'}</div></div>`;
+  $('apKpi').innerHTML = kpi('Aportado por los socios', tot, `${S.filter(x=>Number(x.aportado)>0).length} socios`, '#2f9a6c')
+    + kpi('Inversión financiada por socios', Math.min(tot, T), pctP(tot, T) + ' de la inversión', '#5b8def')
+    + kpi(T >= tot ? 'Financiado con otras fuentes' : 'Aportes sin invertir', Math.abs(T - tot), T >= tot ? 'arriendos, pagos con tarjeta u otros' : 'disponibles en la sociedad', '#f2b65c')
+    + kpi('Saldo por devolver a socios', tot - dev, dev ? `devuelto ${fmt(dev)}` : 'aún no hay devoluciones', '#e07a6e');
+  $('apTab').innerHTML = `<table class="pr-tab"><thead><tr><th>Socio</th><th class="n">Participación</th><th class="n">Aportado</th><th class="n pr-hm">Según participación</th><th class="n">Diferencia</th>${dev?'<th class="n pr-hm">Devuelto</th>':''}<th class="n">Por devolver</th></tr></thead><tbody>`
+    + S.map(x => { const a = Number(x.aportado), p = Number(x.participacion||0), deb = tot * p / 100, dif = a - deb;
+      return `<tr><td style="min-width:210px"><b>${esc(x.nombre)}</b><div class="muted" style="font-size:11.5px;white-space:nowrap">${Number(x.movimientos)} movimientos${x.ultimo?' · último '+esc(x.ultimo):''}</div></td>
+        <td class="n">${p ? p.toLocaleString('es-CO',{maximumFractionDigits:2})+' %' : '<span class="muted">sin dato</span>'}</td><td class="n"><b>${fmt(a)}</b><div class="muted" style="font-size:11.5px">${pctP(a, tot)} del total</div></td><td class="n pr-hm">${p?fmt(Math.round(deb)):'—'}</td>
+        <td class="n" style="color:${!p?'inherit':dif>=0?'#7fd6ad':'#e07a6e'}">${p?(dif>=0?'+':'−')+fmt(Math.abs(Math.round(dif))):'—'}</td>
+        ${dev?`<td class="n pr-hm">${fmt(x.devuelto)}</td>`:''}<td class="n"><b>${fmt(a - Number(x.devuelto))}</b></td></tr>`; }).join('')
+    + `</tbody><tfoot><tr class="pr-tot"><td colspan="2">Total</td><td class="n">${fmt(tot)}</td><td class="pr-hm"></td><td></td>${dev?`<td class="n pr-hm">${fmt(dev)}</td>`:''}<td class="n">${fmt(tot-dev)}</td></tr></tfoot></table>
+      <div class="muted" style="font-size:11.5px;margin-top:6px">«Diferencia»: lo que cada socio ha puesto por encima (+) o por debajo (−) de lo que le corresponde según su participación.</div>`;
+  const DEST = { cuenta_sociedad:'Consignado a la sociedad', pago_directo:'Pagó directamente', entregado_a_tercero:'Entregado a un tercero' };
+  $('apMov').innerHTML = `<table class="pr-tab" style="font-size:12.5px;margin-top:6px"><thead><tr><th>Fecha</th><th>Socio</th><th class="pr-hm">Cómo</th><th class="pr-hm">Detalle</th><th class="n">Valor</th></tr></thead><tbody>`
+    + data.movimientos.map(m => `<tr><td style="white-space:nowrap">${esc(m.fecha)}</td><td>${esc(m.socio)}</td><td class="pr-hm">${esc(DEST[m.destino]||m.destino)}${m.medio?' · '+esc(m.medio):''}</td><td class="pr-hm">${esc(m.detalle||'')}</td>
+       <td class="n" style="${m.tipo==='devolucion'?'color:#e07a6e':''}">${m.tipo==='devolucion'?'−':''}${fmt(m.valor)}</td></tr>`).join('') + '</tbody></table>';
+  $('apNota').textContent = data.movimientos.some(m => m.origen==='excel_aport') ? 'Los movimientos hasta septiembre de 2026 vienen de la hoja «Aport» del Excel histórico.' : '';
+  try { await cargaChart(); } catch { return; }
+  GRAF.apo?.destroy();
+  const meses = [...new Set(data.por_mes.map(x => x.mes))].sort(), socios = [...new Set(data.por_mes.map(x => x.socio))];
+  GRAF.apo = new Chart($('gApo'), { type:'line', data:{ labels: meses.map(m => { const [y,mm] = m.split('-'); return MES_TX[Number(mm)-1]+' '+y.slice(2); }),
+    datasets: socios.map((so, i) => { let ac = 0; return { label: so, data: meses.map(m => (ac += Number(data.por_mes.find(x => x.mes===m && x.socio===so)?.valor || 0))),
+      borderColor: COLG[i], backgroundColor: COLG[i], stepped:true, pointRadius:2 }; }) },
+    options:{ maintainAspectRatio:false, interaction:{ mode:'index', intersect:false }, plugins:{ legend:{ position:'bottom' }, tooltip:{ callbacks:{ label: c => ` ${c.dataset.label}: ${fmt(c.raw)}` } } },
+      scales:{ y:{ beginAtZero:true, ticks:{ callback:fmtM } } } } });
+}
 async function verDetalle(tr, cap, tg, porTipo){
   const sig = tr.nextElementSibling, clave = cap + '|' + (porTipo ? tg : '');
   if(sig && sig.classList.contains('pr-det')){ const k = sig.dataset.k; sig.remove(); if(k === clave) return; }
