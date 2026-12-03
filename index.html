@@ -159,7 +159,7 @@
   <!-- App -->
   <section id="vApp" class="hide">
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button><button id="tCor" class="hide">Cortes de obra</button><button id="tAle" class="hide">Alertas</button><button id="tSop" class="hide">Soportes</button><button id="tTer" class="hide">Terceros</button><button id="tPro" class="hide">Proyectos</button></div>
+    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button><button id="tCor" class="hide">Cortes de obra</button><button id="tAle" class="hide">Alertas</button><button id="tSop" class="hide">Soportes</button><button id="tTer" class="hide">Terceros</button><button id="tPro" class="hide">Proyectos</button><button id="tPrv" class="hide">Proveedores</button></div>
 
     <div id="pRec">
       <div id="selK">
@@ -307,6 +307,19 @@
 
 
     <!-- Resumen de proyectos (decisión de Luis 2026-12-03): costo total con IVA por fase y capítulo, presupuesto, pagado, contratos -->
+    <div id="pPrv" class="hide">
+      <div class="card">
+        <h2>Relación por proveedor</h2>
+        <div class="muted" style="font-size:12.5px">Todo lo facturado o cobrado por un proveedor a sus sociedades: documentos, pagos, retenciones y saldo.</div>
+        <label for="pvB">Proveedor</label>
+        <div id="pvSel" class="hide"></div>
+        <div id="pvW"><input id="pvB" placeholder="Escriba nombre, cédula o NIT" autocomplete="off"><div id="pvR"></div></div>
+        <div class="row"><div><label for="pvSoc">Sociedad</label><select id="pvSoc"></select></div><div><label for="pvObra">Obra</label><select id="pvObra"></select></div></div>
+        <div class="row"><div><label for="pvDesde">Desde</label><input id="pvDesde" type="date"></div><div><label for="pvHasta">Hasta</label><input id="pvHasta" type="date"></div></div>
+        <div id="pvMsg"></div>
+      </div>
+      <div id="pvOut" class="card hide"></div>
+    </div>
     <div id="pPro" class="hide">
       <section class="caja pr-sec">
         <div class="caja-h pr-h">
@@ -628,6 +641,7 @@ async function iniciar(){
   show($('tTer'), CTX.rol==='admin');
   show($('tSop'), CTX.rol==='admin');
   show($('tPro'), CTX.rol==='admin');
+  show($('tPrv'), CTX.rol==='admin');
 }
 
 function pintaContratos(){
@@ -808,7 +822,7 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
+  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tPrv','pPrv']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
   if(cual==='tPag') cargaPagos();
@@ -817,6 +831,7 @@ function tab(cual){
   if(cual==='tTer') cargaTerForm();
   if(cual==='tSop') cargaSoportes();
   if(cual==='tPro') cargaProyecto();
+  if(cual==='tPrv') cargaProveedores();
 }
 $('tRec').onclick = () => tab('tRec');
 $('tList').onclick = () => tab('tList');
@@ -827,6 +842,7 @@ $('tAle').onclick = () => tab('tAle');
 $('tTer').onclick = () => tab('tTer');
 $('tSop').onclick = () => tab('tSop');
 $('tPro').onclick = () => tab('tPro');
+$('tPrv').onclick = () => tab('tPrv');
 
 // ---------- Resumen de proyectos (pg_proyecto_resumen / pg_proyecto_detalle; solo admin) ----------
 let PRO = null;
@@ -2320,6 +2336,96 @@ async function cargaFacturasClasificar(){
 // Buscador de contratistas: tarjetas con nombre, documento, tipo y contratos previos; se escoge con un toque.
 let NK_TER = null;
 const sinTilde = t => String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+// ===== Relación por proveedor (Luis, 2026-12-03) =====
+let PVF = null, PVSEL = null, PVD = null;
+async function cargaProveedores(){
+  if(!PVF){
+    const { data, error } = await sb.rpc('pg_proveedor_relacion', { p:{} });
+    if(error) return msg($('pvMsg'), limpiaErr(error));
+    PVF = data;
+    $('pvSoc').innerHTML = '<option value="">Todas las sociedades</option>' + (PVF.sociedades||[]).map(x => `<option value="${x.id}">${esc(x.n)}</option>`).join('');
+    const obras = () => { const e = $('pvSoc').value; $('pvObra').innerHTML = '<option value="">Todas (con y sin obra)</option>' + (PVF.obras||[]).filter(o => !e || String(o.entidad_id)===e).map(o => `<option value="${o.id}">${esc(o.n)}</option>`).join(''); };
+    obras(); $('pvSoc').onchange = () => { obras(); pvConsulta(); };
+    ['pvObra','pvDesde','pvHasta'].forEach(id => $(id).onchange = pvConsulta);
+    $('pvB').oninput = pvPinta;
+  }
+  if(!STER){ const r = await sb.rpc('pg_terceros_lista'); if(!r.error) STER = r.data; }
+  pvPinta();
+}
+function pvPinta(){
+  const q = $('pvB').value.trim().toLowerCase(), qd = q.replace(/\D/g,'');
+  if(q.length < 2){ $('pvR').innerHTML = ''; return; }
+  const l = (STER||[]).filter(t => (t.nombre||'').toLowerCase().includes(q) || (qd.length>=4 && String(t.doc||'').includes(qd))).slice(0, 8);
+  $('pvR').innerHTML = l.map(t => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(t.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="btn2 pvEs" data-c="${esc(t.codigo)}" style="padding:6px 10px">Escoger</button></div><div class="meta">${esc(docTer(t))}</div></div>`).join('') || '<p class="muted">No hay terceros con ese nombre o documento.</p>';
+  $('pvR').querySelectorAll('.pvEs').forEach(b => b.onclick = () => {
+    PVSEL = (STER||[]).find(t => t.codigo===b.dataset.c);
+    $('pvSel').innerHTML = `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(PVSEL.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="link" id="pvCam">Cambiar</button></div><div class="meta">${esc(docTer(PVSEL))}</div></div>`;
+    show($('pvSel'), true); show($('pvW'), false);
+    $('pvCam').onclick = () => { PVSEL = null; show($('pvSel'), false); show($('pvW'), true); show($('pvOut'), false); $('pvB').focus(); };
+    pvConsulta();
+  });
+}
+async function pvConsulta(){
+  if(!PVSEL) return;
+  $('pvOut').innerHTML = '<p class="muted">Cargando…</p>'; show($('pvOut'), true);
+  const { data, error } = await sb.rpc('pg_proveedor_relacion', { p:{ tercero_codigo:PVSEL.codigo, entidad_id:$('pvSoc').value||null, obra_id:$('pvObra').value||null, desde:$('pvDesde').value||null, hasta:$('pvHasta').value||null } });
+  if(error){ $('pvOut').innerHTML = ''; return msg($('pvMsg'), limpiaErr(error)); }
+  PVD = data; const r = data.resumen, D = data.docs || [];
+  const k = (l, v, s) => `<div class="pr-kpi"><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
+  const pagosH = d => (d.pagos||[]).map(p => p.codigo && /^CE-/.test(p.codigo) ? `<button class="link pvCe" data-id="${p.id}" style="font-size:12px;white-space:nowrap">${esc(p.codigo)} ↗</button>` : `<span class="muted" style="font-size:12px">${p.codigo ? esc(p.codigo) : 'Pago histórico'}</span>`).join('<br>');
+  $('pvOut').innerHTML = `
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start">
+      <div><h2 style="margin:0">${esc(data.proveedor.nombre)}</h2><div class="muted" style="font-size:13px">${esc(docTer({doc:data.proveedor.num_doc, tipo_doc:data.proveedor.tipo_doc, dv:data.proveedor.dv}))} · ${r.n} documentos</div></div>
+      <div style="display:flex;gap:8px"><button class="btn2" id="pvCsv" style="padding:8px 12px">Excel</button><button class="btn2" id="pvPdf" style="padding:8px 12px">Imprimir / PDF</button></div>
+    </div>
+    <div class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:12px 0">
+      ${k('Total facturado', fmt(r.facturado), r.iva ? 'IVA e impoconsumo: ' + fmt(r.iva) : 'Sin IVA')}${k('Retenciones', fmt(r.retenciones))}${k('Pagado', fmt(r.pagado))}${k('Saldo por pagar', fmt(r.saldo), r.saldo>0 ? 'pendiente' : 'al día')}
+    </div>
+    ${(data.por_sociedad||[]).length > 1 ? `<table class="pr-tab" style="margin-bottom:12px"><thead><tr><th>Sociedad</th><th class="n">Documentos</th><th class="n">Facturado</th><th class="n">Pagado</th><th class="n">Saldo</th></tr></thead><tbody>${data.por_sociedad.map(z => `<tr><td>${esc(z.n)}</td><td class="n">${z.docs}</td><td class="n">${fmt(z.facturado)}</td><td class="n">${fmt(z.pagado)}</td><td class="n">${fmt(z.saldo)}</td></tr>`).join('')}</tbody></table>` : ''}
+    <div style="overflow-x:auto"><table class="pr-tab"><thead><tr><th>Fecha</th><th>Documento</th><th>Sociedad · Obra · Capítulo</th><th>Descripción</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Pagado</th><th class="n">Saldo</th><th>Pago</th><th></th></tr></thead><tbody>
+    ${D.map(d => `<tr><td style="white-space:nowrap">${fecha(d.f)}</td><td>${esc(d.tipo_n||d.tipo)}${d.numero?'<br><span class="muted" style="font-size:12px">'+esc(d.numero)+'</span>':''}</td>
+      <td style="font-size:12.5px">${esc(d.soc)}${d.obra?' · '+esc(d.obra):''}${d.cap?' · '+esc(d.cap):''}</td><td style="font-size:12.5px;max-width:260px">${esc(d.descripcion||'')}</td>
+      <td class="n">${fmt(Number(d.subtotal)+Number(d.iva)+Number(d.impoconsumo))}</td><td class="n">${Number(d.ret)+Number(d.gar) ? fmt(Number(d.ret)+Number(d.gar)) : ''}</td><td class="n">${fmt(d.pagado)}</td>
+      <td class="n" style="${Number(d.saldo)>0?'color:#e0a75e;font-weight:600':''}">${fmt(d.saldo)}</td><td>${pagosH(d)}</td>
+      <td>${d.soporte_drive_id ? `<a href="https://drive.google.com/file/d/${encodeURIComponent(d.soporte_drive_id)}/view" target="_blank" rel="noopener" style="font-size:12px;white-space:nowrap">Documento ↗</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">Sin documentos con esos filtros.</td></tr>'}
+    </tbody><tfoot><tr class="pr-tot"><td colspan="4">Total</td><td class="n">${fmt(r.facturado)}</td><td class="n">${fmt(r.retenciones)}</td><td class="n">${fmt(r.pagado)}</td><td class="n">${fmt(r.saldo)}</td><td colspan="2"></td></tr></tfoot></table></div>`;
+  $('pvOut').querySelectorAll('.pvCe').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); try { const j = await procesarEgreso(Number(b.dataset.id)); w.location = j.url; } catch(e){ w.close(); alert(e.message); } });
+  $('pvCsv').onclick = pvCsv; $('pvPdf').onclick = pvPdf;
+}
+function pvFilas(){
+  return (PVD.docs||[]).map(d => ({ Fecha:d.f, Documento:(d.tipo_n||d.tipo), Numero:d.numero||'', Sociedad:d.soc_n, Obra:d.obra||'', Capitulo:d.cap||'', Descripcion:d.descripcion||'',
+    Valor:Number(d.subtotal)+Number(d.iva)+Number(d.impoconsumo), IVA:Number(d.iva)+Number(d.impoconsumo), Retencion:Number(d.ret)+Number(d.gar), Pagado:Number(d.pagado), Saldo:Number(d.saldo),
+    Comprobantes:(d.pagos||[]).map(p => p.codigo||'Histórico').join(' ') }));
+}
+function pvCsv(){
+  const f = pvFilas(); if(!f.length) return;
+  const cols = Object.keys(f[0]); const q = v => typeof v === 'number' ? String(v) : '"' + String(v).replace(/"/g,'""') + '"';
+  const csv = '\ufeff' + [cols.join(';'), ...f.map(r => cols.map(c => q(r[c])).join(';'))].join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+  a.download = `Relacion ${PVD.proveedor.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g,'')} ${hoyCO()}.csv`; a.click();
+}
+function pvPdf(){
+  const r = PVD.resumen, f = pvFilas(), soc = (PVD.por_sociedad||[]);
+  const titular = soc.length === 1 ? soc[0].n : 'Sociedades de Luis Carlos Correa Betancur';
+  const logo = PVD.logo ? `<img src="data:${PVD.logo.mime};base64,${PVD.logo.b64}" style="height:70px">` : '';
+  const filtros = [$('pvObra').selectedOptions[0]?.value ? 'Obra ' + $('pvObra').selectedOptions[0].text : '', $('pvDesde').value ? 'desde ' + fecha($('pvDesde').value) : '', $('pvHasta').value ? 'hasta ' + fecha($('pvHasta').value) : ''].filter(Boolean).join(' · ');
+  const w = window.open('', '_blank');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Relación ${esc(PVD.proveedor.nombre)}</title><style>
+    body{font-family:Helvetica,Arial,sans-serif;color:#1d2321;margin:28px;font-size:11px} h1{font-size:17px;margin:0} .m{color:#66706c}
+    .hd{display:flex;gap:16px;align-items:center;border-bottom:2px solid #1d2321;padding-bottom:10px;margin-bottom:12px}
+    .k{display:flex;gap:10px;margin:10px 0 14px} .k div{border:1px solid #c9cfcc;border-left:4px solid #1f6b4f;border-radius:6px;padding:6px 10px;flex:1} .k b{display:block;font-size:13px}
+    table{width:100%;border-collapse:collapse} th{text-align:left;font-size:9px;text-transform:uppercase;color:#66706c;border-bottom:1px solid #1d2321;padding:4px} td{padding:4px;border-bottom:1px solid #e3e7e5;vertical-align:top}
+    .n{text-align:right;white-space:nowrap} tfoot td{font-weight:700;border-top:1px solid #1d2321} @page{size:landscape;margin:12mm}</style></head><body>
+    <div class="hd">${logo}<div><h1>${esc(titular)}</h1><div class="m">RELACIÓN DE DOCUMENTOS Y PAGOS POR PROVEEDOR · Medellín, ${fecha(hoyCO())}</div></div></div>
+    <p><b>Proveedor:</b> ${esc(PVD.proveedor.nombre)} · ${esc(docTer({doc:PVD.proveedor.num_doc, tipo_doc:PVD.proveedor.tipo_doc, dv:PVD.proveedor.dv}))}${filtros ? ' · ' + esc(filtros) : ''}</p>
+    <div class="k"><div>Total facturado<b>${fmt(r.facturado)}</b></div><div>Retenciones<b>${fmt(r.retenciones)}</b></div><div>Pagado<b>${fmt(r.pagado)}</b></div><div>Saldo por pagar<b>${fmt(r.saldo)}</b></div></div>
+    <table><thead><tr><th>Fecha</th><th>Documento</th><th>Sociedad</th><th>Obra · Capítulo</th><th>Descripción</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Pagado</th><th class="n">Saldo</th><th>Comprobantes</th></tr></thead><tbody>
+    ${f.map(x => `<tr><td>${fecha(x.Fecha)}</td><td>${esc(x.Documento)}${x.Numero?' '+esc(x.Numero):''}</td><td>${esc(x.Sociedad)}</td><td>${esc(x.Obra)}${x.Capitulo?' · '+esc(x.Capitulo):''}</td><td>${esc(x.Descripcion)}</td><td class="n">${fmt(x.Valor)}</td><td class="n">${x.Retencion?fmt(x.Retencion):''}</td><td class="n">${fmt(x.Pagado)}</td><td class="n">${fmt(x.Saldo)}</td><td>${esc(x.Comprobantes)}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="5">Total (${r.n} documentos)</td><td class="n">${fmt(r.facturado)}</td><td class="n">${fmt(r.retenciones)}</td><td class="n">${fmt(r.pagado)}</td><td class="n">${fmt(r.saldo)}</td><td></td></tr></tfoot></table>
+    <p class="m" style="margin-top:14px">Relación generada desde el aplicativo «Administración Constante». Valores en pesos colombianos (COP).</p>
+    <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
+  w.document.close();
+}
 const docTer = t => { if(!t.doc) return 'Sin documento'; const n = /^\d+$/.test(t.doc) ? Number(t.doc).toLocaleString('es-CO').replace(/,/g,'.') : t.doc;
   return `${({CC:'C.C.',NIT:'NIT',CE:'C.E.',PP:'Pasaporte'})[t.tipo_doc]||t.tipo_doc||''} ${n}${t.tipo_doc==='NIT'&&t.dv!=null?'-'+t.dv:''}`.trim(); };
 const tarjetaTer = (t, boton) => `
