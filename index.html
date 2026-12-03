@@ -208,6 +208,7 @@
         <div id="acW" class="hide">
           <input id="acBusca" placeholder="Filtrar por actividad, código o capítulo" autocomplete="off" style="margin-top:8px">
           <div class="muted" id="acCuenta" style="font-size:12.5px;margin-top:4px"></div>
+          <div id="acCapW" class="hide" style="margin-top:8px"><button class="btn2" id="acCapNu" style="width:100%">+ Agregar capítulo</button><div id="acCapF"></div></div>
           <div id="acLista"></div>
         </div>
       </div>
@@ -1508,12 +1509,21 @@ function pintaActCap(){
     if(!l.length && !(adm && !q)) return '';
     n += l.length;
     return `<details class="caja" style="margin-top:8px" ${q?'open':''}><summary class="caja-h" style="padding:8px 12px;cursor:pointer"><b>${esc(c.codigo)} · ${esc(c.nombre)}</b> <span class="muted">(${l.length})</span></summary>
-      <div class="caja-b" style="padding:4px 12px 8px">${l.map(a => `<div style="padding:5px 0;border-bottom:1px solid var(--line);font-size:14px"><b>${esc(a.codigo)}</b> · ${esc(a.descripcion)} <span class="muted">(${esc(a.unidad)})</span>${adm?` <button class="link acEd" data-id="${a.id}">Editar</button>`:''}<div class="acF"></div></div>`).join('')}
+      <div class="caja-b" style="padding:4px 12px 8px">${adm?`<div style="font-size:13px"><button class="link cpEd" data-id="${c.id}">Renombrar capítulo</button>${l.length?'':` · <button class="link cpIn" data-id="${c.id}">Inactivar</button>`}<div class="acF"></div></div>`:''}${l.map(a => `<div style="padding:5px 0;border-bottom:1px solid var(--line);font-size:14px"><b>${esc(a.codigo)}</b> · ${esc(a.descripcion)} <span class="muted">(${esc(a.unidad)})</span>${adm?` <button class="link acEd" data-id="${a.id}">Editar</button>`:''}<div class="acF"></div></div>`).join('')}
       ${adm?`<button class="link acNu" data-cap="${c.id}" style="margin-top:6px">+ Agregar actividad</button><div class="acF"></div>`:''}</div></details>`;
   }).join('');
   const conAct = caps.filter(c => acts.some(a => String(a.capitulo_id)===String(c.id))).length;
   $('acCuenta').textContent = q ? `${n} actividad(es) coinciden.` : `${acts.length} actividades en ${conAct} de ${caps.length} capítulos.`;
   $('acLista').innerHTML = html || '<p class="muted">Ninguna coincide.</p>';
+  show($('acCapW'), adm);
+  $('acLista').querySelectorAll('.cpEd').forEach(b => b.onclick = () => editorCap(b.parentElement.querySelector('.acF'), caps.find(c => c.id===Number(b.dataset.id))));
+  $('acLista').querySelectorAll('.cpIn').forEach(b => b.onclick = async () => {
+    const c = caps.find(x => x.id===Number(b.dataset.id));
+    if(!confirm(`¿Inactivar el capítulo ${c.codigo} · ${c.nombre}? Deja de aparecer en las listas.`)) return;
+    const { data, error } = await sb.rpc('pg_capitulo_admin', { p:{ accion:'editar', id:c.id, nombre:c.nombre, inactivar:true } });
+    if(error) return alert(limpiaErr(error));
+    await cargaCatalogos(); pintaActCap(); msg($('acCuenta'), data.mensaje, true);
+  });
   $('acLista').querySelectorAll('.acNu').forEach(b => b.onclick = () => editorAct(b.nextElementSibling, { capitulo_id:Number(b.dataset.cap) }));
   $('acLista').querySelectorAll('.acEd').forEach(b => b.onclick = () => editorAct(b.nextElementSibling, acts.find(a => a.id===Number(b.dataset.id))));
 }
@@ -1541,6 +1551,30 @@ function editorAct(cont, a){
     await cargaCatalogos(); pintaActCap(); msg($('acCuenta'), data.mensaje, true);
   };
 }
+// Capítulos: crear (código automático según la fase) y renombrar; solo administrador (pg_capitulo_admin)
+function editorCap(cont, c){
+  $('acLista').querySelectorAll('.acF').forEach(x => x.innerHTML = ''); $('acCapF').innerHTML = '';
+  const fases = [...new Set((OCAT?.capitulos||[]).map(x => x.fase))];
+  const optF = fases.map(f => { const cs = (OCAT.capitulos||[]).filter(x => x.fase===f);
+    return `<option value="${esc(f)}">${esc(cs[0].codigo[0])}… · ${esc(cs.slice(0,2).map(x=>x.nombre).join(', '))}${cs.length>2?'…':''}</option>`; }).join('');
+  cont.innerHTML = `<div class="rec" style="display:block;margin-top:6px">
+    ${c?'':`<label>Grupo (el código se asigna solo)</label><select class="fFase">${optF}</select>`}
+    <label>Nombre del capítulo</label><input class="fNom" maxlength="120" value="${esc(c?.nombre||'')}">
+    <div class="eMsg"></div>
+    <div class="row" style="margin-top:8px"><button class="btn fOk">${c?'Guardar':'Crear capítulo'}</button><button class="btn2 fNo">Cancelar</button></div></div>`;
+  if(!c) cont.querySelector('.fFase').value = fases.includes('obra') ? 'obra' : fases[0];
+  cont.querySelector('.fNo').onclick = () => cont.innerHTML = '';
+  cont.querySelector('.fNom').focus();
+  cont.querySelector('.fOk').onclick = async () => {
+    const p = c ? { accion:'editar', id:c.id, nombre:cont.querySelector('.fNom').value } : { accion:'crear', fase:cont.querySelector('.fFase').value, nombre:cont.querySelector('.fNom').value };
+    const b = cont.querySelector('.fOk'); b.disabled = true;
+    const { data, error } = await sb.rpc('pg_capitulo_admin', { p });
+    b.disabled = false;
+    if(error) return msg(cont.querySelector('.eMsg'), limpiaErr(error));
+    await cargaCatalogos(); pintaActCap(); msg($('acCuenta'), data.mensaje, true);
+  };
+}
+$('acCapNu').onclick = () => editorCap($('acCapF'), null);
 // Buscador de contratistas: tarjetas con nombre, documento, tipo y contratos previos; se escoge con un toque.
 let NK_TER = null;
 const sinTilde = t => String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
