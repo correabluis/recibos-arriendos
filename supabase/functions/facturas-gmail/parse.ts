@@ -4,13 +4,16 @@ export type Factura = {
   tipo_doc: string; numero: string | null; cufe: string | null; fecha: string | null; vence: string | null;
   emisor_nit: string | null; emisor_nombre: string | null; adquirente_nit: string | null;
   base: number | null; iva: number; inc: number; total: number | null; referencia: string | null;
-  lineas: string[]; notas: string;
+  lineas: string[]; notas: string; items: Item[];
 };
+// Cada renglón de la factura (2026-12-03): se guarda tal cual para clasificar cada ítem en su capítulo.
+export type Item = { descripcion: string; cantidad: number | null; base: number; impuesto: "iva" | "inc" | null; tarifa: number | null; base_impuesto: number | null; valor_impuesto: number };
 const ent = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 const tag = (x: string, t: string) => { const m = x.match(new RegExp(`<${t}(?:\\s[^>]*)?>([\\s\\S]*?)</${t}>`)); return m ? ent(m[1]).trim() : null; };
 const tags = (x: string, t: string) => [...x.matchAll(new RegExp(`<${t}(?:\\s[^>]*)?>([\\s\\S]*?)</${t}>`, "g"))].map((m) => ent(m[1]).trim());
 const bloque = (x: string, t: string) => { const m = x.match(new RegExp(`<${t}(?:\\s[^>]*)?>[\\s\\S]*?</${t}>`)); return m ? m[0] : ""; };
 const num = (s: string | null) => (s == null || s === "" ? null : Math.round(Number(s)));
+const dec = (s: string | null) => (s == null || s === "" ? null : Number(s));
 const dig = (s: string | null) => (s ? s.replace(/\D/g, "") : null);
 
 // Quita prefijos de espacio de nombres para no depender de «cbc:», «cac:» o del prefijo que use cada proveedor.
@@ -46,13 +49,22 @@ export function leerFactura(xmlCrudo: string): Factura | null {
   const lmt = bloque(sinLineas, "LegalMonetaryTotal") || bloque(sinLineas, "RequestedMonetaryTotal");
   const lineas = (x.match(new RegExp(`<${lineasTag}[\\s>][\\s\\S]*?</${lineasTag}>`, "g")) ?? [])
     .map((l) => tag(bloque(l, "Item"), "Description") ?? "").filter((d, i, a) => d && a.indexOf(d) === i).slice(0, 8);
+  const items: Item[] = (x.match(new RegExp(`<${lineasTag}[\\s>][\\s\\S]*?</${lineasTag}>`, "g")) ?? []).map((l) => {
+    let impuesto: Item["impuesto"] = null, tarifa: number | null = null, bi: number | null = null, vi = 0;
+    for (const st of l.match(/<TaxSubtotal[\s>][\s\S]*?<\/TaxSubtotal>/g) ?? []) {
+      const id = tag(bloque(st, "TaxScheme"), "ID"), v = num(tag(st, "TaxAmount")) ?? 0;
+      if ((id === "01" || id === "04") && v > 0) { impuesto = id === "01" ? "iva" : "inc"; tarifa = dec(tag(st, "Percent")); bi = num(tag(st, "TaxableAmount")); vi += v; }
+    }
+    return { descripcion: (tag(bloque(l, "Item"), "Description") ?? "").slice(0, 300), cantidad: dec(tag(l, "InvoicedQuantity") ?? tag(l, "CreditedQuantity") ?? tag(l, "DebitedQuantity")),
+             base: num(tag(l, "LineExtensionAmount")) ?? 0, impuesto, tarifa, base_impuesto: bi, valor_impuesto: vi };
+  }).filter((i) => i.descripcion || i.base);
   return {
     tipo_doc, numero: tag(sinLineas, "ID"), cufe: tag(sinLineas, "UUID"), fecha: tag(sinLineas, "IssueDate"),
     vence: tag(sinLineas, "DueDate") ?? tag(bloque(sinLineas, "PaymentMeans"), "PaymentDueDate"),
     emisor_nit: nitDe(prov), emisor_nombre: nombreDe(prov), adquirente_nit: nitDe(cli),
     base: num(tag(lmt, "LineExtensionAmount")), iva, inc, total: num(tag(lmt, "PayableAmount")),
     referencia: tag(bloque(sinLineas, "BillingReference"), "ID"),
-    lineas, notas: tags(sinLineas, "Note").join(" | "),
+    lineas, notas: tags(sinLineas, "Note").join(" | "), items,
   };
 }
 

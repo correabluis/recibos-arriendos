@@ -110,9 +110,9 @@ Deno.serve(async (req) => {
       }
       const autor = autorretenedor(`${f.notas} | ${textoCorreo(msg)}`);
       await sql`insert into captura.factura_entrante (gmail_id, recibido_en, asunto, tipo_doc, emisor_nit, emisor_nombre, adquirente_nit, numero, cufe, fecha, vence,
-          base, iva, inc, total, referencia, lineas, autorretenedor)
+          base, iva, inc, total, referencia, lineas, items, autorretenedor)
         values (${id}, ${recibido}, ${asunto}, ${f.tipo_doc}, ${f.emisor_nit}, ${f.emisor_nombre}, ${f.adquirente_nit}, ${f.numero}, ${f.cufe}, ${f.fecha}, ${f.vence},
-          ${f.base}, ${f.iva}, ${f.inc}, ${f.total}, ${f.referencia}, ${sql.json(f.lineas)}, ${autor}) on conflict do nothing`;
+          ${f.base}, ${f.iva}, ${f.inc}, ${f.total}, ${f.referencia}, ${sql.json(f.lineas)}, ${sql.json(f.items)}, ${autor}) on conflict do nothing`;
     }
 
     // Procesar: con el PDF ya en Drive, o a las 3 horas de recibida aunque no esté

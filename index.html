@@ -98,6 +98,7 @@
     #pCor.hide,#pSop.hide,#pTer.hide{display:none}
     #pCor>.card,#pSop>.card,#pTer>.card{margin:0}
     #pCor>div:not(.card),#pSop>div:not(.card),#pTer>div:not(.card){grid-column:1/-1}
+    #pSop>#fcW,#pSop>#rcW{grid-column:1/-1}
     .modal{align-items:center}
     .modal .card{border-radius:16px;max-width:720px}
     header{padding:14px 28px}
@@ -300,14 +301,6 @@
         <div id="prKpi" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"></div>
         <div class="muted" style="margin-top:8px;font-size:12.5px">Valores con IVA (lo que costó). Toque un capítulo para ver cada gasto con su soporte.</div>
       </div>
-      <div id="rcW" class="card hide">
-        <h2>Clasificar gastos históricos sin capítulo</h2>
-        <div class="muted" style="font-size:13px">Cada proveedor trae un capítulo sugerido. Cambie los que no correspondan; si un proveedor vendió para varios capítulos, abra «Ver y separar facturas» y asigne cada factura. Luego pulse «Aplicar». Solo cambia la clasificación: los valores y los pagos no se tocan, y el total del proyecto se verifica antes y después.</div>
-        <div id="rcRes" style="margin:10px 0;font-weight:600"></div>
-        <div style="overflow-x:auto"><table id="rcTab" style="width:100%;border-collapse:collapse;font-size:13.5px"></table></div>
-        <div id="rcMsg"></div>
-        <button class="btn" id="rcAplicar" style="margin-top:10px">Aplicar capítulos</button>
-      </div>
       <div class="card"><h2>Gráficas</h2>
         <div id="prGraf" style="display:grid;grid-template-columns:1fr;gap:16px">
           <div><div class="muted" style="font-size:13px;margin-bottom:4px">Inversión mes a mes (barras) y acumulada (línea)</div><div style="height:260px"><canvas id="gMes"></canvas></div></div>
@@ -323,6 +316,15 @@
     <!-- Soportes de egresos (captura.documento_entrante; decisión de Luis 2026-12-02: reemplaza «Subir soporte» y la Bandeja) -->
     <div id="pSop" class="hide">
       <div id="sRevW" class="card hide"><h2 id="sRevT">Soportes por revisar</h2><div id="sRevL" class="muted"></div></div>
+      <div id="rcW" class="card hide">
+        <h2>Clasificar gastos históricos sin capítulo</h2>
+        <label for="rcObra">Obra</label><select id="rcObra"></select>
+        <div class="muted" style="font-size:13px">Cada proveedor trae un capítulo sugerido. Cambie los que no correspondan; si un proveedor vendió para varios capítulos, abra «Ver y separar facturas» y asigne cada factura. Luego pulse «Aplicar». Solo cambia la clasificación: los valores y los pagos no se tocan, y el total del proyecto se verifica antes y después.</div>
+        <div id="rcRes" style="margin:10px 0;font-weight:600"></div>
+        <div style="overflow-x:auto"><table id="rcTab" style="width:100%;border-collapse:collapse;font-size:13.5px"></table></div>
+        <div id="rcMsg"></div>
+        <button class="btn" id="rcAplicar" style="margin-top:10px">Aplicar capítulos</button>
+      </div>
       <div id="fcW" class="card hide"><h2 id="fcT">Facturas por clasificar</h2>
         <div class="muted" style="font-size:12.5px">Facturas electrónicas que llegaron al correo y el sistema no pudo clasificar solo (proveedor nuevo, primera factura o datos que no cuadran).</div>
         <div id="fcL"></div></div>
@@ -777,7 +779,7 @@ async function cargaProyecto(obraId){
   const { data, error } = await sb.rpc('pg_proyecto_resumen', { p_obra: obraId ?? (PRO?.obra?.id || null) });
   if(error) return msg($('prMsg'), limpiaErr(error));
   PRO = data;
-  pintaHero(data); pintaGraficas(data); cargaReclasif(data.obra.id);
+  pintaHero(data); pintaGraficas(data);
   $('prObra').innerHTML = data.obras.map(o => `<option value="${o.id}"${o.id===data.obra.id?' selected':''}>${esc(o.nombre)}</option>`).join('');
   const o = data.obra;
   $('prCab').innerHTML = `${esc(o.sociedad)}${o.inmueble?` · ${esc(o.inmueble)} · ${esc(o.direccion||'')}`:''}`;
@@ -872,6 +874,17 @@ $('prFotoIn').onchange = async ev => {
 };
 
 let RC = null, RCL = {}, RCLIN = {};
+async function cargaReclasifObras(){
+  if(SCTX?.rol === 'admin'){ show($('rcW'), false); return; }
+  const { data, error } = await sb.rpc('pg_reclasif_obras');
+  if(error || !data.length){ show($('rcW'), false); return; }
+  const sel = $('rcObra').value;
+  $('rcObra').innerHTML = data.map(o => `<option value="${o.id}">${esc(o.n)} · ${Number(o.pendientes)} sin capítulo</option>`).join('');
+  if(sel && data.some(o => String(o.id)===sel)) $('rcObra').value = sel;
+  $('rcObra').onchange = () => cargaReclasif(Number($('rcObra').value));
+  cargaReclasif(Number($('rcObra').value));
+}
+
 async function cargaReclasif(obraId){
   const { data, error } = await sb.rpc('pg_reclasif_lista', { p_obra: obraId });
   RC = error ? null : data;
@@ -920,11 +933,11 @@ $('rcAplicar').onclick = async () => {
   const filas = [...$('rcTab').querySelectorAll('.rcSel')].map(x => ({ id:Number(x.dataset.id), capitulo_id:Number(x.value), lineas: Object.entries(RCL[x.dataset.id]||{}).map(([l,c]) => ({ linea_id:Number(l), capitulo_id:c })) }));
   if(!confirm(`Se asignará capítulo a ${filas.length} grupos de gastos históricos. ¿Aplicar?`)) return;
   $('rcAplicar').disabled = true;
-  const { data, error } = await sb.rpc('pg_reclasif_aplicar', { p_obra: PRO.obra.id, p_filas: filas });
+  const { data, error } = await sb.rpc('pg_reclasif_aplicar', { p_obra: Number($('rcObra').value), p_filas: filas });
   $('rcAplicar').disabled = false;
   if(error) return msg($('rcMsg'), limpiaErr(error));
   msg($('rcMsg'), `Listo: ${data.lineas} gastos clasificados${Number(data.pendientes)?` (quedan ${data.pendientes} sin capítulo)`:''}. El total del proyecto sigue en ${fmt(data.total_proyecto)}.`, true);
-  cargaProyecto(PRO.obra.id);
+  cargaReclasifObras();
 };
 async function verDetalle(el, cap, tg, porTipo){
   const box = el.querySelector('.prDet');
@@ -1910,7 +1923,8 @@ async function cargaSoportes(){
     || '<p class="muted">Todavía no ha subido soportes.</p>';
   show($('sRevW'), SCTX.rol==='admin');
   if(SCTX.rol==='admin') cargaRevision();
-  if(SCTX.rol==='admin') cargaFacturasClasificar();
+  cargaFacturasClasificar();
+  cargaReclasifObras();
 }
 function sEntidad(){ const o = (SCTX?.obras||[]).find(x => String(x.id)===$('sObra').value); show($('sSocW'), !o); return o ? o.entidad_id : Number($('sSoc').value); }
 function sMedios(){
@@ -2047,37 +2061,50 @@ function armaRevision(c, d){
 async function cargaFacturasClasificar(){
   const { data, error } = await sb.rpc('pg_facturas_por_clasificar');
   if(error) return;
-  const l = data.facturas || [];
+  const l = data.facturas || [], admin = data.rol === 'admin';
   show($('fcW'), l.length > 0);
-  $('fcT').textContent = `Facturas por clasificar (${l.length})`;
+  $('fcT').textContent = `${admin ? 'Facturas por clasificar' : 'Facturas de obra: asigne el capítulo de cada ítem'} (${l.length})`;
   const opc = (arr, sel) => (arr||[]).map(o => `<option value="${o.id}" ${String(o.id)===String(sel)?'selected':''}>${esc(o.n)}</option>`).join('');
   $('fcL').innerHTML = l.map(f => {
     const obras = (data.obras||[]).filter(o => o.entidad_id===f.entidad_id);
+    const obraSug = f.sugerencia?.obra_id ?? (obras.length===1 && !admin ? obras[0].id : (obras.length===1 && f.destino==='obra' ? obras[0].id : ''));
     const nota = f.estado==='nota_credito';
+    const items = f.items || [];
     return `<div class="caja" style="margin-top:8px" data-id="${f.id}">
-      <div class="caja-h" style="padding:8px 12px"><b>${esc(f.emisor||'Sin emisor')}</b> · ${esc(f.numero||'')} · ${fmt(f.total)}</div>
+      <div class="caja-h" style="padding:8px 12px"><b>${esc(f.emisor||'Sin emisor')}</b> · ${esc(f.numero||'')} · ${fmt(f.total)}${f.atrasada&&admin?' · <span style="color:var(--warn)">lleva más de 3 días sin clasificar</span>':''}</div>
       <div class="caja-b" style="padding:6px 12px 10px;font-size:14px">
-        <div class="muted" style="font-size:13px">${esc(f.sociedad||'')} · ${fecha(f.fecha)}${f.nit?' · NIT '+esc(f.nit):''}${(f.lineas||[]).length?'<br>«'+esc(f.lineas.join('; ')).slice(0,200)+'»':''}</div>
-        <div class="msg ${nota?'err':''}" style="margin-top:6px">${esc(f.motivo||'')}</div>
+        <div class="muted" style="font-size:13px">${esc(f.sociedad||'')} · ${fecha(f.fecha)}${f.nit?' · NIT '+esc(f.nit):''}</div>
+        <div class="msg ${nota?'err':''}" style="margin-top:6px">${esc(f.motivo||'')}${f.destino_motivo?'<br>Enviada por el ingeniero: '+esc(f.destino_motivo):''}</div>
         ${f.drive_id?`<a href="https://drive.google.com/file/d/${esc(f.drive_id)}/view" target="_blank" rel="noopener">Ver factura en Drive</a>`:''}
-        ${nota ? '' : `<div class="row"><div><label>Obra</label><select class="fcObra"><option value="">Sin obra (gasto de la sociedad)</option>${opc(obras)}</select></div>
-          <div><label>Capítulo</label><select class="fcCap"></select></div></div>
-          <label>Tipo de gasto</label><select class="fcTg"><option value="">— Escoja —</option>${opc(data.tipos_gasto, f.sugerencia?.tipo_gasto_id)}</select>`}
+        ${nota ? '' : `<div class="row"><div><label>Obra</label><select class="fcObra">${admin?'<option value="">Sin obra (gasto de la sociedad)</option>':'<option value="">— Escoja —</option>'}${opc(obras, obraSug)}</select></div>
+          <div><label>Tipo de gasto</label><select class="fcTg"><option value="">— Escoja —</option>${opc(data.tipos_gasto, f.sugerencia?.tipo_gasto_id)}</select></div></div>
+          ${items.length>1?`<label>Todo a un capítulo</label><select class="fcTodo"></select>`:''}
+          <div style="overflow-x:auto;margin-top:6px"><table style="width:100%;border-collapse:collapse;font-size:13px">${items.map((it,k) => `
+            <tr style="border-top:1px dashed var(--line)"><td style="padding:5px 4px">${esc(it.descripcion||'')}${it.cantidad!=null?` <span class="muted">· cant. ${esc(String(it.cantidad))}</span>`:''}</td>
+              <td style="text-align:right;white-space:nowrap;padding:0 8px">${fmt(Number(it.base)+(it.impuesto&&it.impuesto!=='no_causa'?Math.round(Number(it.base_impuesto??it.base)*Number(it.tarifa||0)/100):0))}</td>
+              <td><select class="fcCapI" data-k="${k}" data-sug="${it.sugerido??''}" style="min-width:190px;padding:5px"></select></td></tr>`).join('')}</table></div>`}
         <div class="fcMsg"></div>
-        <div class="row" style="margin-top:8px">${nota?'':`<button class="btn fcOk" type="button">Cargar</button><button class="btn2 fcRe" type="button">Reintentar</button>`}<button class="btn2 fcNo" type="button">${nota?'Ya la revisé':'Descartar'}</button></div>
+        <div class="row" style="margin-top:8px">${nota?'':`<button class="btn fcOk" type="button">Cargar</button><button class="btn2 fcRe" type="button">Reintentar</button>`}${admin?`<button class="btn2 fcNo" type="button">${nota?'Ya la revisé':'Descartar'}</button>`:`<button class="btn2 fcAdm" type="button">No es de la obra</button>`}</div>
       </div></div>`; }).join('');
   $('fcL').querySelectorAll('.caja[data-id]').forEach(c => {
-    const id = Number(c.dataset.id), q = s => c.querySelector(s);
-    const caps = () => { if(!q('.fcCap')) return; const conObra = !!q('.fcObra').value;
-      q('.fcCap').innerHTML = '<option value="">— Escoja —</option>' + opc((data.capitulos||[]).filter(k => conObra ? k.fase!=='fuera_obra' : k.fase==='fuera_obra')); };
+    const id = Number(c.dataset.id), q = s => c.querySelector(s), f = l.find(x => x.id===id);
+    const caps = () => { if(!q('.fcObra')) return; const conObra = !!q('.fcObra').value;
+      const lista = '<option value="">— Capítulo —</option>' + opc((data.capitulos||[]).filter(k => conObra ? k.fase!=='fuera_obra' : k.fase==='fuera_obra'));
+      if(q('.fcTodo')) q('.fcTodo').innerHTML = lista.replace('— Capítulo —','— Escoja para todos —');
+      c.querySelectorAll('.fcCapI').forEach(x => { const prev = x.value; x.innerHTML = lista; x.value = prev || x.dataset.sug || (f.sugerencia?.capitulo_id ?? ''); if(x.selectedIndex < 0) x.value = ''; }); };
     if(q('.fcObra')){ q('.fcObra').onchange = caps; caps(); }
+    if(q('.fcTodo')) q('.fcTodo').onchange = () => { if(q('.fcTodo').value) c.querySelectorAll('.fcCapI').forEach(x => x.value = q('.fcTodo').value); };
     const hacer = async (p, b) => { b.disabled = true; const { data:r, error } = await sb.rpc('pg_factura_clasificar', { p }); b.disabled = false;
       if(error) return msg(q('.fcMsg'), limpiaErr(error));
-      if(r !== 'cargada' && r !== 'duplicada'){ msg(q('.fcMsg'), 'Sigue pendiente: ' + r); return cargaFacturasClasificar(); }
+      if(r !== 'cargada' && r !== 'duplicada' && r !== 'enviada_admin'){ msg(q('.fcMsg'), 'Sigue pendiente: ' + r); return cargaFacturasClasificar(); }
       cargaFacturasClasificar(); };
-    if(q('.fcOk')) q('.fcOk').onclick = () => hacer({ id, obra_id:q('.fcObra').value||null, capitulo_id:q('.fcCap').value||null, tipo_gasto_id:q('.fcTg').value||null }, q('.fcOk'));
+    if(q('.fcOk')) q('.fcOk').onclick = () => {
+      const capsI = [...c.querySelectorAll('.fcCapI')].map(x => x.value ? Number(x.value) : null);
+      if(q('.fcObra').value && capsI.some(v => !v)) return msg(q('.fcMsg'), 'Falta el capítulo de algún ítem.');
+      hacer({ id, obra_id:q('.fcObra').value||null, capitulo_id:capsI[0]||null, caps:capsI, tipo_gasto_id:q('.fcTg').value||null }, q('.fcOk')); };
     if(q('.fcRe')) q('.fcRe').onclick = () => hacer({ id, reintentar:true }, q('.fcRe'));
-    q('.fcNo').onclick = async () => { const m = prompt('Motivo (p. ej. «no es del grupo», «ya anulada», «nota crédito aplicada»):'); if(!m || !m.trim()) return;
+    if(q('.fcAdm')) q('.fcAdm').onclick = () => { const m = prompt('¿Por qué no es de la obra? (p. ej. «gasto personal», «es de otra sociedad»)'); if(!m || !m.trim()) return; hacer({ id, no_es_obra:m.trim() }, q('.fcAdm')); };
+    if(q('.fcNo')) q('.fcNo').onclick = async () => { const m = prompt('Motivo (p. ej. «no es del grupo», «ya anulada», «nota crédito aplicada»):'); if(!m || !m.trim()) return;
       const { error } = await sb.rpc('pg_factura_descartar', { p_id:id, p_motivo:m.trim() }); if(error) return alert(limpiaErr(error)); cargaFacturasClasificar(); };
   });
 }
