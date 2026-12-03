@@ -72,6 +72,9 @@
   .muted{color:var(--muted);font-size:13px}
   details summary{cursor:pointer;color:var(--brandtx);font-size:14px;margin-top:10px}
 .tpB.on{background:var(--brand);color:#fff;border-color:transparent}
+.sTp{border:2px solid transparent;transition:background .15s,border-color .15s}
+.sTp.on{background:var(--brand);color:#fff;border-color:#fff;box-shadow:0 0 0 2px var(--brand)}
+.sTp.on::before{content:"✓ "}
   /* Computador (decisión de Luis 2026-12-03): menú lateral, contenido ancho, tarjetas en dos columnas. En el celular no cambia nada. */
   @media (min-width:1024px){
     main{max-width:1760px;padding:16px 18px}
