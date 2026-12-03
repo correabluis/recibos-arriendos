@@ -202,6 +202,15 @@
         </div>
       </div>
       <div id="cActAprob" class="card hide"><h2>Actividades por aprobar</h2><div id="cActAprobL" class="muted"></div></div>
+      <div class="card">
+        <h2>Actividades por capítulo</h2>
+        <button class="btn2" id="acVer" style="width:100%">Ver actividades por capítulo</button>
+        <div id="acW" class="hide">
+          <input id="acBusca" placeholder="Filtrar por actividad, código o capítulo" autocomplete="off" style="margin-top:8px">
+          <div class="muted" id="acCuenta" style="font-size:12.5px;margin-top:4px"></div>
+          <div id="acLista"></div>
+        </div>
+      </div>
       <div id="cContratos" class="card hide">
         <h2>Contratos de obra</h2>
         <details id="nkW"><summary>Crear contrato nuevo</summary>
@@ -1480,6 +1489,29 @@ function pintaTLista(){
     <div class="meta">${esc(docTer(t))} · ${t.tipo_persona==='juridica'?'Sociedad':'Persona natural'}${t.celular?' · '+esc(t.celular.length>4?t.celular.replace(/^\+57/,''):'cel. …'+t.celular):''}${t.correo?' · '+esc(t.correo):''}${t.direccion?'<br>'+esc(t.direccion):''}</div></div>`).join('')
     || '<p class="muted">Ninguno coincide.</p>';
   $('tlLista').querySelectorAll('.tlEd').forEach(b => b.onclick = () => editarTercero(b.dataset.c));
+}
+// Catálogo de actividades agrupado por capítulo (lee OCAT, sin consulta extra)
+$('acVer').onclick = async () => {
+  if(!$('acW').classList.contains('hide')){ show($('acW'),false); $('acVer').textContent='Ver actividades por capítulo'; return; }
+  if(!OCAT) await cargaCatalogos();
+  show($('acW'),true); $('acVer').textContent='Ocultar actividades'; pintaActCap();
+};
+$('acBusca').oninput = () => pintaActCap();
+function pintaActCap(){
+  const q = sinTilde($('acBusca').value.trim());
+  const caps = OCAT?.capitulos || [], acts = OCAT?.actividades || [];
+  let n = 0;
+  const html = caps.map(c => {
+    const capTxt = sinTilde(c.codigo+' '+c.nombre);
+    const l = acts.filter(a => String(a.capitulo_id)===String(c.id) && (!q || capTxt.includes(q) || sinTilde(a.codigo+' '+a.descripcion).includes(q)));
+    if(!l.length) return '';
+    n += l.length;
+    return `<details class="caja" style="margin-top:8px" ${q?'open':''}><summary class="caja-h" style="padding:8px 12px;cursor:pointer"><b>${esc(c.codigo)} · ${esc(c.nombre)}</b> <span class="muted">(${l.length})</span></summary>
+      <div class="caja-b" style="padding:4px 12px 8px">${l.map(a => `<div style="padding:5px 0;border-bottom:1px solid var(--line);font-size:14px"><b>${esc(a.codigo)}</b> · ${esc(a.descripcion)} <span class="muted">(${esc(a.unidad)})</span></div>`).join('')}</div></details>`;
+  }).join('');
+  const conAct = caps.filter(c => acts.some(a => String(a.capitulo_id)===String(c.id))).length;
+  $('acCuenta').textContent = q ? `${n} actividad(es) coinciden.` : `${acts.length} actividades en ${conAct} de ${caps.length} capítulos.`;
+  $('acLista').innerHTML = html || '<p class="muted">Ninguna coincide.</p>';
 }
 // Buscador de contratistas: tarjetas con nombre, documento, tipo y contratos previos; se escoge con un toque.
 let NK_TER = null;
