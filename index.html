@@ -336,8 +336,9 @@
             <div class="row" style="margin-top:8px"><div><label for="apSocio">Socio</label><select id="apSocio"></select></div>
               <div><label for="apTipo">Movimiento</label><select id="apTipo"><option value="prestamo">Aporte (préstamo del socio)</option><option value="devolucion">Devolución al socio</option></select></div></div>
             <div class="row"><div><label for="apFecha">Fecha</label><input id="apFecha" type="date"></div><div><label for="apValor">Valor (COP)</label><input id="apValor" inputmode="numeric" placeholder="0"></div></div>
-            <div class="row"><div><label for="apDestino">Cómo se entregó</label><select id="apDestino"></select></div><div><label for="apMedio">Medio</label><select id="apMedio"></select></div></div>
-            <div class="row" id="apCtaW"><div><label for="apCuenta">Cuenta o caja de la sociedad donde entró el dinero</label><select id="apCuenta"></select></div></div>
+            <div class="row"><div id="apDestW"><label for="apDestino">Cómo se entregó</label><select id="apDestino"></select></div><div><label for="apMedio">Medio</label><select id="apMedio"></select></div></div>
+            <div class="row" id="apCtaW"><div><label for="apCuenta" id="apCtaL">Cuenta o caja de la sociedad donde entró el dinero</label><select id="apCuenta"></select></div>
+              <div id="apCtaSocW"><label for="apCtaSoc">Cuenta del socio a la que se devolvió</label><select id="apCtaSoc"></select></div></div>
             <label for="apSoporte" id="apSopL">Soporte (foto o PDF de la transferencia, consignación o recibo)</label><input id="apSoporte" type="file" accept="image/jpeg,image/png,application/pdf">
             <div class="muted" id="apAyuda" style="font-size:12px;margin:4px 0 8px"></div>
             <label for="apDetalle">Detalle (opcional)</label><input id="apDetalle" placeholder="P. ej. pago a Holcim, transferencia desde Bancolombia">
@@ -1005,7 +1006,7 @@ $('rcAplicar').onclick = async () => {
 };
 
 function apDoc(m){
-  if(m.comprobante_id) return `<button class="link apDoc" data-ci="${m.comprobante_id}" style="font-size:12px;white-space:nowrap">${esc(m.comprobante)} ↗</button>`;
+  if(m.comprobante_id) return `<button class="link apDoc" data-${m.tipo === 'devolucion' ? 'ce' : 'ci'}="${m.comprobante_id}" style="font-size:12px;white-space:nowrap">${esc(m.comprobante)} ↗</button>`;
   if(m.soporte) return `<button class="link apDoc" data-sop="${m.id}" style="font-size:12px;white-space:nowrap">Soporte ↗</button>`;
   return '';
 }
@@ -1014,6 +1015,7 @@ function apDocClicks(root){
     ev.stopPropagation(); const w = window.open('', '_blank'); b.disabled = true;
     try {
       if(b.dataset.ci){ const j = await procesarRecibo(Number(b.dataset.ci), true); w.location = j.url; }
+      else if(b.dataset.ce){ const j = await procesarEgreso(Number(b.dataset.ce)); w.location = j.url; }
       else { const { data, error } = await sb.rpc('pg_aporte_soporte', { p_id: Number(b.dataset.sop) }); if(error) throw new Error(limpiaErr(error));
         const bin = Uint8Array.from(atob(data.base64), c => c.charCodeAt(0)); w.location = URL.createObjectURL(new Blob([bin], { type: data.mime })); }
     } catch(e){ w.close(); alert(e.message); }
@@ -1054,11 +1056,11 @@ async function cargaAportes(d){
   });
   $('apMov').innerHTML = `<table class="pr-tab" style="font-size:12.5px;margin-top:6px"><thead><tr><th>Fecha</th><th>Socio</th><th class="pr-hm">Cómo</th><th class="pr-hm">Detalle</th><th class="n">Valor</th><th>Documento</th><th></th></tr></thead><tbody>`
     + data.movimientos.map(m => `<tr><td style="white-space:nowrap">${esc(m.fecha)}</td><td>${esc(m.socio)}</td><td class="pr-hm">${esc(DEST[m.destino]||m.destino)}${m.medio?' · '+esc(m.medio):''}</td><td class="pr-hm">${esc(m.detalle||'')}</td>
-       <td class="n" style="${m.tipo==='devolucion'?'color:#e07a6e':''}">${m.tipo==='devolucion'?'−':''}${fmt(m.valor)}</td><td>${apDoc(m)}</td><td><button class="link apAn" data-id="${m.id}" data-ci="${m.comprobante_id||''}" style="font-size:12px">Anular</button></td></tr>`).join('') + '</tbody></table>';
+       <td class="n" style="${m.tipo==='devolucion'?'color:#e07a6e':''}">${m.tipo==='devolucion'?'−':''}${fmt(m.valor)}</td><td>${apDoc(m)}</td><td><button class="link apAn" data-id="${m.id}" data-ci="${m.comprobante_id||''}" data-tipo="${m.tipo}" style="font-size:12px">Anular</button></td></tr>`).join('') + '</tbody></table>';
   apDocClicks($('apMov'));
   $('apMov').querySelectorAll('.apAn').forEach(b => b.onclick = async () => { const m = prompt(b.dataset.ci ? 'Motivo de la anulación (también se anula su comprobante de ingreso):' : 'Motivo de la anulación:'); if(!m || !m.trim()) return;
     const { error } = await sb.rpc('pg_aporte_anular', { p_id:Number(b.dataset.id), p_motivo:m.trim() }); if(error) return alert(limpiaErr(error));
-    if(b.dataset.ci) await procesarRecibo(Number(b.dataset.ci), true).catch(() => {}); // PDF con marca ANULADO en el Drive
+    if(b.dataset.ci) await (b.dataset.tipo === 'devolucion' ? procesarEgreso(Number(b.dataset.ci)) : procesarRecibo(Number(b.dataset.ci), true)).catch(() => {}); // PDF con marca ANULADO en el Drive
     cargaAportes(PRO); });
   cargaFormAporte(d.obra.id);
   $('apNota').textContent = [data.movimientos.some(m => m.origen==='excel_aport') ? 'Los movimientos hasta septiembre de 2026 vienen de la hoja «Aport» del Excel histórico.' : '',
@@ -1087,22 +1089,34 @@ async function cargaFormAporte(obraId){
 }
 // Qué pide el formulario según el movimiento: un aporte consignado a la sociedad genera su comprobante de ingreso (CI)
 function apAjusta(){
-  const ci = $('apTipo').value === 'prestamo' && $('apDestino').value === 'cuenta_sociedad';
-  const caja = ci && $('apCuenta').selectedOptions[0]?.dataset.t === 'caja';
-  show($('apCtaW'), ci);
+  const dev = $('apTipo').value === 'devolucion';
+  if(dev) $('apDestino').value = 'cuenta_sociedad';
+  show($('apDestW'), !dev);
+  const ci = !dev && $('apDestino').value === 'cuenta_sociedad';
+  const caja = (ci || dev) && $('apCuenta').selectedOptions[0]?.dataset.t === 'caja';
+  show($('apCtaW'), ci || dev);
+  $('apCtaL').textContent = dev ? 'Cuenta o caja de la sociedad de donde salió el dinero' : 'Cuenta o caja de la sociedad donde entró el dinero';
+  const banco = dev && $('apCuenta').value && !caja;
+  show($('apCtaSocW'), !!banco);
+  if(banco){
+    const cs = (APC?.cuentas_socio || []).filter(x => String(x.socio) === $('apSocio').value);
+    $('apCtaSoc').innerHTML = cs.length ? cs.map(x => `<option value="${x.id}">${esc(x.n)}</option>`).join('') : '<option value="">El socio no tiene cuenta verificada en Terceros</option>';
+  }
   $('apMedio').disabled = caja; if(caja) $('apMedio').value = 'efectivo';
-  const pideSop = (ci && !caja) || ($('apTipo').value === 'prestamo' && $('apDestino').value === 'pago_directo');
+  const pideSop = ((ci || dev) && !caja) || (!dev && $('apDestino').value === 'pago_directo');
   $('apSopL').textContent = 'Soporte (foto o PDF)' + (pideSop ? ' — obligatorio' : ' — opcional');
-  $('apAyuda').textContent = ci ? 'Al guardar se genera el comprobante de ingreso de la sociedad, con el logo y el soporte en el mismo PDF, y se archiva en el Drive de la sociedad.'
+  $('apAyuda').textContent = dev ? 'Al guardar se genera el comprobante de egreso de la sociedad, con el soporte en el mismo PDF, y se le envía al socio por WhatsApp. No cuenta como gasto del proyecto.'
+    : ci ? 'Al guardar se genera el comprobante de ingreso de la sociedad, con el logo y el soporte en el mismo PDF, se archiva en el Drive de la sociedad y se le envía al socio por WhatsApp.'
     : 'Este movimiento no genera comprobante de ingreso (el dinero no entró a una cuenta de la sociedad); el soporte queda guardado con el movimiento.';
 }
-['apTipo','apDestino','apCuenta'].forEach(id => $(id).addEventListener('change', apAjusta));
+['apTipo','apDestino','apCuenta','apSocio'].forEach(id => $(id).addEventListener('change', apAjusta));
 $('apValor').addEventListener('input', () => { const d = $('apValor').value.replace(/\D/g,''); $('apValor').value = d ? Number(d).toLocaleString('es-CO') : ''; });
 $('apGuardar').onclick = async () => {
   const valor = Number($('apValor').value.replace(/\D/g,''));
   const p = { obra_id: PRO.obra.id, socio_id: $('apSocio').value, tipo: $('apTipo').value, fecha: $('apFecha').value, valor, destino: $('apDestino').value, medio: $('apMedio').value, detalle: $('apDetalle').value, cuenta_id: $('apCuenta').value || null };
-  const ci = p.tipo === 'prestamo' && p.destino === 'cuenta_sociedad';
-  if(ci && !p.cuenta_id) return msg($('apMsg'), 'Escoja la cuenta o caja de la sociedad donde entró el dinero.');
+  const dev = p.tipo === 'devolucion', ci = !dev && p.destino === 'cuenta_sociedad';
+  if((ci || dev) && !p.cuenta_id) return msg($('apMsg'), dev ? 'Escoja la cuenta o caja de la sociedad de donde salió el dinero.' : 'Escoja la cuenta o caja de la sociedad donde entró el dinero.');
+  if(dev && !$('apCtaSocW').classList.contains('hide')) p.cuenta_pago_tercero_id = $('apCtaSoc').value || null;
   try { p.soporte = await leerSoporte($('apSoporte')); } catch(e){ return msg($('apMsg'), e.message); }
   if(!p.soporte) delete p.soporte;
   if(!p.socio_id) return msg($('apMsg'), 'Escoja el socio.');
@@ -1115,8 +1129,9 @@ $('apGuardar').onclick = async () => {
   $('apValor').value = ''; $('apDetalle').value = ''; $('apSoporte').value = '';
   if(r.comprobante_id){
     msg($('apMsg'), `Movimiento guardado. Generando el comprobante ${r.codigo}…`, true);
-    try { const j = await procesarRecibo(r.comprobante_id, true);
-      $('apMsg').innerHTML = `<div class="msg ok">Movimiento guardado con el comprobante ${esc(r.codigo)}. <a href="${esc(j.url)}" target="_blank" rel="noopener">Ver PDF</a></div>`;
+    try { const j = dev ? await procesarEgreso(r.comprobante_id, { enviarProveedor:true }) : await procesarRecibo(r.comprobante_id, false);
+      const env = j.envio?.estado === 'enviado' ? ' Enviado al socio por WhatsApp.' : j.envio?.estado === 'diferido' ? ' Se le envía al socio por WhatsApp a partir de las 7:00 a. m.' : j.envio?.error ? ` WhatsApp no enviado: ${j.envio.error}.` : '';
+      $('apMsg').innerHTML = `<div class="msg ok">Movimiento guardado con el comprobante ${esc(r.codigo)}.${esc(env)} <a href="${esc(j.url)}" target="_blank" rel="noopener">Ver PDF</a></div>`;
     } catch(e){ msg($('apMsg'), `Movimiento guardado con el comprobante ${r.codigo}, pero el PDF falló: ${e.message}. Ábralo luego desde «Ver los movimientos».`); }
   } else msg($('apMsg'), 'Movimiento guardado.', true);
   $('apGuardar').disabled = false;

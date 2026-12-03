@@ -129,6 +129,9 @@ Deno.serve(async (req) => {
         const cubre = d.cobertura?.cubre || [];
         let concepto = "canon de arrendamiento" + (inm ? ` del Inmueble ${inm.direccion}, Medellín` : "");
         if (cubre.length) concepto += `, periodo ${cubre.map(periodoTexto).join(" y ")}`;
+        // Aporte de socio (préstamo a la sociedad): el concepto es el de la línea, no un canon
+        const lp = (d.lineas || []).find((l: { concepto?: string }) => l.concepto === "prestamo_socio");
+        if (lp) concepto = String(lp.descripcion || "préstamo del socio a la sociedad").replace(/^./, (x: string) => x.toLowerCase());
         if (c.es_prueba) concepto = "PRUEBA (no válido): " + concepto;
         const region = String(key).match(/^b[km]_(\w+?)_/)?.[1] || params.bird_region || "us1";
         const r = await fetch(`https://${region}.platform.bird.com/v1/whatsapp/messages`, {
@@ -148,7 +151,7 @@ Deno.serve(async (req) => {
       }
       await sql`insert into tesoreria.comprobante_envio (comprobante_id, para_tercero_id, para_ultimos4, enviado_en, mensaje_id, error, es_prueba)
         values (${id}, ${dest?.id ?? null}, ${para ? para.slice(-4) : null}, ${mensajeId ? new Date() : null}, ${mensajeId}, ${error}, ${c.es_prueba}) on conflict do nothing`;
-      envio = mensajeId ? { estado: "enviado", para: "****" + para!.slice(-4), a: c.es_prueba ? "quien emitió (prueba)" : "arrendatario" } : { estado: "error", error };
+      envio = mensajeId ? { estado: "enviado", para: "****" + para!.slice(-4), a: c.es_prueba ? "quien emitió (prueba)" : ((d.lineas || []).some((l: { concepto?: string }) => l.concepto === "prestamo_socio") ? "socio" : "arrendatario") } : { estado: "error", error };
     }
     // Archivo en Drive en segundo plano (no demora la respuesta); de paso sube lo que haya quedado en cola.
     const drive = (async () => {
