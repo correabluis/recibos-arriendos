@@ -71,6 +71,7 @@
   a{color:var(--brandtx)}
   .muted{color:var(--muted);font-size:13px}
   details summary{cursor:pointer;color:var(--brandtx);font-size:14px;margin-top:10px}
+.tpB.on{background:var(--brand);color:#fff;border-color:transparent}
 </style>
 </head>
 <body>
@@ -102,7 +103,7 @@
   <!-- App -->
   <section id="vApp" class="hide">
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button><button id="tCor" class="hide">Cortes de obra</button><button id="tAle" class="hide">Alertas</button></div>
+    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button><button id="tCor" class="hide">Cortes de obra</button><button id="tAle" class="hide">Alertas</button><button id="tTer" class="hide">Terceros</button></div>
 
     <div id="pRec">
       <div id="selK">
@@ -231,6 +232,42 @@
         </details>
       </div>
     </div>
+
+
+    <!-- Crear terceros (maestros.tercero; decisión de Luis 2026-12-02) -->
+    <div id="pTer" class="hide"><div class="card">
+      <h2>Crear tercero</h2>
+      <div class="muted" style="font-size:12.5px">Una persona o sociedad se crea una sola vez. Si ya existe con ese documento, el sistema no la duplica.</div>
+      <label>Tipo de persona</label>
+      <div class="row"><button class="btn2 tpB" data-tp="natural">Persona natural</button><button class="btn2 tpB" data-tp="juridica">Sociedad (NIT)</button></div>
+      <div id="trF" class="hide">
+        <div id="trNat">
+          <div class="row"><div><label for="trTd">Tipo de documento</label><select id="trTd"></select></div>
+            <div><label for="trDoc">Número</label><input id="trDoc" inputmode="numeric" autocomplete="off"></div></div>
+          <div class="row"><div><label for="trN1">Primer nombre</label><input id="trN1"></div><div><label for="trN2">Otros nombres</label><input id="trN2"></div></div>
+          <div class="row"><div><label for="trA1">Primer apellido</label><input id="trA1"></div><div><label for="trA2">Segundo apellido</label><input id="trA2"></div></div>
+        </div>
+        <div id="trJur" class="hide">
+          <div class="row"><div><label for="trNit">NIT (sin dígito de verificación)</label><input id="trNit" inputmode="numeric" autocomplete="off"></div>
+            <div><label>DV</label><input id="trDv" disabled placeholder="automático"></div></div>
+          <label for="trRs">Razón social (como aparece en el RUT)</label><input id="trRs">
+        </div>
+        <div class="row"><div><label for="trCel">Celular (WhatsApp)</label><input id="trCel" inputmode="tel" placeholder="300 123 4567"></div>
+          <div><label for="trCor">Correo</label><input id="trCor" inputmode="email" autocomplete="off"></div></div>
+        <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="trFe" style="width:auto"> El correo es para factura electrónica</label>
+        <details id="trDirW" style="margin-top:8px"><summary>Dirección (opcional)</summary>
+          <div class="row"><div><label>Vía</label><select id="trVia"></select></div><div><label>Número</label><input id="trNum" inputmode="numeric"></div></div>
+          <div id="trDirE"><div class="row"><div><label>Letra</label><select id="trL1"></select></div><div><label>Cuadrante</label><select id="trCu"></select></div></div>
+          <div class="row"><div><label># Cruce</label><input id="trCr" inputmode="numeric"></div><div><label>Letra</label><select id="trL2"></select></div><div><label>Placa</label><input id="trPl" inputmode="numeric"></div></div>
+          <div class="row"><div><label>Complemento</label><select id="trCo"></select></div><div><label>Número</label><input id="trCoN"></div></div></div>
+          <div id="trDirL" class="hide"><label>Dirección completa</label><input id="trTxt"></div>
+          <div class="row"><div><label>Municipio</label><select id="trMun"></select></div><div id="trMunOW" class="hide"><label>¿Cuál?</label><input id="trMunO"></div></div>
+          <div class="muted" id="trDirV" style="font-size:12.5px"></div>
+        </details>
+        <div id="trMsg"></div>
+        <button class="btn" id="trCrear" style="margin-top:10px">Crear tercero</button>
+      </div>
+    </div></div>
 
     <!-- Alertas de calidad (calidad.v_alerta; decisión de Luis 2026-12-02) -->
     <div id="pAle" class="hide"><div class="card"><h2>Alertas</h2><div id="aLista" class="muted">Cargando…</div></div></div>
@@ -387,7 +424,7 @@ async function iniciar(){
       $('quien').textContent = 'Encargado de obra';
       show($('vLogin'),false); show($('vApp'),true); show($('salir'),true); show($('banner'),false);
       ['tRec','tList','tCaja','tPag','tAle'].forEach(b => show($(b),false));
-      show($('tCor'),true); tab('tCor');
+      show($('tCor'),true); show($('tTer'),true); tab('tCor');
       return;
     }
     show($('vLogin'),true); show($('vApp'),false);
@@ -406,6 +443,7 @@ async function iniciar(){
   show($('tPag'), CTX.rol==='admin');
   show($('tCor'), CTX.rol==='admin');
   show($('tAle'), CTX.rol==='admin');
+  show($('tTer'), CTX.rol==='admin');
 }
 
 function pintaContratos(){
@@ -586,12 +624,13 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
+  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
   if(cual==='tPag') cargaPagos();
   if(cual==='tCor') cargaCortes();
   if(cual==='tAle') cargaAlertas();
+  if(cual==='tTer') cargaTerForm();
 }
 $('tRec').onclick = () => tab('tRec');
 $('tList').onclick = () => tab('tList');
@@ -599,6 +638,7 @@ $('tCaja').onclick = () => tab('tCaja');
 $('tPag').onclick = () => tab('tPag');
 $('tCor').onclick = () => tab('tCor');
 $('tAle').onclick = () => tab('tAle');
+$('tTer').onclick = () => tab('tTer');
 
 // ---------- Dinero en poder del cobrador y entregas ----------
 async function procesarEntrega(id, soloPdf){
@@ -1306,6 +1346,61 @@ function pintaActAprob(){
     if(error) return alert(limpiaErr(error)); cargaCortes();
   });
 }
+// ---------- Crear terceros (pg_tercero_crear; listas desde la base) ----------
+let TCAT = null, TR_TP = null;
+const opc = (l, vacio) => (vacio!=null?`<option value="">${vacio}</option>`:'') + (l||[]).map(o=>`<option value="${esc(o.c)}">${esc(o.n)}</option>`).join('');
+function dvNit(n){ const p=[3,7,13,17,19,23,29,37,41,43,47,53,59,67,71]; const d=String(n).replace(/\D/g,'').split('').reverse();
+  if(!d.length) return ''; const m=d.reduce((a,x,i)=>a+Number(x)*p[i],0)%11; return m<2?m:11-m; }
+async function cargaTerForm(){
+  if(TCAT) return;
+  const { data, error } = await sb.rpc('pg_terceros_catalogos');
+  if(error) return msg($('trMsg'), limpiaErr(error));
+  TCAT = data;
+  $('trTd').innerHTML = opc(TCAT.tipo_doc);
+  $('trVia').innerHTML = opc(TCAT.tipo_via,'—'); $('trL1').innerHTML = $('trL2').innerHTML = opc(TCAT.letra_via,'');
+  $('trCu').innerHTML = opc(TCAT.cuadrante,''); $('trCo').innerHTML = opc(TCAT.complemento,'');
+  $('trMun').innerHTML = opc(TCAT.municipio) + '<option value="otro">Otro municipio</option>';
+}
+document.querySelectorAll('.tpB').forEach(b => b.onclick = () => {
+  TR_TP = b.dataset.tp;
+  document.querySelectorAll('.tpB').forEach(x => x.classList.toggle('on', x===b));
+  show($('trF'), true); show($('trNat'), TR_TP==='natural'); show($('trJur'), TR_TP==='juridica');
+});
+$('trNit').oninput = () => { $('trDv').value = dvNit($('trNit').value); };
+$('trVia').onchange = () => { const o=$('trVia').value==='otra'; show($('trDirE'),!o); show($('trDirL'),o); trDirVer(); };
+$('trMun').onchange = () => { show($('trMunOW'), $('trMun').value==='otro'); trDirVer(); };
+const trNombreDe = (l,c) => (TCAT?.[l]||[]).find(o=>o.c===c)?.n || '';
+function leeDir(){
+  const v=$('trVia').value; if(!v) return null;
+  const d = { tipo_via:v, municipio:$('trMun').value, municipio_otro:$('trMunO').value.trim() };
+  if(v==='otra') d.texto_libre=$('trTxt').value.trim();
+  else Object.assign(d,{ numero:$('trNum').value.trim(), letra:$('trL1').value, cuadrante:$('trCu').value, numero_cruce:$('trCr').value.trim(),
+    letra_cruce:$('trL2').value, placa:$('trPl').value.trim(), complemento:$('trCo').value, numero_complemento:$('trCoN').value.trim() });
+  return d;
+}
+function trDirVer(){
+  const d=leeDir(); if(!d){ $('trDirV').textContent=''; return; }
+  const mun = d.municipio==='otro' ? d.municipio_otro : trNombreDe('municipio',d.municipio);
+  const t = d.tipo_via==='otra' ? d.texto_libre : `${trNombreDe('tipo_via',d.tipo_via)} ${d.numero}${trNombreDe('letra_via',d.letra)}${d.cuadrante?' '+trNombreDe('cuadrante',d.cuadrante):''} # ${d.numero_cruce}${trNombreDe('letra_via',d.letra_cruce)} - ${d.placa}${d.complemento?', '+trNombreDe('complemento',d.complemento)+' '+d.numero_complemento:''}`;
+  $('trDirV').textContent = 'Quedará: ' + [t, mun].filter(Boolean).join(', ');
+}
+['trNum','trCr','trPl','trCoN','trTxt','trMunO'].forEach(i => $(i).addEventListener('input', trDirVer));
+['trL1','trL2','trCu','trCo'].forEach(i => $(i).addEventListener('change', trDirVer));
+$('trCrear').onclick = async () => {
+  if(!TR_TP) return msg($('trMsg'),'Escoja el tipo de persona.');
+  const p = { tipo_persona:TR_TP, celular:$('trCel').value, correo:$('trCor').value, correo_fe:$('trFe').checked, direccion:leeDir() };
+  if(TR_TP==='natural') Object.assign(p,{ tipo_doc:$('trTd').value, num_doc:$('trDoc').value, primer_nombre:$('trN1').value, otros_nombres:$('trN2').value, primer_apellido:$('trA1').value, segundo_apellido:$('trA2').value });
+  else Object.assign(p,{ num_doc:$('trNit').value, razon_social:$('trRs').value });
+  const nombre = TR_TP==='natural' ? [p.primer_nombre,p.otros_nombres,p.primer_apellido,p.segundo_apellido].map(x=>x.trim()).filter(Boolean).join(' ') : p.razon_social.trim();
+  if(!confirm(`¿Crear a «${nombre}»? Revise que el nombre y el documento estén exactos.`)) return;
+  $('trCrear').disabled = true;
+  const { data, error } = await sb.rpc('pg_tercero_crear', { p });
+  $('trCrear').disabled = false;
+  if(error) return msg($('trMsg'), limpiaErr(error));
+  msg($('trMsg'), `Creado ${data.codigo} · ${data.nombre}.` + (data.pendiente ? ' Queda pendiente de verificación del administrador.' : ''), true);
+  $('pTer').querySelectorAll('input').forEach(i => { if(i.type==='checkbox') i.checked=false; else if(!i.disabled) i.value=''; else i.value=''; });
+  $('trVia').value=''; $('trDirV').textContent=''; OCAT = null;
+};
 // Buscador de contratistas: tarjetas con nombre, documento, tipo y contratos previos; se escoge con un toque.
 let NK_TER = null;
 const sinTilde = t => String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
@@ -1325,7 +1420,8 @@ function pintaTerceros(){
     : todos.filter(t => sinTilde([t.nombre, t.codigo, t.doc].join(' ')).includes(q)).slice(0,12);
   $('nkAyuda').textContent = q.length < 2 ? 'Contratistas con contratos de obra. Escriba para buscar entre todos los terceros.' : `${lista.length} resultado(s).`;
   $('nkRes').innerHTML = lista.map(t => tarjetaTer(t, `<button class="btn2 nkElegir" data-id="${t.id}" style="padding:7px 12px">Escoger</button>`)).join('')
-    || '<p class="muted">No aparece. Créelo primero en Terceros con su cédula o NIT.</p>';
+    || '<p class="muted">No aparece. <button class="link" id="nkIrTer">Crearlo en Terceros</button></p>';
+  if($('nkIrTer')) $('nkIrTer').onclick = () => tab('tTer');
   $('nkRes').querySelectorAll('.nkElegir').forEach(b => b.onclick = () => elegirTercero(Number(b.dataset.id)));
 }
 function elegirTercero(id){
