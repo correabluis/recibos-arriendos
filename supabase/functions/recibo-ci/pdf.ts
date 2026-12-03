@@ -148,7 +148,7 @@ export async function generarPdf(d: J, logo?: { bytes: Uint8Array; mime: string 
   }
   if (d.es_prueba) der("RECIBO DE PRUEBA · SIN VALIDEZ", W - M, H - M + 3 * MM, B, 9, NARANJA);
   txt(tit.nombre, x0, y - 6 * MM, B, 15);
-  txt(`${doc(tit)} · COMPROBANTE DE INGRESO · ARRENDAMIENTO`, x0, y - 11 * MM, R, 8.5, GRIS);
+  txt(`${doc(tit)} · COMPROBANTE DE INGRESO · ${(d.lineas || []).some((l: J) => l.concepto === "prestamo_socio") ? "PRÉSTAMO DE SOCIO" : "ARRENDAMIENTO"}`, x0, y - 11 * MM, R, 8.5, GRIS);
   der(d.codigo, W - M, y - 6 * MM, B, 15);
   const cb = bogota(d.creado_en);
   der(`Medellín, ${cb.d} de ${MESES[cb.m - 1]} de ${cb.y}`, W - M, y - 11 * MM, R, 8.5, GRIS);
@@ -177,7 +177,8 @@ export async function generarPdf(d: J, logo?: { bytes: Uint8Array; mime: string 
   if (inc) campos.push(["Incremento:", inc]);
   campos.push(["Forma de pago:", medio]);
   if (d.referencia) campos.push(["Referencia:", d.referencia]);
-  if (esSoc) {
+  const esPrestamo = (d.lineas || []).some((l: J) => l.concepto === "prestamo_socio");
+  if (esSoc && !esPrestamo) {
     const facts = [...new Set(((d.cobertura || {}).cubre || []).map((g: J) => g.factura).filter(Boolean).map(String))].sort();
     campos.push(["Factura que cancela:", facts.length ? facts.join(", ") : "pendiente de enlazar"]);
   }
@@ -255,7 +256,9 @@ export async function generarPdf(d: J, logo?: { bytes: Uint8Array; mime: string 
   y -= 3 * MM;
   txt(`Son: ${letras(descuentos ? recibido : total)} PESOS M/CTE.`, M, y, R, 9);
   y -= 7 * MM;
-  const decl = `${tit.nombre} declara haber recibido de ${d.pagador.nombre} la suma de ${cop(total)}` +
+  const decl = esPrestamo
+    ? `${tit.nombre} declara haber recibido de ${d.pagador.nombre}, socio de la sociedad, la suma de ${cop(total)} a título de préstamo del socio a la sociedad (mutuo), con destino a la obra indicada en el detalle. La sociedad reconoce ese valor como una obligación a favor del socio, que se pagará en los términos que acuerde la asamblea de accionistas.`
+    : `${tit.nombre} declara haber recibido de ${d.pagador.nombre} la suma de ${cop(total)}` +
     (ret ? `, de los cuales ${cop(ret)} corresponden a la retención en la fuente practicada por el arrendatario` : "") +
     (descuentos ? `; de esa suma, ${cop(descuentos)} los descontó ${cruces[0].tercero}, administrador del inmueble, por su comisión y gastos, y ${cop(recibido)} ingresaron por ${(MEDIOS[d.medio] ?? d.medio).toLowerCase()}` : "") +
     ", por los conceptos y periodos indicados.";
@@ -268,7 +271,8 @@ export async function generarPdf(d: J, logo?: { bytes: Uint8Array; mime: string 
   const ap = aparato(d.firma_user_agent);
   const ua = String(d.firma_user_agent || "");
   const navegador = /mozilla|applewebkit|android|iphone/i.test(ua);
-  const medioForm = ua.startsWith("Tarea") ? `${ua}: registro automático a nombre del administrador`
+  const medioForm = esPrestamo ? "Aplicativo «Administración Constante», módulo Proyectos · Aportes de socios" + (ap ? ` desde ${ap}` : "") + ". Usuario verificado con código enviado a su correo"
+    : ua.startsWith("Tarea") ? `${ua}: registro automático a nombre del administrador`
     : (ua && !navegador) ? `Registro a nombre del administrador (${ua})`
     : "Formulario «Recibos de arriendo»" + (ap ? ` desde ${ap}` : "") + ". Usuario verificado con código enviado a su correo";
   const cajas: [string, string, string, string | null, string][] = [["ELABORADO POR", el.nombre || "", doc(el), tsBogota(d.creado_en), medioForm]];
@@ -299,7 +303,7 @@ export async function generarPdf(d: J, logo?: { bytes: Uint8Array; mime: string 
     for (const f of partir(`Medio: ${mf}`, R, 8, bw - 6 * MM)) { txt(f, bx + 3 * MM, yy, R, 8); yy -= 3.8 * MM; }
   });
   y -= bh + 6 * MM;
-  const pie = "Comprobante registrado y firmado electrónicamente (Ley 527 de 1999). Los datos personales se tratan para la administración del contrato de arrendamiento (Ley 1581 de 2012).";
+  const pie = "Comprobante registrado y firmado electrónicamente (Ley 527 de 1999). Los datos personales se tratan para " + (esPrestamo ? "el registro de los aportes de los socios" : "la administración del contrato de arrendamiento") + " (Ley 1581 de 2012).";
   for (const f of partir(pie, R, 7.5, W - 2 * M)) { txt(f, M, y, R, 7.5, GRIS); y -= 3.6 * MM; }
 
   if (d.estado === "anulado") {

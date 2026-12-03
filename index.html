@@ -337,6 +337,9 @@
               <div><label for="apTipo">Movimiento</label><select id="apTipo"><option value="prestamo">Aporte (préstamo del socio)</option><option value="devolucion">Devolución al socio</option></select></div></div>
             <div class="row"><div><label for="apFecha">Fecha</label><input id="apFecha" type="date"></div><div><label for="apValor">Valor (COP)</label><input id="apValor" inputmode="numeric" placeholder="0"></div></div>
             <div class="row"><div><label for="apDestino">Cómo se entregó</label><select id="apDestino"></select></div><div><label for="apMedio">Medio</label><select id="apMedio"></select></div></div>
+            <div class="row" id="apCtaW"><div><label for="apCuenta">Cuenta o caja de la sociedad donde entró el dinero</label><select id="apCuenta"></select></div></div>
+            <label for="apSoporte" id="apSopL">Soporte (foto o PDF de la transferencia, consignación o recibo)</label><input id="apSoporte" type="file" accept="image/jpeg,image/png,application/pdf">
+            <div class="muted" id="apAyuda" style="font-size:12px;margin:4px 0 8px"></div>
             <label for="apDetalle">Detalle (opcional)</label><input id="apDetalle" placeholder="P. ej. pago a Holcim, transferencia desde Bancolombia">
             <div id="apMsg"></div>
             <button class="btn" id="apGuardar" style="margin-top:8px">Guardar movimiento</button>
@@ -701,8 +704,8 @@ function pintaCuentas(){
 const MEDIOS_BANCO = ['transferencia','consignacion','pse'];
 function pintaSoporte(){ show($('soporteW'), MEDIOS_BANCO.includes($('medio').value)); }
 $('medio').onchange = () => { pintaCuentas(); pintaSoporte(); };
-async function leerSoporte(){
-  const f = $('soporte').files?.[0];
+async function leerSoporte(inp){
+  const f = (inp || $('soporte')).files?.[0];
   if(!f) return null;
   if(!['image/jpeg','image/png','application/pdf'].includes(f.type)) throw new Error('El soporte debe ser una foto (JPG o PNG) o un PDF.');
   if(f.size > 8*1024*1024 && f.type==='application/pdf') throw new Error('El PDF del soporte supera 8 MB.');
@@ -1001,6 +1004,22 @@ $('rcAplicar').onclick = async () => {
   cargaReclasifObras();
 };
 
+function apDoc(m){
+  if(m.comprobante_id) return `<button class="link apDoc" data-ci="${m.comprobante_id}" style="font-size:12px;white-space:nowrap">${esc(m.comprobante)} ↗</button>`;
+  if(m.soporte) return `<button class="link apDoc" data-sop="${m.id}" style="font-size:12px;white-space:nowrap">Soporte ↗</button>`;
+  return '';
+}
+function apDocClicks(root){
+  root.querySelectorAll('.apDoc').forEach(b => b.onclick = async (ev) => {
+    ev.stopPropagation(); const w = window.open('', '_blank'); b.disabled = true;
+    try {
+      if(b.dataset.ci){ const j = await procesarRecibo(Number(b.dataset.ci), true); w.location = j.url; }
+      else { const { data, error } = await sb.rpc('pg_aporte_soporte', { p_id: Number(b.dataset.sop) }); if(error) throw new Error(limpiaErr(error));
+        const bin = Uint8Array.from(atob(data.base64), c => c.charCodeAt(0)); w.location = URL.createObjectURL(new Blob([bin], { type: data.mime })); }
+    } catch(e){ w.close(); alert(e.message); }
+    b.disabled = false;
+  });
+}
 async function cargaAportes(d){
   const { data, error } = await sb.rpc('pg_proyecto_aportes', { p_obra: d.obra.id });
   if(error || (!data.socios.length && !data.movimientos.length)){ show($('apSec'), false); return; }
@@ -1027,17 +1046,20 @@ async function cargaAportes(d){
     const sig = tr.nextElementSibling, v = tr.querySelector('.apVer');
     if(sig && sig.classList.contains('pr-det')){ sig.remove(); v.textContent = v.textContent.replace('▾','▸'); return; }
     const x = S.find(z => z.nombre === tr.dataset.n), M = data.movimientos.filter(m => m.socio === tr.dataset.n);
-    const fil = M.map(m => `<tr><td style="white-space:nowrap">${esc(m.fecha)}</td><td class="pr-hm">${esc(DEST[m.destino]||m.destino)}${m.medio?' · '+esc(m.medio):''}</td><td>${esc(m.detalle||'')}</td><td class="n" style="${m.tipo==='devolucion'?'color:#e07a6e':''}">${m.tipo==='devolucion'?'−':''}${fmt(m.valor)}</td></tr>`).join('')
-      + (Number(x && x.faltante) ? `<tr><td class="muted">Calculado</td><td class="pr-hm muted">Pagos del proyecto con su dinero</td><td class="muted">Lo pagado que no cubrieron los aportes registrados</td><td class="n">${fmt(x.faltante)}</td></tr>` : '');
+    const fil = M.map(m => `<tr><td style="white-space:nowrap">${esc(m.fecha)}</td><td class="pr-hm">${esc(DEST[m.destino]||m.destino)}${m.medio?' · '+esc(m.medio):''}</td><td>${esc(m.detalle||'')}</td><td class="n" style="${m.tipo==='devolucion'?'color:#e07a6e':''}">${m.tipo==='devolucion'?'−':''}${fmt(m.valor)}</td><td>${apDoc(m)}</td></tr>`).join('')
+      + (Number(x && x.faltante) ? `<tr><td class="muted">Calculado</td><td class="pr-hm muted">Pagos del proyecto con su dinero</td><td class="muted">Lo pagado que no cubrieron los aportes registrados</td><td class="n">${fmt(x.faltante)}</td><td></td></tr>` : '');
     const tr2 = document.createElement('tr'); tr2.className = 'pr-det';
-    tr2.innerHTML = `<td colspan="${nCol}">${fil ? `<table class="pr-tab" style="font-size:12px"><thead><tr><th>Fecha</th><th class="pr-hm">Cómo</th><th>Detalle</th><th class="n">Valor</th></tr></thead><tbody>${fil}</tbody><tfoot><tr class="pr-tot"><td></td><td class="pr-hm"></td><td>Total</td><td class="n">${fmt(x ? Number(x.aportado) - Number(x.devuelto||0) : 0)}</td></tr></tfoot></table>` : '<div class="muted" style="padding:8px">Sin movimientos registrados.</div>'}</td>`;
-    tr.after(tr2); v.textContent = v.textContent.replace('▸','▾');
+    tr2.innerHTML = `<td colspan="${nCol}">${fil ? `<table class="pr-tab" style="font-size:12px"><thead><tr><th>Fecha</th><th class="pr-hm">Cómo</th><th>Detalle</th><th class="n">Valor</th><th></th></tr></thead><tbody>${fil}</tbody><tfoot><tr class="pr-tot"><td></td><td class="pr-hm"></td><td>Total</td><td class="n">${fmt(x ? Number(x.aportado) - Number(x.devuelto||0) : 0)}</td><td></td></tr></tfoot></table>` : '<div class="muted" style="padding:8px">Sin movimientos registrados.</div>'}</td>`;
+    tr.after(tr2); apDocClicks(tr2); v.textContent = v.textContent.replace('▸','▾');
   });
-  $('apMov').innerHTML = `<table class="pr-tab" style="font-size:12.5px;margin-top:6px"><thead><tr><th>Fecha</th><th>Socio</th><th class="pr-hm">Cómo</th><th class="pr-hm">Detalle</th><th class="n">Valor</th><th></th></tr></thead><tbody>`
+  $('apMov').innerHTML = `<table class="pr-tab" style="font-size:12.5px;margin-top:6px"><thead><tr><th>Fecha</th><th>Socio</th><th class="pr-hm">Cómo</th><th class="pr-hm">Detalle</th><th class="n">Valor</th><th>Documento</th><th></th></tr></thead><tbody>`
     + data.movimientos.map(m => `<tr><td style="white-space:nowrap">${esc(m.fecha)}</td><td>${esc(m.socio)}</td><td class="pr-hm">${esc(DEST[m.destino]||m.destino)}${m.medio?' · '+esc(m.medio):''}</td><td class="pr-hm">${esc(m.detalle||'')}</td>
-       <td class="n" style="${m.tipo==='devolucion'?'color:#e07a6e':''}">${m.tipo==='devolucion'?'−':''}${fmt(m.valor)}</td><td><button class="link apAn" data-id="${m.id}" style="font-size:12px">Anular</button></td></tr>`).join('') + '</tbody></table>';
-  $('apMov').querySelectorAll('.apAn').forEach(b => b.onclick = async () => { const m = prompt('Motivo de la anulación:'); if(!m || !m.trim()) return;
-    const { error } = await sb.rpc('pg_aporte_anular', { p_id:Number(b.dataset.id), p_motivo:m.trim() }); if(error) return alert(limpiaErr(error)); cargaAportes(PRO); });
+       <td class="n" style="${m.tipo==='devolucion'?'color:#e07a6e':''}">${m.tipo==='devolucion'?'−':''}${fmt(m.valor)}</td><td>${apDoc(m)}</td><td><button class="link apAn" data-id="${m.id}" data-ci="${m.comprobante_id||''}" style="font-size:12px">Anular</button></td></tr>`).join('') + '</tbody></table>';
+  apDocClicks($('apMov'));
+  $('apMov').querySelectorAll('.apAn').forEach(b => b.onclick = async () => { const m = prompt(b.dataset.ci ? 'Motivo de la anulación (también se anula su comprobante de ingreso):' : 'Motivo de la anulación:'); if(!m || !m.trim()) return;
+    const { error } = await sb.rpc('pg_aporte_anular', { p_id:Number(b.dataset.id), p_motivo:m.trim() }); if(error) return alert(limpiaErr(error));
+    if(b.dataset.ci) await procesarRecibo(Number(b.dataset.ci), true).catch(() => {}); // PDF con marca ANULADO en el Drive
+    cargaAportes(PRO); });
   cargaFormAporte(d.obra.id);
   $('apNota').textContent = [data.movimientos.some(m => m.origen==='excel_aport') ? 'Los movimientos hasta septiembre de 2026 vienen de la hoja «Aport» del Excel histórico.' : '',
     data.cubre_faltante ? `Lo pagado del proyecto que no cubren los aportes registrados lo puso ${data.cubre_faltante} de su propio dinero; se calcula solo y crece a medida que se paga lo pendiente.` : ''].filter(Boolean).join(' ');
@@ -1059,21 +1081,45 @@ async function cargaFormAporte(obraId){
   $('apSocio').innerHTML = '<option value="">— Escoja —</option>' + (data.socios||[]).map(x => `<option value="${x.id}">${esc(x.n)}</option>`).join('');
   $('apDestino').innerHTML = (data.destinos||[]).map(x => `<option value="${x.c}">${esc(x.n)}</option>`).join('');
   $('apMedio').innerHTML = '<option value="">— Escoja —</option>' + (data.medios||[]).map(x => `<option value="${x.c}">${esc(x.n)}</option>`).join('');
+  $('apCuenta').innerHTML = '<option value="">— Escoja —</option>' + (data.cuentas||[]).map(x => `<option value="${x.id}" data-t="${x.tipo}">${esc(x.n)}</option>`).join('');
   if(!$('apFecha').value) $('apFecha').value = hoyCO(); $('apFecha').max = hoyCO();
+  apAjusta();
 }
+// Qué pide el formulario según el movimiento: un aporte consignado a la sociedad genera su comprobante de ingreso (CI)
+function apAjusta(){
+  const ci = $('apTipo').value === 'prestamo' && $('apDestino').value === 'cuenta_sociedad';
+  const caja = ci && $('apCuenta').selectedOptions[0]?.dataset.t === 'caja';
+  show($('apCtaW'), ci);
+  $('apMedio').disabled = caja; if(caja) $('apMedio').value = 'efectivo';
+  const pideSop = (ci && !caja) || ($('apTipo').value === 'prestamo' && $('apDestino').value === 'pago_directo');
+  $('apSopL').textContent = 'Soporte (foto o PDF)' + (pideSop ? ' — obligatorio' : ' — opcional');
+  $('apAyuda').textContent = ci ? 'Al guardar se genera el comprobante de ingreso de la sociedad, con el logo y el soporte en el mismo PDF, y se archiva en el Drive de la sociedad.'
+    : 'Este movimiento no genera comprobante de ingreso (el dinero no entró a una cuenta de la sociedad); el soporte queda guardado con el movimiento.';
+}
+['apTipo','apDestino','apCuenta'].forEach(id => $(id).addEventListener('change', apAjusta));
 $('apValor').addEventListener('input', () => { const d = $('apValor').value.replace(/\D/g,''); $('apValor').value = d ? Number(d).toLocaleString('es-CO') : ''; });
 $('apGuardar').onclick = async () => {
   const valor = Number($('apValor').value.replace(/\D/g,''));
-  const p = { obra_id: PRO.obra.id, socio_id: $('apSocio').value, tipo: $('apTipo').value, fecha: $('apFecha').value, valor, destino: $('apDestino').value, medio: $('apMedio').value, detalle: $('apDetalle').value };
+  const p = { obra_id: PRO.obra.id, socio_id: $('apSocio').value, tipo: $('apTipo').value, fecha: $('apFecha').value, valor, destino: $('apDestino').value, medio: $('apMedio').value, detalle: $('apDetalle').value, cuenta_id: $('apCuenta').value || null };
+  const ci = p.tipo === 'prestamo' && p.destino === 'cuenta_sociedad';
+  if(ci && !p.cuenta_id) return msg($('apMsg'), 'Escoja la cuenta o caja de la sociedad donde entró el dinero.');
+  try { p.soporte = await leerSoporte($('apSoporte')); } catch(e){ return msg($('apMsg'), e.message); }
+  if(!p.soporte) delete p.soporte;
   if(!p.socio_id) return msg($('apMsg'), 'Escoja el socio.');
   if(!valor) return msg($('apMsg'), 'Escriba el valor.');
   const soc = $('apSocio').selectedOptions[0].text;
   if(!confirm(`${p.tipo==='prestamo'?'Aporte de':'Devolución a'} ${soc} por ${fmt(valor)} el ${p.fecha}. ¿Guardar?`)) return;
   $('apGuardar').disabled = true;
-  const { error } = await sb.rpc('pg_aporte_registrar', { p });
+  const { data:r, error } = await sb.rpc('pg_aporte_registrar_v2', { p });
+  if(error){ $('apGuardar').disabled = false; return msg($('apMsg'), limpiaErr(error)); }
+  $('apValor').value = ''; $('apDetalle').value = ''; $('apSoporte').value = '';
+  if(r.comprobante_id){
+    msg($('apMsg'), `Movimiento guardado. Generando el comprobante ${r.codigo}…`, true);
+    try { const j = await procesarRecibo(r.comprobante_id, true);
+      $('apMsg').innerHTML = `<div class="msg ok">Movimiento guardado con el comprobante ${esc(r.codigo)}. <a href="${esc(j.url)}" target="_blank" rel="noopener">Ver PDF</a></div>`;
+    } catch(e){ msg($('apMsg'), `Movimiento guardado con el comprobante ${r.codigo}, pero el PDF falló: ${e.message}. Ábralo luego desde «Ver los movimientos».`); }
+  } else msg($('apMsg'), 'Movimiento guardado.', true);
   $('apGuardar').disabled = false;
-  if(error) return msg($('apMsg'), limpiaErr(error));
-  $('apValor').value = ''; $('apDetalle').value = ''; msg($('apMsg'), 'Movimiento guardado.', true);
   cargaAportes(PRO);
 };
 async function verDetalle(tr, cap, tg, porTipo){
