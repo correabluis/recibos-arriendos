@@ -1499,19 +1499,47 @@ $('acVer').onclick = async () => {
 $('acBusca').oninput = () => pintaActCap();
 function pintaActCap(){
   const q = sinTilde($('acBusca').value.trim());
+  const adm = CCTX?.rol==='admin' || CTX?.rol==='admin';
   const caps = OCAT?.capitulos || [], acts = OCAT?.actividades || [];
   let n = 0;
   const html = caps.map(c => {
     const capTxt = sinTilde(c.codigo+' '+c.nombre);
     const l = acts.filter(a => String(a.capitulo_id)===String(c.id) && (!q || capTxt.includes(q) || sinTilde(a.codigo+' '+a.descripcion).includes(q)));
-    if(!l.length) return '';
+    if(!l.length && !(adm && !q)) return '';
     n += l.length;
     return `<details class="caja" style="margin-top:8px" ${q?'open':''}><summary class="caja-h" style="padding:8px 12px;cursor:pointer"><b>${esc(c.codigo)} · ${esc(c.nombre)}</b> <span class="muted">(${l.length})</span></summary>
-      <div class="caja-b" style="padding:4px 12px 8px">${l.map(a => `<div style="padding:5px 0;border-bottom:1px solid var(--line);font-size:14px"><b>${esc(a.codigo)}</b> · ${esc(a.descripcion)} <span class="muted">(${esc(a.unidad)})</span></div>`).join('')}</div></details>`;
+      <div class="caja-b" style="padding:4px 12px 8px">${l.map(a => `<div style="padding:5px 0;border-bottom:1px solid var(--line);font-size:14px"><b>${esc(a.codigo)}</b> · ${esc(a.descripcion)} <span class="muted">(${esc(a.unidad)})</span>${adm?` <button class="link acEd" data-id="${a.id}">Editar</button>`:''}<div class="acF"></div></div>`).join('')}
+      ${adm?`<button class="link acNu" data-cap="${c.id}" style="margin-top:6px">+ Agregar actividad</button><div class="acF"></div>`:''}</div></details>`;
   }).join('');
   const conAct = caps.filter(c => acts.some(a => String(a.capitulo_id)===String(c.id))).length;
   $('acCuenta').textContent = q ? `${n} actividad(es) coinciden.` : `${acts.length} actividades en ${conAct} de ${caps.length} capítulos.`;
   $('acLista').innerHTML = html || '<p class="muted">Ninguna coincide.</p>';
+  $('acLista').querySelectorAll('.acNu').forEach(b => b.onclick = () => editorAct(b.nextElementSibling, { capitulo_id:Number(b.dataset.cap) }));
+  $('acLista').querySelectorAll('.acEd').forEach(b => b.onclick = () => editorAct(b.nextElementSibling, acts.find(a => a.id===Number(b.dataset.id))));
+}
+// Agregar, corregir o mover una actividad (solo administrador; pg_actividad_admin)
+function editorAct(cont, a){
+  $('acLista').querySelectorAll('.acF').forEach(x => x.innerHTML = '');
+  const optCaps = (OCAT?.capitulos||[]).map(c => `<option value="${c.id}" ${String(c.id)===String(a.capitulo_id)?'selected':''}>${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('');
+  cont.innerHTML = `<div class="rec" style="display:block;margin-top:6px">
+    ${a.id?`<label>Capítulo</label><select class="eCap">${optCaps}</select>`:''}
+    <label>Descripción</label><input class="eDesc" maxlength="200" value="${esc(a.descripcion||'')}">
+    <label>Unidad</label><select class="eUni">${optUni()}</select>
+    <div class="eMsg"></div>
+    <div class="row" style="margin-top:8px"><button class="btn eOk">${a.id?'Guardar':'Agregar'}</button><button class="btn2 eNo">Cancelar</button></div></div>`;
+  if(a.unidad) cont.querySelector('.eUni').value = a.unidad;
+  cont.querySelector('.eNo').onclick = () => cont.innerHTML = '';
+  cont.querySelector('.eDesc').focus();
+  cont.querySelector('.eOk').onclick = async () => {
+    const p = { accion: a.id?'editar':'crear', id:a.id, capitulo_id: a.id ? Number(cont.querySelector('.eCap').value) : a.capitulo_id,
+      descripcion: cont.querySelector('.eDesc').value, unidad: cont.querySelector('.eUni').value };
+    if(a.id && String(p.capitulo_id)!==String(a.capitulo_id) && !confirm('La actividad cambia de capítulo y recibe un código nuevo. Si ya está en un contrato, la anterior se conserva allí como reemplazada. ¿Continuar?')) return;
+    const b = cont.querySelector('.eOk'); b.disabled = true;
+    const { data, error } = await sb.rpc('pg_actividad_admin', { p });
+    b.disabled = false;
+    if(error) return msg(cont.querySelector('.eMsg'), limpiaErr(error));
+    await cargaCatalogos(); pintaActCap(); msg($('acCuenta'), data.mensaje, true);
+  };
 }
 // Buscador de contratistas: tarjetas con nombre, documento, tipo y contratos previos; se escoge con un toque.
 let NK_TER = null;
