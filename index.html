@@ -267,6 +267,15 @@
         <div id="trMsg"></div>
         <button class="btn" id="trCrear" style="margin-top:10px">Crear tercero</button>
       </div>
+    </div>
+    <div class="card">
+      <h2>Terceros registrados</h2>
+      <button class="btn2" id="tlVer" style="width:100%">Ver todos los terceros</button>
+      <div id="tlW" class="hide">
+        <input id="tlBusca" placeholder="Filtrar por nombre, código, cédula, NIT o celular" autocomplete="off" style="margin-top:8px">
+        <div class="muted" id="tlCuenta" style="font-size:12.5px;margin-top:4px"></div>
+        <div id="tlLista"></div>
+      </div>
     </div></div>
 
     <!-- Alertas de calidad (calidad.v_alerta; decisión de Luis 2026-12-02) -->
@@ -1400,7 +1409,30 @@ $('trCrear').onclick = async () => {
   msg($('trMsg'), `Creado ${data.codigo} · ${data.nombre}.` + (data.pendiente ? ' Queda pendiente de verificación del administrador.' : ''), true);
   $('pTer').querySelectorAll('input').forEach(i => { if(i.type==='checkbox') i.checked=false; else if(!i.disabled) i.value=''; else i.value=''; });
   $('trVia').value=''; $('trDirV').textContent=''; OCAT = null;
+  if(TLISTA){ TLISTA = null; show($('tlW'),false); $('tlVer').textContent='Ver todos los terceros'; }
 };
+// Listado de todos los terceros (pg_terceros_lista)
+let TLISTA = null;
+$('tlVer').onclick = async () => {
+  if(!$('tlW').classList.contains('hide') && TLISTA){ show($('tlW'),false); $('tlVer').textContent='Ver todos los terceros'; return; }
+  $('tlVer').disabled = true;
+  const { data, error } = await sb.rpc('pg_terceros_lista');
+  $('tlVer').disabled = false;
+  if(error) return alert(limpiaErr(error));
+  TLISTA = data; show($('tlW'),true); $('tlVer').textContent = 'Ocultar listado'; pintaTLista();
+};
+$('tlBusca').oninput = () => pintaTLista();
+function pintaTLista(){
+  const q = sinTilde($('tlBusca').value.trim()).replace(/\./g,'');
+  const l = (TLISTA||[]).filter(t => !q || sinTilde([t.nombre,t.codigo,t.doc,t.celular,t.correo].join(' ')).includes(q));
+  const pend = (TLISTA||[]).filter(t => t.pendiente).length;
+  $('tlCuenta').textContent = `${l.length} de ${(TLISTA||[]).length} terceros` + (pend ? ` · ${pend} pendiente(s) de verificación` : '');
+  $('tlLista').innerHTML = l.slice(0,300).map(t => `<div class="rec rec2" style="grid-template-areas:'ben money' 'meta meta'">
+    <div class="ben" style="font-size:14px">${esc(t.nombre)}</div>
+    <div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px">${esc(t.codigo)}${t.pendiente?' <span class="chip pend">Por verificar</span>':''}</div>
+    <div class="meta">${esc(docTer(t))} · ${t.tipo_persona==='juridica'?'Sociedad':'Persona natural'}${t.celular?' · '+esc(t.celular.length>4?t.celular.replace(/^\+57/,''):'cel. …'+t.celular):''}${t.correo?' · '+esc(t.correo):''}${t.direccion?'<br>'+esc(t.direccion):''}</div></div>`).join('')
+    || '<p class="muted">Ninguno coincide.</p>';
+}
 // Buscador de contratistas: tarjetas con nombre, documento, tipo y contratos previos; se escoge con un toque.
 let NK_TER = null;
 const sinTilde = t => String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
