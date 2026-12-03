@@ -107,7 +107,7 @@
   .pr-kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .pr-kpi{background:var(--field);border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:10px;padding:10px 12px;min-width:0}
   .pr-kpi .l{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
-  .pr-kpi .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pr-kpi .v{font-size:clamp(14px,1.25vw,18px);font-weight:700;font-variant-numeric:tabular-nums;margin-top:3px;white-space:nowrap;letter-spacing:-.2px}
   .pr-kpi .s{font-size:12px;color:var(--muted);margin-top:1px}
   .pr-tab{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
   .pr-tab th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -121,7 +121,9 @@
   .pr-graf{display:grid;grid-template-columns:1fr;gap:20px}
   .pr-gt{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:6px}
   .pr-det td{background:var(--bg);padding:0 8px 8px}
-  @media (max-width:700px){.pr-hm{display:none}.pr-kpi .v{font-size:17px}}
+  @media (max-width:700px){.pr-hm{display:none}.pr-kpi .v{font-size:16px}}
+  #apSec .pr-tab{font-size:12.5px}#apSec .pr-tab td,#apSec .pr-tab th{padding:7px 6px}
+  .ap-des{font-size:11px;white-space:normal;line-height:1.35}
   @media (min-width:1024px){.pr-graf{grid-template-columns:1fr 1fr}}
 </style>
 </head>
@@ -327,7 +329,7 @@
       <section class="caja pr-sec" id="apSec">
         <div class="caja-h pr-h"><b style="color:#fff">Financiación del proyecto · aportes de socios</b><span class="pr-s">Préstamos de los socios a la sociedad</span></div>
         <div class="caja-b">
-          <div id="apKpi" class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))"></div>
+          <div id="apKpi" class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"></div>
           <div style="overflow-x:auto;margin-top:12px" id="apTab"></div>
           <div style="margin-top:16px"><div class="pr-gt">Aportes acumulados por socio</div><div style="height:260px"><canvas id="gApo"></canvas></div></div>
           <details id="apNuevoW" style="margin-top:14px"><summary style="cursor:pointer;font-weight:600;color:var(--brand)">+ Registrar aporte o devolución</summary>
@@ -1013,8 +1015,8 @@ async function cargaAportes(d){
     + kpi('Saldo por devolver a socios', tot - dev, dev ? `devuelto ${fmt(dev)}` : 'aún no hay devoluciones', '#e07a6e');
   $('apTab').innerHTML = `<table class="pr-tab"><thead><tr><th>Socio</th><th class="n">Participación</th><th class="n">Aportado</th><th class="n pr-hm">Según participación</th><th class="n">Diferencia</th>${dev?'<th class="n pr-hm">Devuelto</th>':''}<th class="n">Por devolver</th></tr></thead><tbody>`
     + S.map(x => { const a = Number(x.aportado), p = Number(x.participacion||0), deb = tot * p / 100, dif = a - deb;
-      return `<tr><td style="min-width:210px"><b>${esc(x.nombre)}</b><div class="muted" style="font-size:11.5px;white-space:nowrap">${Number(x.movimientos)} movimientos${x.ultimo?' · último '+esc(x.ultimo):''}</div></td>
-        <td class="n">${p ? p.toLocaleString('es-CO',{maximumFractionDigits:2})+' %' : '<span class="muted">sin dato</span>'}</td><td class="n"><b>${fmt(a)}</b><div class="muted" style="font-size:11.5px">${pctP(a, tot)} del total${Number(x.faltante)?`<br>${fmt(x.registrado)} registrados + ${fmt(x.faltante)} pagados de su dinero`:''}</div></td><td class="n pr-hm">${p?fmt(Math.round(deb)):'—'}</td>
+      return `<tr><td style="min-width:170px"><b>${esc(x.nombre)}</b><div class="muted" style="font-size:11px">${Number(x.movimientos)} movimientos${x.ultimo?' · último '+esc(x.ultimo):''}</div></td>
+        <td class="n">${p ? p.toLocaleString('es-CO',{maximumFractionDigits:2})+' %' : '<span class="muted">sin dato</span>'}</td><td class="n"><b>${fmt(a)}</b><div class="muted ap-des">${pctP(a, tot)} del total${Number(x.faltante)?`<br>Registrado: <span style="white-space:nowrap">${fmt(x.registrado)}</span><br>Pagado de su dinero: <span style="white-space:nowrap">${fmt(x.faltante)}</span>`:''}</div></td><td class="n pr-hm">${p?fmt(Math.round(deb)):'—'}</td>
         <td class="n" style="color:${!p?'inherit':dif>=0?'#7fd6ad':'#e07a6e'}">${p?(dif>=0?'+':'−')+fmt(Math.abs(Math.round(dif))):'—'}</td>
         ${dev?`<td class="n pr-hm">${fmt(x.devuelto)}</td>`:''}<td class="n"><b>${fmt(a - Number(x.devuelto))}</b></td></tr>`; }).join('')
     + `</tbody><tfoot><tr class="pr-tot"><td colspan="2">Total</td><td class="n">${fmt(tot)}</td><td class="pr-hm"></td><td></td>${dev?`<td class="n pr-hm">${fmt(dev)}</td>`:''}<td class="n">${fmt(tot-dev)}</td></tr></tfoot></table>
