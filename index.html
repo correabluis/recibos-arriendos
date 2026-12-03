@@ -300,6 +300,14 @@
         <div id="prKpi" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"></div>
         <div class="muted" style="margin-top:8px;font-size:12.5px">Valores con IVA (lo que costó). Toque un capítulo para ver cada gasto con su soporte.</div>
       </div>
+      <div id="rcW" class="card hide">
+        <h2>Clasificar gastos históricos sin capítulo</h2>
+        <div class="muted" style="font-size:13px">Cada proveedor trae un capítulo sugerido. Cambie los que no correspondan y pulse «Aplicar». Solo cambia la clasificación: los valores y los pagos no se tocan, y el total del proyecto se verifica antes y después.</div>
+        <div id="rcRes" style="margin:10px 0;font-weight:600"></div>
+        <div style="overflow-x:auto"><table id="rcTab" style="width:100%;border-collapse:collapse;font-size:13.5px"></table></div>
+        <div id="rcMsg"></div>
+        <button class="btn" id="rcAplicar" style="margin-top:10px">Aplicar capítulos</button>
+      </div>
       <div class="card"><h2>Gráficas</h2>
         <div id="prGraf" style="display:grid;grid-template-columns:1fr;gap:16px">
           <div><div class="muted" style="font-size:13px;margin-bottom:4px">Inversión mes a mes (barras) y acumulada (línea)</div><div style="height:260px"><canvas id="gMes"></canvas></div></div>
@@ -769,7 +777,7 @@ async function cargaProyecto(obraId){
   const { data, error } = await sb.rpc('pg_proyecto_resumen', { p_obra: obraId ?? (PRO?.obra?.id || null) });
   if(error) return msg($('prMsg'), limpiaErr(error));
   PRO = data;
-  pintaHero(data); pintaGraficas(data);
+  pintaHero(data); pintaGraficas(data); cargaReclasif(data.obra.id);
   $('prObra').innerHTML = data.obras.map(o => `<option value="${o.id}"${o.id===data.obra.id?' selected':''}>${esc(o.nombre)}</option>`).join('');
   const o = data.obra;
   $('prCab').innerHTML = `${esc(o.sociedad)}${o.inmueble?` · ${esc(o.inmueble)} · ${esc(o.direccion||'')}`:''}`;
@@ -861,6 +869,37 @@ $('prFotoIn').onchange = async ev => {
   const { error } = await sb.rpc('pg_obra_foto_subir', { p_obra: PRO.obra.id, p_b64: url.split(',')[1], p_mime:'image/jpeg' });
   if(error) return alert(limpiaErr(error));
   FOTOS[PRO.obra.id] = url; $('prHero').style.backgroundImage = `url("${url}")`;
+};
+
+let RC = null;
+async function cargaReclasif(obraId){
+  const { data, error } = await sb.rpc('pg_reclasif_lista', { p_obra: obraId });
+  RC = error ? null : data;
+  show($('rcW'), !!(RC && RC.filas.length));
+  if(!RC || !RC.filas.length) return;
+  const opts = RC.capitulos.map(c => `<option value="${c.id}">${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('');
+  $('rcTab').innerHTML = `<tr style="text-align:left;color:var(--muted);font-size:12px"><th style="padding:6px 4px">Proveedor</th><th>Tipo</th><th style="text-align:right">Docs</th><th style="text-align:right;padding-right:10px">Total</th><th>Capítulo</th></tr>` +
+    RC.filas.map(f => `<tr style="border-top:1px solid var(--line)">
+      <td style="padding:6px 4px"><b>${esc(f.proveedor)}</b><div class="muted" style="font-size:11.5px">${esc(f.ejemplo||'')}</div></td>
+      <td>${esc(f.tipo||'')}</td><td style="text-align:right">${Number(f.n)}</td><td style="text-align:right;padding-right:10px;white-space:nowrap">${fmt(f.total)}</td>
+      <td><select class="rcSel" data-id="${f.id}" style="min-width:200px;padding:6px">${opts}</select></td></tr>`).join('');
+  $('rcTab').querySelectorAll('.rcSel').forEach(x => { const f = RC.filas.find(y => String(y.id)===x.dataset.id); x.value = f.capitulo_id ?? ''; x.onchange = resumenReclasif; });
+  resumenReclasif();
+}
+function resumenReclasif(){
+  const t = {}; $('rcTab').querySelectorAll('.rcSel').forEach(x => { const f = RC.filas.find(y => String(y.id)===x.dataset.id); const c = x.options[x.selectedIndex]?.text.split(' · ')[0] || '—'; t[c] = (t[c]||0) + Number(f.total); });
+  $('rcRes').innerHTML = `${RC.filas.length} grupos · ${fmt(RC.filas.reduce((a,f)=>a+Number(f.total),0))}<div class="muted" style="font-weight:400;font-size:12.5px;margin-top:2px">` +
+    Object.entries(t).sort((a,b)=>b[1]-a[1]).map(([c,v]) => `${esc(c)} ${fmtM(v)}`).join(' · ') + '</div>';
+}
+$('rcAplicar').onclick = async () => {
+  const filas = [...$('rcTab').querySelectorAll('.rcSel')].map(x => ({ id:Number(x.dataset.id), capitulo_id:Number(x.value) }));
+  if(!confirm(`Se asignará capítulo a ${filas.length} grupos de gastos históricos. ¿Aplicar?`)) return;
+  $('rcAplicar').disabled = true;
+  const { data, error } = await sb.rpc('pg_reclasif_aplicar', { p_obra: PRO.obra.id, p_filas: filas });
+  $('rcAplicar').disabled = false;
+  if(error) return msg($('rcMsg'), limpiaErr(error));
+  msg($('rcMsg'), `Listo: ${data.lineas} gastos clasificados. El total del proyecto sigue en ${fmt(data.total_proyecto)}.`, true);
+  cargaProyecto(PRO.obra.id);
 };
 async function verDetalle(el, cap, tg, porTipo){
   const box = el.querySelector('.prDet');
