@@ -2117,8 +2117,15 @@ async function cargaSoportes(){
   const et = { por_revisar:['pend','Por revisar'], aprobado:['ok','Aprobado'], rechazado:['mal','Rechazado'] };
   $('sMios').innerHTML = (SCTX.mios||[]).map(d => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(d.proveedor)}</div>
     <div class="money">${fmt(d.valor)}</div>
-    <div class="meta"><span class="chip ${et[d.estado][0]}">${et[d.estado][1]}</span> ${fecha(d.fecha)}${d.obra?' · '+esc(d.obra):''}${d.comprobante?' · '+esc(d.comprobante):''}${d.motivo?'<br>Motivo: '+esc(d.motivo):''}</div></div>`).join('')
+    <div class="meta"><span class="chip ${et[d.estado][0]}">${et[d.estado][1]}</span> ${fecha(d.fecha)}${d.obra?' · '+esc(d.obra):''}${d.comprobante?' · '+esc(d.comprobante):''}${d.motivo?'<br>Motivo: '+esc(d.motivo):''}
+      <br><button class="link sVerDoc" data-id="${d.id}" style="font-size:13px">Ver documento ↗</button>${d.comprobante_id && SCTX.rol==='admin' ? ` · <button class="link sVerCe" data-id="${d.comprobante_id}" style="font-size:13px">Ver comprobante ${esc(d.comprobante)} ↗</button>` : ''}</div></div>`).join('')
     || '<p class="muted">Todavía no ha subido soportes.</p>';
+  $('sMios').querySelectorAll('.sVerDoc').forEach(b => b.onclick = () => verSoporte(Number(b.dataset.id)));
+  $('sMios').querySelectorAll('.sVerCe').forEach(b => b.onclick = async () => {
+    const w = window.open('', '_blank'); b.disabled = true;
+    try { const j = await procesarEgreso(Number(b.dataset.id)); w.location = j.url; } catch(e){ w.close(); alert(e.message); }
+    b.disabled = false;
+  });
   show($('sRevW'), SCTX.rol==='admin');
   if(SCTX.rol==='admin') cargaRevision();
   cargaFacturasClasificar();
@@ -2162,7 +2169,8 @@ $('sSubir').onclick = async () => {
       medio: m.startsWith('c') ? 'cuenta' : m, cuenta_id: m.startsWith('c') ? Number(m.slice(1)) : null, descripcion:$('sDesc').value, archivo };
     const { data, error } = await sb.rpc('pg_soporte_subir', { p });
     if(error) throw new Error(limpiaErr(error));
-    msg($('sMsg'), `Soporte N.º ${data.id} subido. Queda por revisar.`, true);
+    $('sMsg').innerHTML = `<div class="msg ok">Soporte N.º ${data.id} subido. Queda por revisar. <button class="link" id="sVerUlt">Ver documento ↗</button></div>`;
+    $('sVerUlt').onclick = () => verSoporte(data.id);
     $('sArch').value=''; $('sValor').value=''; $('sDesc').value=''; $('sMedio').value=''; SPROV=null; show($('sProvSel'),false); show($('sProvW'),true); $('sProvB').value=''; sPintaProv();
     STIPO=null; $('sTipo').querySelectorAll('.sTp').forEach(x => x.classList.remove('on'));
     await cargaSoportes();
