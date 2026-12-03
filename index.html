@@ -192,6 +192,10 @@
             <button class="btn2 hide" id="cVer">Ver PDF</button>
             <button class="btn2 hide" id="cFirmar">Firmar como elaborado</button>
           </div>
+          <div id="cAntW" class="hide" style="margin-top:14px">
+            <div style="font-weight:600">Cortes anteriores de este contrato</div>
+            <div id="cAnt"></div>
+          </div>
           <details id="pActW"><summary>¿Falta una actividad en el contrato? Proponerla</summary>
             <div class="muted" style="margin-top:6px">Queda por aprobar: no se puede usar en un corte hasta que el administrador la apruebe.</div>
             <div id="pActForm"></div>
@@ -1226,14 +1230,32 @@ const cantNum = v => {
 };
 const cantTxt = n => Number(n||0).toLocaleString('es-CO', { maximumFractionDigits:3 });
 
-async function verPdfCorte(versionId, btn){
-  const w = window.open('', '_blank');
+async function verPdfCorte(versionId, btn, intento, w0){
+  const w = w0 || window.open('', '_blank');
+  if(w && !w0) w.document.write('<p style="font-family:sans-serif;padding:20px">Preparando el PDF…</p>');
   if(btn) btn.disabled = true;
   const { data, error } = await sb.functions.invoke('pdf-corte', { body:{ version_id: versionId } });
   if(btn) btn.disabled = false;
   if(error || data?.error){ if(w) w.close(); return alert(data?.error || limpiaErr(error)); }
-  if(data?.pendiente){ if(w) w.close(); return alert('El PDF todavía se está generando. Intente en unos segundos.'); }
+  if(data?.pendiente){
+    if((intento||0) < 6){ if(btn) btn.disabled = true; return setTimeout(() => verPdfCorte(versionId, btn, (intento||0)+1, w), 3000); }
+    if(w) w.close(); if(btn) btn.disabled = false; return alert('El PDF todavía se está generando. Intente en unos segundos.');
+  }
   if(w) w.location = data.url; else location.href = data.url;
+}
+async function cargaAnteriores(contratoId){
+  const { data, error } = await sb.rpc('pg_cortes_anteriores', { p_contrato: contratoId });
+  if(error) return show($('cAntW'), false);
+  show($('cAntW'), true);
+  const ESTADO_ANT = { ...ESTADO_CORTE, historico:'Histórico (firmado por fuera del aplicativo)', anulado:'Anulado' };
+  $('cAnt').innerHTML = data.length ? data.map(c => `
+    <div class="rec rec2" style="grid-template-areas:'ben money' 'meta meta'">
+      <div class="ben" style="font-size:14px">Corte N.º ${Number(c.numero)}${c.version>1?' · versión '+Number(c.version):''} · ${esc(c.fecha_corte)}</div>
+      <div class="money"><b>${fmt(c.valor)}</b></div>
+      <div class="meta">${esc(ESTADO_ANT[c.estado]||c.estado)} · <a href="#" class="cAntV" data-v="${Number(c.version_id)}" style="color:var(--brand);font-weight:600">Ver PDF ↗</a></div>
+    </div>`).join('') + `<div class="muted" style="margin-top:6px">Total cortado: <b>${fmt(data.filter(c=>c.estado!=='anulado').reduce((a,c)=>a+Number(c.valor||0),0))}</b></div>`
+    : '<p class="muted">Este contrato todavía no tiene cortes.</p>';
+  $('cAnt').querySelectorAll('.cAntV').forEach(a => a.onclick = ev => { ev.preventDefault(); verPdfCorte(Number(a.dataset.v), null); });
 }
 
 async function cargaCortes(){
@@ -1277,6 +1299,7 @@ function pintaCorte(){
   $('cVer').onclick = () => verPdfCorte(ec.version_id, $('cVer'));
   $('cFirmar').onclick = () => firmarCorte(ec.version_id, 'elaboro', $('cFirmar'));
   pintaPropuestas();
+  cargaAnteriores(k.id);
 }
 function totalCorte(){
   let t = 0, malo = false;
