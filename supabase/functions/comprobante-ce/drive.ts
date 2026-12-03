@@ -7,7 +7,8 @@ const API = "https://www.googleapis.com/drive/v3/files";
 
 let cache: { token: string; vence: number } | null = null;
 
-async function accessToken(sql: any): Promise<string | null> {
+// deno-lint-ignore no-explicit-any
+export async function accessToken(sql: any): Promise<string | null> {
   if (cache && cache.vence > Date.now() + 60_000) return cache.token;
   const [s] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'google_refresh_token'`;
   if (!s) return null; // aún no autorizado: queda para la tarea horaria
@@ -61,7 +62,7 @@ async function subir(tk: string, padre: string, nombre: string, pdf: Uint8Array)
   return await r.json() as { id: string; size: string };
 }
 
-async function papelera(tk: string, id: string) {
+export async function papelera(tk: string, id: string) {
   const r = await fetch(`${API}/${id}?supportsAllDrives=true`, {
     method: "PATCH", headers: { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }),
   });

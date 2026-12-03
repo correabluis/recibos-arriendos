@@ -1752,7 +1752,13 @@ function armaRevision(c, d){
     let extra = '';
     if(data.comprobante_id){ try { const r = await procesarEgreso(data.comprobante_id); extra = ` <a href="${esc(r.url)}" target="_blank" rel="noopener">Ver PDF</a>`; } catch(e){ extra = ' (el PDF falló: ' + esc(e.message) + ')'; } }
     await cargaSoportes();
-    $('sRevL').insertAdjacentHTML('afterbegin', `<div class="msg ok">N.º ${d.id}: ${esc(data.mensaje)}${extra}</div>`);
+    $('sRevL').insertAdjacentHTML('afterbegin', `<div class="msg ok">N.º ${d.id}: ${esc(data.mensaje)}${extra}`
+      + (data.comprobante_id ? `<br><button class="btn2" id="sEnv${data.comprobante_id}" type="button" style="margin-top:8px">Enviar al beneficiario por WhatsApp${d.medio!=='cuenta'||/CJ/.test(d.cuenta||'')?' (pide firma RECIBIDO)':''}</button>` : '') + '</div>');
+    const be = $('sEnv' + data.comprobante_id);
+    if(be) be.onclick = async () => { be.disabled = true;
+      try { const r2 = await procesarEgreso(data.comprobante_id, { enviarProveedor:true });
+        be.outerHTML = `<div>${esc(r2.envio?.estado==='enviado' ? 'Enviado por WhatsApp.' : r2.envio?.estado==='ya_enviado' ? 'Ya se había enviado.' : 'No enviado: ' + (r2.envio?.error||''))}</div>`; }
+      catch(e){ be.disabled = false; alert(e.message); } };
   };
 }
 // Buscador de contratistas: tarjetas con nombre, documento, tipo y contratos previos; se escoge con un toque.

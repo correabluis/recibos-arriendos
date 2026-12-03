@@ -144,7 +144,7 @@ export async function unirSoportes(base: Uint8Array, soportes: J[], codigo: stri
     } else {
       const page = pdf.addPage([W, H]);
       let y = cabeza(page, s, n) - 4 * MM;
-      const texto = new TextDecoder().decode(bytes).replace(/[^\u0000-ÿ\n]/g, "");
+      const texto = new TextDecoder().decode(bytes).replace(/[^\u0000-\u00ff\n]/g, "");
       for (const l of partir(texto, R, 9.5, W - 2 * M)) {
         if (y < M) break;
         page.drawText(l, { x: M, y, size: 9.5, font: R, color: TINTA });
@@ -289,8 +289,13 @@ export async function generarPdfEgreso(d: J, logo?: { bytes: Uint8Array; mime: s
         `Aplicativo «${app}», pestaña «Soportes». Usuario verificado con código enviado a su correo`]
       : ["ELABORADO POR", el.nombre || "", doc(el), tsBogota(d.creado_en), medioForm],
     ["APROBADO POR", el.nombre || "", doc(el), tsBogota(d.creado_en), aprobMedio],
-    ["RECIBIDO POR", d.beneficiario.nombre, doc(d.beneficiario), null,
-      porBanco ? "No requiere firma del beneficiario: pago por banco a su cuenta (soporte en la página siguiente)" : "Pendiente de la confirmación del beneficiario"],
+    // Firma del beneficiario por WhatsApp (botón RECIBIDO), registrada en documentos.firma (decisión de Luis 2026-12-02)
+    d.recibido ? ["RECIBIDO POR", d.beneficiario.nombre, doc(d.beneficiario), tsBogota(d.recibido.firmado_en),
+        `El beneficiario lo firmó al responder RECIBIDO por WhatsApp desde ${String(d.recibido.telefono || "su celular registrado").replace(/^\+57(\d{3})(\d{3})(\d{4})$/, "+57 $1 $2 $3")} (ref. Bird ${d.recibido.mensaje})`]
+    : ["RECIBIDO POR", d.beneficiario.nombre, doc(d.beneficiario), null,
+      porBanco ? "No requiere firma del beneficiario: pago por banco a su cuenta (soporte en la página siguiente)"
+        : d.requiere_firma ? "Pendiente de la confirmación del beneficiario (botón RECIBIDO por WhatsApp)"
+        : "No requiere firma del beneficiario: pago con tarjeta (soporte del pago adjunto)"],
   ];
   cajas.forEach(([cab, nom, dc, cuando, mf], i) => {
     const bx = M + i * (bw + 4 * MM);

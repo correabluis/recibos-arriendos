@@ -8,7 +8,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import postgres from "npm:postgres@3.4.4";
 import { Buffer } from "node:buffer";
 import { generarPdfEgreso, puntos, unirSoportes } from "./pdf.ts";
-import { archivarEnDrive } from "./drive.ts";
+import { accessToken, archivarEnDrive, papelera } from "./drive.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -18,7 +18,7 @@ const CORS = {
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 });
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w .,$-]/g, "").trim();
+const sinTildes = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w .,$-]/g, "").trim();
 function celularE164(v?: string | null): string | null {
   const d = String(v || "").replace(/\D/g, "");
   if (d.length === 10 && d.startsWith("3")) return "+57" + d;
@@ -75,6 +75,11 @@ async function procesarEgreso(id: number, uid: string, usr: any, body: any) {
   const up = await sb.storage.from("recibos").upload(ruta, bytes, { contentType: "application/pdf", upsert: true });
   if (up.error) return json({ error: "No se pudo guardar el PDF: " + up.error.message }, 500);
   if (!anulado) await sql`update tesoreria.comprobante set pdf_storage_path = ${ruta}, pdf_sha256 = ${sha} where id = ${id} and pdf_sha256 is null`;
+  // Firma RECIBIDO llegó después de archivar: el PDF firmado reemplaza al de Drive (decisión de Luis 2026-12-02)
+  const [fr] = await sql`select firmado_en from documentos.firma where comprobante_id = ${id} and papel = 'recibido' limit 1`;
+  const [ar] = await sql`select drive_id, archivado_en from tesoreria.comprobante_archivo where comprobante_id = ${id} and not anulado`;
+  const refirmar = !anulado && !!fr && !!ar && new Date(ar.archivado_en) < new Date(fr.firmado_en);
+  if (refirmar) await sql`delete from tesoreria.comprobante_archivo where comprobante_id = ${id} and not anulado`;
   await sql`insert into tesoreria.comprobante_archivo_pendiente (comprobante_id, anulado, nombre, pdf)
     select ${id}, ${anulado}, ${nombreArchivo}, ${Buffer.from(bytes)}
     where not exists (select 1 from tesoreria.comprobante_archivo a where a.comprobante_id = ${id} and a.anulado = ${anulado})
@@ -83,6 +88,11 @@ async function procesarEgreso(id: number, uid: string, usr: any, body: any) {
   const url = firmado?.signedUrl;
   // Drive al instante (se espera, para devolver el enlace al formulario)
   const driveId = await archivarEnDrive(sql, id, anulado);
+  if (refirmar && driveId && driveId !== ar.drive_id) {
+    await sql`update tesoreria.comprobante set pdf_drive_id = ${driveId} where id = ${id}`;
+    const tkd = await accessToken(sql).catch(() => null);
+    if (tkd) await papelera(tkd, ar.drive_id).catch(() => {});
+  }
   const [arch] = await sql`select drive_id from tesoreria.comprobante_archivo where comprobante_id = ${id} and anulado = ${anulado}`;
 
   let envio: Record<string, unknown> = { estado: "sin_enviar" };
@@ -97,7 +107,7 @@ async function procesarEgreso(id: number, uid: string, usr: any, body: any) {
       from maestros.tercero t where t.id = ${destId}`;
     const para = celularE164(dest?.celular);
     const key = Deno.env.get("BIRD_API_KEY");
-    const params = Object.fromEntries((await sql`select clave, valor from maestros.parametro_texto where clave in ('whatsapp_remitente','plantilla_entrega','bird_region')`).map((r) => [r.clave, r.valor]));
+    const params = Object.fromEntries((await sql`select clave, valor from maestros.parametro_texto where clave in ('whatsapp_remitente','plantilla_entrega','plantilla_ce_firma','bird_region')`).map((r) => [r.clave, r.valor]));
     let error: string | null = null, mensajeId: string | null = null;
     if (!para) error = "El proveedor no tiene celular de WhatsApp en Terceros";
     else if (!key) error = "Falta la llave de Bird (BIRD_API_KEY) en Supabase";
@@ -115,16 +125,23 @@ async function procesarEgreso(id: number, uid: string, usr: any, body: any) {
         body: JSON.stringify({
           from: params.whatsapp_remitente, to: para, reference: d.codigo,
           tags: [{ name: "tipo", value: "comprobante_egreso" }],
-          template: { slug: params.plantilla_entrega, language: "es", parameters: {
-            header_url: url, header_filename: nombreArchivo, nombre, documento: `Comprobante de egreso ${d.codigo}`, asunto } },
+          // Pago en efectivo: plantilla con botón RECIBIDO (la respuesta es la firma del beneficiario)
+          template: d.requiere_firma && !d.recibido && params.plantilla_ce_firma
+            ? { slug: params.plantilla_ce_firma, language: "es", parameters: {
+                header_url: url, header_filename: nombreArchivo, nombre, numero: d.codigo, valor: `${puntos(total)} COP`,
+                concepto: (d.lineas || []).map((l: { detalle?: string; descripcion?: string }) => l.detalle || l.descripcion).filter(Boolean).join("; ").slice(0, 180) || "el pago",
+                sociedad: d.titular.nombre } }
+            : { slug: params.plantilla_entrega, language: "es", parameters: {
+                header_url: url, header_filename: nombreArchivo, nombre, documento: `Comprobante de egreso ${d.codigo}`, asunto } },
         }),
       });
       const res = await r.json().catch(() => ({}));
       if (r.ok) mensajeId = res.id || res.message_id || "aceptado";
       else error = `Bird ${r.status}: ${(res?.detail || res?.message || res?.title || JSON.stringify(res)).toString().slice(0, 300)}`;
     }
-    await sql`insert into tesoreria.comprobante_envio (comprobante_id, para_tercero_id, para_ultimos4, enviado_en, mensaje_id, error, es_prueba)
-      values (${id}, ${dest?.id ?? null}, ${para ? para.slice(-4) : null}, ${mensajeId ? new Date() : null}, ${mensajeId}, ${error}, ${d.es_prueba}) on conflict do nothing`;
+    await sql`insert into tesoreria.comprobante_envio (comprobante_id, para_tercero_id, para_ultimos4, enviado_en, mensaje_id, error, es_prueba, tipo)
+      values (${id}, ${dest?.id ?? null}, ${para ? para.slice(-4) : null}, ${mensajeId ? new Date() : null}, ${mensajeId}, ${error}, ${d.es_prueba},
+              ${d.requiere_firma && !d.recibido ? "firma_recibido" : "recibo"}) on conflict do nothing`;
     envio = mensajeId ? { estado: "enviado", para: "****" + para!.slice(-4), a: d.es_prueba ? "quien emitió (prueba)" : "proveedor" } : { estado: "error", error };
   }
   return json({ ok: true, codigo: d.codigo, url, archivo: nombreArchivo, drive: arch?.drive_id ? `https://drive.google.com/file/d/${arch.drive_id}/view` : null,
