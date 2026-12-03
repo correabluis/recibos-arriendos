@@ -2418,7 +2418,7 @@ async function cmConsulta(){
     ${F.map(f => `<tr${f.estado==='anulado'?' style="opacity:.55"':''}><td style="white-space:nowrap">${fecha(f.fecha)}</td><td style="white-space:nowrap"><b style="color:${f.tipo==='CI'?'var(--ing)':'var(--egr)'}">${esc(f.codigo)}</b>${f.estado==='anulado'?'<br><span class="chip mal">Anulado</span>':''}</td>
       <td>${esc(f.tercero||'')}</td><td style="font-size:12.5px;max-width:300px">${esc(f.detalle||'')}${f.motivo?'<br><span class="muted">Motivo: '+esc(f.motivo)+'</span>':''}</td>
       <td class="n">${fmt(f.valor)}</td><td class="n">${Number(f.retencion)?fmt(f.retencion):''}</td><td style="font-size:12.5px">${esc(MEDIOS_TX[f.medio]||f.medio||'')}</td>
-      <td>${f.pdf?`<button class="link cmPdf" data-pdf="${esc(f.pdf)}" style="font-size:12.5px;white-space:nowrap">PDF ↗</button>`:''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No hay comprobantes con esos filtros.</td></tr>'}
+      <td>${f.pdf?`<button class="link cmPdf" data-pdf="${esc(f.pdf)}" style="font-size:12.5px;white-space:nowrap">PDF ↗</button>`:f.drive?`<a class="link" href="${esc(f.drive)}" target="_blank" rel="noopener" style="font-size:12.5px;white-space:nowrap">PDF ↗</a>`:''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No hay comprobantes con esos filtros.</td></tr>'}
     </tbody></table></div>`;
   $('cmOut').querySelectorAll('.cmPdf').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); try { w.location = await urlPdf(b.dataset.pdf); } catch(e){ w.close(); alert(e.message); } });
 }
