@@ -317,6 +317,7 @@
         <div class="row"><div><label for="pvSoc">Sociedad</label><select id="pvSoc"></select></div><div><label for="pvObra">Obra</label><select id="pvObra"></select></div></div>
         <div class="row"><div><label for="pvDesde">Desde</label><input id="pvDesde" type="date"></div><div><label for="pvHasta">Hasta</label><input id="pvHasta" type="date"></div></div>
         <div id="pvMsg"></div>
+        <button class="btn" id="pvIr" style="margin-top:10px">Consultar</button>
       </div>
       <div id="pvOut" class="card hide"></div>
     </div>
@@ -2348,6 +2349,13 @@ async function cargaProveedores(){
     obras(); $('pvSoc').onchange = () => { obras(); pvConsulta(); };
     ['pvObra','pvDesde','pvHasta'].forEach(id => $(id).onchange = pvConsulta);
     $('pvB').oninput = pvPinta;
+    $('pvIr').onclick = () => {
+      if(PVSEL) return pvConsulta();
+      const b = $('pvR').querySelectorAll('.pvEs');
+      if(b.length === 1) return b[0].click();
+      msg($('pvMsg'), b.length ? 'Hay varios proveedores con ese nombre: pulse «Escoger» en el que corresponde.' : 'Escriba el nombre, la cédula o el NIT del proveedor.');
+    };
+    $('pvB').addEventListener('keydown', e => { if(e.key === 'Enter') $('pvIr').click(); });
   }
   if(!STER){ const r = await sb.rpc('pg_terceros_lista'); if(!r.error) STER = r.data; }
   pvPinta();
@@ -2366,7 +2374,7 @@ function pvPinta(){
   });
 }
 async function pvConsulta(){
-  if(!PVSEL) return;
+  if(!PVSEL) return; $('pvMsg').innerHTML = '';
   $('pvOut').innerHTML = '<p class="muted">Cargando…</p>'; show($('pvOut'), true);
   const { data, error } = await sb.rpc('pg_proveedor_relacion', { p:{ tercero_codigo:PVSEL.codigo, entidad_id:$('pvSoc').value||null, obra_id:$('pvObra').value||null, desde:$('pvDesde').value||null, hasta:$('pvHasta').value||null } });
   if(error){ $('pvOut').innerHTML = ''; return msg($('pvMsg'), limpiaErr(error)); }
