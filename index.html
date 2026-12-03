@@ -205,9 +205,13 @@
         <h2>Contratos de obra</h2>
         <details id="nkW"><summary>Crear contrato nuevo</summary>
           <label for="nkObra">Obra</label><select id="nkObra"></select>
-          <label for="nkBusca">Contratista (debe estar en Terceros)</label>
-          <input id="nkBusca" placeholder="Buscar por nombre, código o documento">
-          <select id="nkTer" size="4" style="margin-top:6px"></select>
+          <label for="nkBusca">Contratista</label>
+          <div id="nkSel" class="hide"></div>
+          <div id="nkBuscaW">
+            <input id="nkBusca" placeholder="Escriba nombre, cédula o NIT" autocomplete="off">
+            <div class="muted" id="nkAyuda" style="font-size:12.5px;margin-top:4px">Primero salen quienes ya tienen contratos de obra. Si no aparece, créelo antes en Terceros.</div>
+            <div id="nkRes"></div>
+          </div>
           <label for="nkObjeto">Objeto del contrato</label><input id="nkObjeto" maxlength="300">
           <div class="row">
             <div><label for="nkMod">Modalidad</label><select id="nkMod"><option value="precio_unitario">Precio unitario</option><option value="suma_global">Suma global</option></select></div>
@@ -1302,15 +1306,42 @@ function pintaActAprob(){
     if(error) return alert(limpiaErr(error)); cargaCortes();
   });
 }
+// Buscador de contratistas: tarjetas con nombre, documento, tipo y contratos previos; se escoge con un toque.
+let NK_TER = null;
+const sinTilde = t => String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const docTer = t => { if(!t.doc) return 'Sin documento'; const n = /^\d+$/.test(t.doc) ? Number(t.doc).toLocaleString('es-CO').replace(/,/g,'.') : t.doc;
+  return `${({CC:'C.C.',NIT:'NIT',CE:'C.E.',PP:'Pasaporte'})[t.tipo_doc]||t.tipo_doc||''} ${n}${t.tipo_doc==='NIT'&&t.dv!=null?'-'+t.dv:''}`.trim(); };
+const tarjetaTer = (t, boton) => `
+  <div class="rec rec2" style="grid-template-areas:'ben money' 'meta meta'">
+    <div class="ben">${esc(t.nombre)}</div>
+    <div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:14px">${boton}</div>
+    <div class="meta">${esc(docTer(t))} · ${t.tipo_persona==='juridica'?'Sociedad':t.tipo_persona==='natural'?'Persona natural':'Tipo por verificar'} · ${esc(t.codigo)}${t.celular?' · celular terminado en '+esc(t.celular):' · sin celular'}
+      ${t.contratos?`<br>Contratos de obra: ${esc(t.contratos)}`:''}</div>
+  </div>`;
+function pintaTerceros(){
+  const q = sinTilde($('nkBusca').value.trim()).replace(/\./g,'');
+  const todos = OCAT?.terceros || [];
+  const lista = q.length < 2 ? todos.filter(t => t.contratos).slice(0,8)
+    : todos.filter(t => sinTilde([t.nombre, t.codigo, t.doc].join(' ')).includes(q)).slice(0,12);
+  $('nkAyuda').textContent = q.length < 2 ? 'Contratistas con contratos de obra. Escriba para buscar entre todos los terceros.' : `${lista.length} resultado(s).`;
+  $('nkRes').innerHTML = lista.map(t => tarjetaTer(t, `<button class="btn2 nkElegir" data-id="${t.id}" style="padding:7px 12px">Escoger</button>`)).join('')
+    || '<p class="muted">No aparece. Créelo primero en Terceros con su cédula o NIT.</p>';
+  $('nkRes').querySelectorAll('.nkElegir').forEach(b => b.onclick = () => elegirTercero(Number(b.dataset.id)));
+}
+function elegirTercero(id){
+  NK_TER = id;
+  const t = (OCAT?.terceros||[]).find(x => x.id===id);
+  $('nkSel').innerHTML = t ? `<div class="caja" style="margin-top:4px"><div class="caja-h" style="padding:8px 12px"><b>Contratista escogido</b></div><div class="caja-b" style="padding:0 6px 6px">`
+    + tarjetaTer(t, '<button class="link" id="nkCambiar">Cambiar</button>') + '</div></div>' : '';
+  show($('nkSel'), !!t); show($('nkBuscaW'), !t);
+  if(t) $('nkCambiar').onclick = () => { NK_TER = null; show($('nkSel'), false); show($('nkBuscaW'), true); $('nkBusca').focus(); };
+}
 // Contratos nuevos (solo administrador)
 function pintaContratosAdmin(){
   show($('cContratos'), CCTX?.rol==='admin');
   if(CCTX?.rol!=='admin' || $('nkObra').options.length) return;
   $('nkObra').innerHTML = (OCAT.obras||[]).map(o => `<option value="${o.id}">${esc(o.codigo)} · ${esc(o.nombre)} · ${esc(o.sociedad)}</option>`).join('');
-  const pintaTer = () => { const q = $('nkBusca').value.trim().toLowerCase();
-    $('nkTer').innerHTML = (OCAT.terceros||[]).filter(t => !q || [t.nombre,t.codigo,t.doc].join(' ').toLowerCase().includes(q)).slice(0,60)
-      .map(t => `<option value="${t.id}">${esc(t.nombre)} · ${esc(t.codigo)}${t.doc?' · '+esc(t.doc):''}</option>`).join(''); };
-  $('nkBusca').oninput = pintaTer; pintaTer();
+  $('nkBusca').oninput = pintaTerceros; pintaTerceros();
   $('nkFir').value = $('nkIni').value = hoyCO();
   $('nkItems').innerHTML = ''; $('nkItems').appendChild(bloqueActividad(true));
 }
@@ -1318,7 +1349,7 @@ $('nkMas').onclick = () => $('nkItems').appendChild(bloqueActividad(true));
 $('nkCrear').onclick = async () => {
   let items;
   try { items = [...$('nkItems').children].map(leeActividad); } catch(e){ return msg($('nkMsg'), e.message); }
-  const p = { obra_id:Number($('nkObra').value), tercero_id:Number($('nkTer').value), objeto:$('nkObjeto').value.trim(), modalidad:$('nkMod').value,
+  const p = { obra_id:Number($('nkObra').value), tercero_id:NK_TER, objeto:$('nkObjeto').value.trim(), modalidad:$('nkMod').value,
     pct_garantia:cantNum($('nkGar').value), anticipo:num($('nkAnt').value), fecha_firma:$('nkFir').value, fecha_inicio:$('nkIni').value,
     cantidades_abiertas:$('nkAbiertas').checked, items };
   if(!p.tercero_id) return msg($('nkMsg'), 'Escoja el contratista.');
@@ -1329,7 +1360,7 @@ $('nkCrear').onclick = async () => {
   $('nkCrear').disabled = false;
   if(error) return msg($('nkMsg'), limpiaErr(error));
   msg($('nkMsg'), `Contrato ${data.codigo} creado con ${data.items} actividad(es).`, true);
-  $('nkObjeto').value = ''; $('nkItems').innerHTML = ''; $('nkItems').appendChild(bloqueActividad(true));
+  $('nkObjeto').value = ''; elegirTercero(null); $('nkBusca').value = ''; pintaTerceros(); $('nkItems').innerHTML = ''; $('nkItems').appendChild(bloqueActividad(true));
   cargaCortes();
 };
 
