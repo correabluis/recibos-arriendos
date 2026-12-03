@@ -248,6 +248,9 @@
     <!-- Soportes de egresos (captura.documento_entrante; decisión de Luis 2026-12-02: reemplaza «Subir soporte» y la Bandeja) -->
     <div id="pSop" class="hide">
       <div id="sRevW" class="card hide"><h2 id="sRevT">Soportes por revisar</h2><div id="sRevL" class="muted"></div></div>
+      <div id="fcW" class="card hide"><h2 id="fcT">Facturas por clasificar</h2>
+        <div class="muted" style="font-size:12.5px">Facturas electrónicas que llegaron al correo y el sistema no pudo clasificar solo (proveedor nuevo, primera factura o datos que no cuadran).</div>
+        <div id="fcL"></div></div>
       <div class="card">
         <h2>Subir soporte</h2>
         <div class="muted" style="font-size:12.5px">Factura, cuenta de cobro o recibo de un gasto. El administrador lo revisa y con eso nacen la cuenta por pagar y, si ya se pagó, el comprobante de egreso.</div>
@@ -1629,6 +1632,7 @@ async function cargaSoportes(){
     || '<p class="muted">Todavía no ha subido soportes.</p>';
   show($('sRevW'), SCTX.rol==='admin');
   if(SCTX.rol==='admin') cargaRevision();
+  if(SCTX.rol==='admin') cargaFacturasClasificar();
 }
 function sEntidad(){ const o = (SCTX?.obras||[]).find(x => String(x.id)===$('sObra').value); show($('sSocW'), !o); return o ? o.entidad_id : Number($('sSoc').value); }
 function sMedios(){
@@ -1760,6 +1764,44 @@ function armaRevision(c, d){
         be.outerHTML = `<div>${esc(r2.envio?.estado==='enviado' ? 'Enviado por WhatsApp.' : r2.envio?.estado==='ya_enviado' ? 'Ya se había enviado.' : 'No enviado: ' + (r2.envio?.error||''))}</div>`; }
       catch(e){ be.disabled = false; alert(e.message); } };
   };
+}
+// Facturas de proveedores que llegaron por Gmail y quedaron por clasificar (pg_facturas_por_clasificar)
+async function cargaFacturasClasificar(){
+  const { data, error } = await sb.rpc('pg_facturas_por_clasificar');
+  if(error) return;
+  const l = data.facturas || [];
+  show($('fcW'), l.length > 0);
+  $('fcT').textContent = `Facturas por clasificar (${l.length})`;
+  const opc = (arr, sel) => (arr||[]).map(o => `<option value="${o.id}" ${String(o.id)===String(sel)?'selected':''}>${esc(o.n)}</option>`).join('');
+  $('fcL').innerHTML = l.map(f => {
+    const obras = (data.obras||[]).filter(o => o.entidad_id===f.entidad_id);
+    const nota = f.estado==='nota_credito';
+    return `<div class="caja" style="margin-top:8px" data-id="${f.id}">
+      <div class="caja-h" style="padding:8px 12px"><b>${esc(f.emisor||'Sin emisor')}</b> · ${esc(f.numero||'')} · ${fmt(f.total)}</div>
+      <div class="caja-b" style="padding:6px 12px 10px;font-size:14px">
+        <div class="muted" style="font-size:13px">${esc(f.sociedad||'')} · ${fecha(f.fecha)}${f.nit?' · NIT '+esc(f.nit):''}${(f.lineas||[]).length?'<br>«'+esc(f.lineas.join('; ')).slice(0,200)+'»':''}</div>
+        <div class="msg ${nota?'err':''}" style="margin-top:6px">${esc(f.motivo||'')}</div>
+        ${f.drive_id?`<a href="https://drive.google.com/file/d/${esc(f.drive_id)}/view" target="_blank" rel="noopener">Ver factura en Drive</a>`:''}
+        ${nota ? '' : `<div class="row"><div><label>Obra</label><select class="fcObra"><option value="">Sin obra (gasto de la sociedad)</option>${opc(obras)}</select></div>
+          <div><label>Capítulo</label><select class="fcCap"></select></div></div>
+          <label>Tipo de gasto</label><select class="fcTg"><option value="">— Escoja —</option>${opc(data.tipos_gasto, f.sugerencia?.tipo_gasto_id)}</select>`}
+        <div class="fcMsg"></div>
+        <div class="row" style="margin-top:8px">${nota?'':`<button class="btn fcOk" type="button">Cargar</button><button class="btn2 fcRe" type="button">Reintentar</button>`}<button class="btn2 fcNo" type="button">${nota?'Ya la revisé':'Descartar'}</button></div>
+      </div></div>`; }).join('');
+  $('fcL').querySelectorAll('.caja[data-id]').forEach(c => {
+    const id = Number(c.dataset.id), q = s => c.querySelector(s);
+    const caps = () => { if(!q('.fcCap')) return; const conObra = !!q('.fcObra').value;
+      q('.fcCap').innerHTML = '<option value="">— Escoja —</option>' + opc((data.capitulos||[]).filter(k => conObra ? k.fase!=='fuera_obra' : k.fase==='fuera_obra')); };
+    if(q('.fcObra')){ q('.fcObra').onchange = caps; caps(); }
+    const hacer = async (p, b) => { b.disabled = true; const { data:r, error } = await sb.rpc('pg_factura_clasificar', { p }); b.disabled = false;
+      if(error) return msg(q('.fcMsg'), limpiaErr(error));
+      if(r !== 'cargada' && r !== 'duplicada'){ msg(q('.fcMsg'), 'Sigue pendiente: ' + r); return cargaFacturasClasificar(); }
+      cargaFacturasClasificar(); };
+    if(q('.fcOk')) q('.fcOk').onclick = () => hacer({ id, obra_id:q('.fcObra').value||null, capitulo_id:q('.fcCap').value||null, tipo_gasto_id:q('.fcTg').value||null }, q('.fcOk'));
+    if(q('.fcRe')) q('.fcRe').onclick = () => hacer({ id, reintentar:true }, q('.fcRe'));
+    q('.fcNo').onclick = async () => { const m = prompt('Motivo (p. ej. «no es del grupo», «ya anulada», «nota crédito aplicada»):'); if(!m || !m.trim()) return;
+      const { error } = await sb.rpc('pg_factura_descartar', { p_id:id, p_motivo:m.trim() }); if(error) return alert(limpiaErr(error)); cargaFacturasClasificar(); };
+  });
 }
 // Buscador de contratistas: tarjetas con nombre, documento, tipo y contratos previos; se escoge con un toque.
 let NK_TER = null;

@@ -1,4 +1,5 @@
-// Autoriza una sola vez al sistema para archivar PDF en el Drive de Luis.
+// Autoriza una sola vez al sistema para archivar PDF en el Drive de Luis y (desde 2026-12-03) leer y etiquetar
+// los correos de facturas electrónicas en su Gmail (función «facturas-gmail»).
 // Flujo: ?iniciar=<estado de un solo uso> → Google → ?code&state → guarda el
 // refresh token en Supabase Vault (nunca en tablas ni en el código).
 import postgres from "npm:postgres@3.4.4";
@@ -7,7 +8,7 @@ const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 
 const CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID") ?? "";
 const CLIENT_SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET") ?? "";
 const REDIRECT = `${Deno.env.get("SUPABASE_URL")}/functions/v1/google-auth`;
-const SCOPES = "openid email https://www.googleapis.com/auth/drive";
+const SCOPES = "openid email https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/gmail.modify";
 
 // Las funciones de Supabase no muestran HTML: se redirige a una página del formulario.
 function pagina(titulo: string, texto: string, ok = false, _status = 200) {
@@ -70,12 +71,12 @@ Deno.serve(async (req) => {
     await sql.begin(async (tx) => {
       const [s] = await tx`select id from vault.secrets where name = 'google_refresh_token'`;
       if (s) await tx`select vault.update_secret(${s.id}::uuid, ${t.refresh_token})`;
-      else await tx`select vault.create_secret(${t.refresh_token}, 'google_refresh_token', 'Permiso de Google Drive para archivar recibos (google-auth)')`;
+      else await tx`select vault.create_secret(${t.refresh_token}, 'google_refresh_token', 'Permiso de Google Drive y Gmail del sistema (google-auth)')`;
       await tx`insert into maestros.parametro_texto (clave, valor, observacion) values ('google_cuenta_drive', ${email}, 'Cuenta de Google que autorizó el archivo en línea de recibos en Drive')
                on conflict (clave) do update set valor = excluded.valor, updated_at = now()`;
     });
 
-    return pagina("Listo", `Quedó autorizado con la cuenta <b>${email}</b>. Desde ahora cada recibo se archiva en Drive en el momento en que se emite. Puedes cerrar esta página.`, true);
+    return pagina("Listo", `Quedó autorizado con la cuenta <b>${email}</b>. Desde ahora los recibos se archivan en Drive y las facturas de proveedores se leen de Gmail sin Claude. Puedes cerrar esta página.`, true);
   } catch (err) {
     console.error(err);
     return pagina("Error", "Algo falló. No se guardó nada. Avísale a Claude.", false, 500);
