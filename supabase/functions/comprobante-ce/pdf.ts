@@ -284,7 +284,10 @@ export async function generarPdfEgreso(d: J, logo?: { bytes: Uint8Array; mime: s
   const aprobMedio = d.medio === "pagado_por_tercero" && d.cuenta_pagador ? `Pagó con su ${producto(d.cuenta_pagador)}` + (d.referencia ? ` (${d.referencia})` : "")
     : d.cuenta ? `Pago desde la ${producto(d.cuenta)}` : medioForm;
   const cajas: [string, string, string, string | null, string][] = [
-    ["ELABORADO POR", el.nombre || "", doc(el), tsBogota(d.creado_en), medioForm],
+    // Soporte subido en la pestaña «Soportes» por otra persona (encargado): ella elabora, el administrador aprueba (decisión 2026-12-02)
+    d.soporte ? ["ELABORADO POR", d.soporte.nombre || "", doc(d.soporte), tsBogota(d.soporte.subido_en),
+        `Aplicativo «${app}», pestaña «Soportes». Usuario verificado con código enviado a su correo`]
+      : ["ELABORADO POR", el.nombre || "", doc(el), tsBogota(d.creado_en), medioForm],
     ["APROBADO POR", el.nombre || "", doc(el), tsBogota(d.creado_en), aprobMedio],
     ["RECIBIDO POR", d.beneficiario.nombre, doc(d.beneficiario), null,
       porBanco ? "No requiere firma del beneficiario: pago por banco a su cuenta (soporte en la página siguiente)" : "Pendiente de la confirmación del beneficiario"],

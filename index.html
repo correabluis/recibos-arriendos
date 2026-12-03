@@ -103,7 +103,7 @@
   <!-- App -->
   <section id="vApp" class="hide">
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button><button id="tCor" class="hide">Cortes de obra</button><button id="tAle" class="hide">Alertas</button><button id="tTer" class="hide">Terceros</button></div>
+    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button><button id="tCor" class="hide">Cortes de obra</button><button id="tAle" class="hide">Alertas</button><button id="tSop" class="hide">Soportes</button><button id="tTer" class="hide">Terceros</button></div>
 
     <div id="pRec">
       <div id="selK">
@@ -243,6 +243,30 @@
       </div>
     </div>
 
+
+
+    <!-- Soportes de egresos (captura.documento_entrante; decisión de Luis 2026-12-02: reemplaza «Subir soporte» y la Bandeja) -->
+    <div id="pSop" class="hide">
+      <div id="sRevW" class="card hide"><h2 id="sRevT">Soportes por revisar</h2><div id="sRevL" class="muted"></div></div>
+      <div class="card">
+        <h2>Subir soporte</h2>
+        <div class="muted" style="font-size:12.5px">Factura, cuenta de cobro o recibo de un gasto. El administrador lo revisa y con eso nacen la cuenta por pagar y, si ya se pagó, el comprobante de egreso.</div>
+        <label for="sArch">Foto o PDF del documento</label><input id="sArch" type="file" accept="image/*,application/pdf">
+        <label for="sObra">Obra</label><select id="sObra"></select>
+        <div id="sSocW" class="hide"><label for="sSoc">Sociedad que paga</label><select id="sSoc"></select></div>
+        <label for="sProvB">Proveedor</label>
+        <div id="sProvSel" class="hide"></div>
+        <div id="sProvW"><input id="sProvB" placeholder="Escriba nombre, cédula o NIT" autocomplete="off"><div id="sProvR"></div></div>
+        <label>Qué documento es</label><div id="sTipo" class="row"></div>
+        <div class="row"><div><label for="sValor">Valor total (COP)</label><input id="sValor" inputmode="numeric" placeholder="0"></div>
+          <div><label for="sFecha">Fecha del documento</label><input id="sFecha" type="date"></div></div>
+        <label for="sMedio">¿Cómo se pagó?</label><select id="sMedio"></select>
+        <label for="sDesc">Qué se compró o qué se cobra</label><input id="sDesc" maxlength="200">
+        <div id="sMsg"></div>
+        <button class="btn" id="sSubir" style="margin-top:10px">Subir soporte</button>
+      </div>
+      <div class="card"><h2>Mis soportes</h2><div id="sMios" class="muted">Cargando…</div></div>
+    </div>
 
     <!-- Crear terceros (maestros.tercero; decisión de Luis 2026-12-02) -->
     <div id="pTer" class="hide"><div class="card">
@@ -444,7 +468,7 @@ async function iniciar(){
       $('quien').textContent = 'Encargado de obra';
       show($('vLogin'),false); show($('vApp'),true); show($('salir'),true); show($('banner'),false);
       ['tRec','tList','tCaja','tPag','tAle'].forEach(b => show($(b),false));
-      show($('tCor'),true); show($('tTer'),true); tab('tCor');
+      show($('tCor'),true); show($('tTer'),true); show($('tSop'),true); tab('tSop');
       return;
     }
     show($('vLogin'),true); show($('vApp'),false);
@@ -464,6 +488,7 @@ async function iniciar(){
   show($('tCor'), CTX.rol==='admin');
   show($('tAle'), CTX.rol==='admin');
   show($('tTer'), CTX.rol==='admin');
+  show($('tSop'), CTX.rol==='admin');
 }
 
 function pintaContratos(){
@@ -644,13 +669,14 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
+  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
   if(cual==='tPag') cargaPagos();
   if(cual==='tCor') cargaCortes();
   if(cual==='tAle') cargaAlertas();
   if(cual==='tTer') cargaTerForm();
+  if(cual==='tSop') cargaSoportes();
 }
 $('tRec').onclick = () => tab('tRec');
 $('tList').onclick = () => tab('tList');
@@ -659,6 +685,7 @@ $('tPag').onclick = () => tab('tPag');
 $('tCor').onclick = () => tab('tCor');
 $('tAle').onclick = () => tab('tAle');
 $('tTer').onclick = () => tab('tTer');
+$('tSop').onclick = () => tab('tSop');
 
 // ---------- Dinero en poder del cobrador y entregas ----------
 async function procesarEntrega(id, soloPdf){
@@ -1575,6 +1602,159 @@ function editorCap(cont, c){
   };
 }
 $('acCapNu').onclick = () => editorCap($('acCapF'), null);
+// ---------- Soportes (pestaña «Soportes»; pg_soporte_*) ----------
+let SCTX = null, STER = null, SPROV = null, STIPO = null, SREV = null;
+async function cargaSoportes(){
+  const { data, error } = await sb.rpc('pg_soportes_contexto');
+  if(error) return msg($('sMsg'), limpiaErr(error));
+  SCTX = data;
+  if(!$('sObra').options.length){
+    $('sObra').innerHTML = (SCTX.obras||[]).map(o => `<option value="${o.id}">${esc(o.codigo)} · ${esc(o.nombre)} (${esc(o.sociedad)})</option>`).join('')
+      + (SCTX.rol==='admin' ? '<option value="">Sin obra: gasto de una sociedad</option>' : '');
+    $('sSoc').innerHTML = (SCTX.sociedades||[]).map(e => `<option value="${e.id}">${esc(e.nombre)}</option>`).join('');
+    $('sTipo').innerHTML = (SCTX.tipos||[]).map(t => `<button class="btn2 sTp" data-c="${esc(t.c)}" type="button">${esc(t.n)}</button>`).join('');
+    $('sTipo').querySelectorAll('.sTp').forEach(b => b.onclick = () => { STIPO = b.dataset.c; $('sTipo').querySelectorAll('.sTp').forEach(x => x.classList.toggle('on', x===b)); });
+    $('sFecha').value = hoyCO();
+    $('sObra').onchange = sMedios; $('sSoc').onchange = sMedios;
+    $('sValor').addEventListener('input', e => { const n=num(e.target.value); e.target.value = n? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
+    $('sProvB').oninput = sPintaProv;
+    sMedios();
+  }
+  if(!STER){ const r = await sb.rpc('pg_terceros_lista'); if(!r.error) STER = r.data; }
+  sPintaProv();
+  const et = { por_revisar:['pend','Por revisar'], aprobado:['ok','Aprobado'], rechazado:['mal','Rechazado'] };
+  $('sMios').innerHTML = (SCTX.mios||[]).map(d => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(d.proveedor)}</div>
+    <div class="money">${fmt(d.valor)}</div>
+    <div class="meta"><span class="chip ${et[d.estado][0]}">${et[d.estado][1]}</span> ${fecha(d.fecha)}${d.obra?' · '+esc(d.obra):''}${d.comprobante?' · '+esc(d.comprobante):''}${d.motivo?'<br>Motivo: '+esc(d.motivo):''}</div></div>`).join('')
+    || '<p class="muted">Todavía no ha subido soportes.</p>';
+  show($('sRevW'), SCTX.rol==='admin');
+  if(SCTX.rol==='admin') cargaRevision();
+}
+function sEntidad(){ const o = (SCTX?.obras||[]).find(x => String(x.id)===$('sObra').value); show($('sSocW'), !o); return o ? o.entidad_id : Number($('sSoc').value); }
+function sMedios(){
+  const ent = sEntidad();
+  const nom = { caja:'Caja menor', tarjeta_debito:'Tarjeta débito', tarjeta_credito:'Tarjeta de crédito' };
+  const cs = (SCTX?.cuentas||[]).filter(c => c.entidad_id===ent || c.propia);
+  $('sMedio').innerHTML = '<option value="">— Escoja —</option>' + cs.map(c => `<option value="c${c.id}">${nom[c.tipo]||c.tipo} ${esc(c.codigo)}${c.ultimos4?' (…'+esc(c.ultimos4)+')':''}</option>`).join('')
+    + '<option value="bolsillo">De mi bolsillo (me deben reembolsar)</option><option value="por_pagar">Todavía no se ha pagado</option>';
+}
+function sPintaProv(){
+  const q = sinTilde($('sProvB').value.trim()).replace(/\./g,'');
+  if(q.length < 2){ $('sProvR').innerHTML = ''; return; }
+  const l = (STER||[]).filter(t => sinTilde([t.nombre,t.codigo,t.doc].join(' ')).includes(q)).slice(0,8);
+  $('sProvR').innerHTML = l.map(t => `<div class="rec rec2" style="grid-template-areas:'ben money' 'meta meta'"><div class="ben" style="font-size:14px">${esc(t.nombre)}</div>
+    <div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="btn2 sPv" data-c="${esc(t.codigo)}" style="padding:6px 10px">Escoger</button></div>
+    <div class="meta">${esc(docTer(t))}</div></div>`).join('') + '<p class="muted" style="font-size:13px">¿No aparece? <button class="link" id="sIrTer">Crearlo en Terceros</button></p>';
+  $('sProvR').querySelectorAll('.sPv').forEach(b => b.onclick = () => sEscogeProv(b.dataset.c));
+  $('sIrTer').onclick = () => { STER = null; tab('tTer'); };
+}
+function sEscogeProv(cod){
+  SPROV = (STER||[]).find(t => t.codigo===cod) || null;
+  $('sProvSel').innerHTML = SPROV ? `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(SPROV.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="link" id="sPvC">Cambiar</button></div><div class="meta">${esc(docTer(SPROV))}</div></div>` : '';
+  show($('sProvSel'), !!SPROV); show($('sProvW'), !SPROV);
+  if(SPROV) $('sPvC').onclick = () => { SPROV = null; show($('sProvSel'),false); show($('sProvW'),true); $('sProvB').focus(); };
+}
+$('sSubir').onclick = async () => {
+  const m = $('sMedio').value;
+  if(!$('sArch').files.length) return msg($('sMsg'),'Tome la foto o adjunte el PDF.');
+  if(!SPROV) return msg($('sMsg'),'Escoja el proveedor.');
+  if(!STIPO) return msg($('sMsg'),'Escoja qué documento es.');
+  if(!m) return msg($('sMsg'),'Escoja cómo se pagó.');
+  const id = (SCTX.obras||[]).find(x => String(x.id)===$('sObra').value)?.id;
+  $('sSubir').disabled = true;
+  try {
+    const archivo = await leerArchivo($('sArch'));
+    const p = { obra_id:id||null, entidad_id: id ? null : Number($('sSoc').value), tipo:STIPO, tercero_codigo:SPROV.codigo, valor:num($('sValor').value), fecha:$('sFecha').value,
+      medio: m.startsWith('c') ? 'cuenta' : m, cuenta_id: m.startsWith('c') ? Number(m.slice(1)) : null, descripcion:$('sDesc').value, archivo };
+    const { data, error } = await sb.rpc('pg_soporte_subir', { p });
+    if(error) throw new Error(limpiaErr(error));
+    msg($('sMsg'), `Soporte N.º ${data.id} subido. Queda por revisar.`, true);
+    $('sArch').value=''; $('sValor').value=''; $('sDesc').value=''; $('sMedio').value=''; SPROV=null; show($('sProvSel'),false); show($('sProvW'),true); $('sProvB').value=''; sPintaProv();
+    STIPO=null; $('sTipo').querySelectorAll('.sTp').forEach(x => x.classList.remove('on'));
+    await cargaSoportes();
+  } catch(e){ msg($('sMsg'), e.message); }
+  $('sSubir').disabled = false;
+};
+async function verSoporte(id){
+  const w = window.open('', '_blank');
+  const { data, error } = await sb.rpc('pg_soporte_archivo', { p_id:id });
+  if(error){ if(w) w.close(); return alert(limpiaErr(error)); }
+  const bin = Uint8Array.from(atob(data.base64), c => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bin], { type:data.mime }));
+  if(w) w.location = url; else window.open(url, '_blank');
+}
+// Revisión del administrador
+async function cargaRevision(){
+  const { data, error } = await sb.rpc('pg_soportes_por_revisar');
+  if(error) return msg($('sRevL'), limpiaErr(error));
+  SREV = data;
+  const l = data.soportes || [];
+  $('sRevT').textContent = `Soportes por revisar (${l.length})`;
+  const tipoCxp = { factura:'factura', cuenta_cobro:'cuenta_cobro', recibo:'documento_soporte' };
+  const medioTxt = d => d.medio==='cuenta' ? `Pagado con ${d.cuenta}` : d.medio==='bolsillo' ? `Pagado de su bolsillo por ${d.subio}` : 'Sin pagar';
+  $('sRevL').innerHTML = l.map(d => `<div class="caja" style="margin-top:8px" data-id="${d.id}">
+    <div class="caja-h" style="padding:8px 12px"><b>N.º ${d.id} · ${esc(d.proveedor)}</b> · ${fmt(d.valor)}</div>
+    <div class="caja-b" style="padding:6px 12px 10px;font-size:14px">
+      <div class="muted" style="font-size:13px">${esc(d.proveedor_doc)}${d.proveedor_pendiente?' · <b>tercero por verificar</b> (queda verificado al aprobar)':''}<br>
+        ${esc(d.tipo_nombre)} del ${fecha(d.fecha)} · ${esc(d.sociedad)}${d.obra?' · '+esc(d.obra):' · sin obra'} · ${esc(medioTxt(d))}<br>«${esc(d.descripcion)}» · subió ${esc(d.subio)}</div>
+      <button class="btn2 rvVer" type="button" style="margin-top:6px">Ver documento</button>
+      <div class="row"><div><label>Tipo</label><select class="rvTipo">${(SREV.tipos_cxp||[]).map(t => `<option value="${t.c}" ${t.c===tipoCxp[d.tipo]?'selected':''}>${esc(t.n)}</option>`).join('')}</select></div>
+        <div><label>Número</label><input class="rvNum"></div></div>
+      <div class="row"><div><label>Base antes de impuestos</label><input class="rvBase" inputmode="numeric"></div>
+        <div><label>Impuesto</label><select class="rvImp">${(SREV.impuestos||[]).map(t => `<option value="${t.impuesto}|${t.tarifa}">${esc(t.n)}</option>`).join('')}</select></div></div>
+      <div class="muted rvTot" style="font-size:13px"></div>
+      <div class="row"><div><label>Tipo de gasto</label><select class="rvTg"><option value="">— Escoja —</option>${(SREV.tipos_gasto||[]).map(t => `<option value="${t.id}">${esc(t.n)}</option>`).join('')}</select></div>
+        <div><label>Capítulo</label><select class="rvCap"><option value="">— Escoja —</option>${(SREV.capitulos||[]).filter(c => d.obra_id ? c.fase!=='fuera_obra' : c.fase==='fuera_obra').map(c => `<option value="${c.id}">${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('')}</select></div></div>
+      <label>Descripción</label><input class="rvDesc" value="${esc(d.descripcion)}">
+      ${d.medio!=='por_pagar' ? `<div class="rvRetW"><label>Retención en la fuente</label><select class="rvRet"><option value="">Escoja tipo de gasto y base</option></select>
+        <input class="rvRetV" inputmode="numeric" placeholder="Valor retenido (COP)" style="margin-top:6px"><div class="muted rvRetM" style="font-size:12.5px"></div></div>` : ''}
+      <label>Observación (opcional; sale en el comprobante)</label><input class="rvObs">
+      <div class="rvMsg"></div>
+      <div class="row" style="margin-top:8px"><button class="btn rvOk" type="button">${d.medio==='por_pagar'?'Aprobar':'Aprobar y emitir comprobante'}</button><button class="btn2 rvNo" type="button">Rechazar</button></div>
+    </div></div>`).join('') || '<p class="muted">No hay soportes por revisar.</p>';
+  $('sRevL').querySelectorAll('.caja[data-id]').forEach(c => armaRevision(c, l.find(x => String(x.id)===c.dataset.id)));
+}
+function armaRevision(c, d){
+  const q = s => c.querySelector(s);
+  q('.rvVer').onclick = () => verSoporte(d.id);
+  const total = () => { const b = num(q('.rvBase').value); const [i,t] = q('.rvImp').value.split('|'); const imp = ['iva','inc'].includes(i) ? Math.round(b*Number(t)/100) : 0;
+    const tt = b + imp; q('.rvTot').innerHTML = b ? `Total: ${fmt(tt)}` + (tt!==d.valor ? ` · <b style="color:var(--bad)">no coincide con el valor subido (${fmt(d.valor)})</b>` : ' · coincide con el valor subido') : ''; };
+  q('.rvBase').addEventListener('input', e => { const n=num(e.target.value); e.target.value = n? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; total(); });
+  q('.rvImp').onchange = total;
+  let tRet = null;
+  const ret = async () => {
+    if(!q('.rvRet') || !q('.rvTg').value || !num(q('.rvBase').value)) return;
+    const { data, error } = await sb.rpc('pg_soporte_retencion', { p:{ id:d.id, tipo_gasto_id:Number(q('.rvTg').value), base:num(q('.rvBase').value) } });
+    if(error) return msg(q('.rvMsg'), limpiaErr(error));
+    q('.rvRet').innerHTML = (data.opciones||[]).map(o => `<option value="${esc(o.codigo)}" data-v="${o.valor}" ${o.codigo===data.sugerido?'selected':''}>${esc(o.nombre)}${o.tarifa?' ('+(o.tarifa*100).toLocaleString('es-CO')+' %)':''}${o.bajo_base?' · bajo la base mínima':''}</option>`).join('');
+    const pone = () => { const o = q('.rvRet').selectedOptions[0]; q('.rvRetV').value = o ? Number(o.dataset.v).toLocaleString('es-CO').replace(/,/g,'.') : ''; };
+    q('.rvRet').onchange = pone; pone();
+    q('.rvRetM').textContent = 'Sugerida: ' + (data.motivo||'');
+  };
+  q('.rvTg').onchange = ret; q('.rvBase').addEventListener('change', ret);
+  if(q('.rvRetV')) q('.rvRetV').addEventListener('input', e => { const n=num(e.target.value); e.target.value = n? n.toLocaleString('es-CO').replace(/,/g,'.') : (e.target.value?'0':''); });
+  q('.rvNo').onclick = async () => {
+    const m = prompt('Motivo del rechazo (lo ve quien lo subió):'); if(!m || !m.trim()) return;
+    const { error } = await sb.rpc('pg_soporte_rechazar', { p_id:d.id, p_motivo:m.trim() });
+    if(error) return alert(limpiaErr(error)); cargaSoportes();
+  };
+  q('.rvOk').onclick = async () => {
+    const [imp, tar] = q('.rvImp').value.split('|');
+    const p = { id:d.id, tipo_cxp:q('.rvTipo').value, numero:q('.rvNum').value, base:num(q('.rvBase').value), impuesto:imp, tarifa:Number(tar),
+      tipo_gasto_id: q('.rvTg').value ? Number(q('.rvTg').value) : null, capitulo_id: q('.rvCap').value ? Number(q('.rvCap').value) : null,
+      descripcion:q('.rvDesc').value, observacion:q('.rvObs').value };
+    if(q('.rvRet')) p.retencion = { concepto:q('.rvRet').value, valor:num(q('.rvRetV').value) };
+    if(!confirm(d.medio==='por_pagar' ? '¿Aprobar? Nace la cuenta por pagar (o se vincula a la que ya exista con ese número).'
+      : '¿Aprobar y emitir el comprobante de egreso? Nace la cuenta por pagar y el CE con la retención escogida.')) return;
+    q('.rvOk').disabled = true;
+    const { data, error } = await sb.rpc('pg_soporte_aprobar', { p });
+    if(error){ q('.rvOk').disabled = false; return msg(q('.rvMsg'), limpiaErr(error)); }
+    let extra = '';
+    if(data.comprobante_id){ try { const r = await procesarEgreso(data.comprobante_id); extra = ` <a href="${esc(r.url)}" target="_blank" rel="noopener">Ver PDF</a>`; } catch(e){ extra = ' (el PDF falló: ' + esc(e.message) + ')'; } }
+    await cargaSoportes();
+    $('sRevL').insertAdjacentHTML('afterbegin', `<div class="msg ok">N.º ${d.id}: ${esc(data.mensaje)}${extra}</div>`);
+  };
+}
 // Buscador de contratistas: tarjetas con nombre, documento, tipo y contratos previos; se escoge con un toque.
 let NK_TER = null;
 const sinTilde = t => String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
