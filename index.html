@@ -103,7 +103,7 @@
   <!-- App -->
   <section id="vApp" class="hide">
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button><button id="tCor" class="hide">Cortes de obra</button><button id="tAle" class="hide">Alertas</button><button id="tSop" class="hide">Soportes</button><button id="tTer" class="hide">Terceros</button></div>
+    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button><button id="tCor" class="hide">Cortes de obra</button><button id="tAle" class="hide">Alertas</button><button id="tSop" class="hide">Soportes</button><button id="tTer" class="hide">Terceros</button><button id="tPro" class="hide">Proyectos</button></div>
 
     <div id="pRec">
       <div id="selK">
@@ -249,6 +249,21 @@
     </div>
 
 
+
+    <!-- Resumen de proyectos (decisión de Luis 2026-12-03): costo total con IVA por fase y capítulo, presupuesto, pagado, contratos -->
+    <div id="pPro" class="hide">
+      <div class="card">
+        <h2>Resumen del proyecto</h2>
+        <label for="prObra">Proyecto</label>
+        <select id="prObra"></select>
+        <div id="prMsg"></div>
+        <div id="prCab" class="muted" style="margin-top:8px"></div>
+        <div id="prKpi" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"></div>
+        <div class="muted" style="margin-top:8px;font-size:12.5px">Valores con IVA (lo que costó). Toque un capítulo para ver cada gasto con su soporte.</div>
+      </div>
+      <div id="prFases"></div>
+      <div class="card"><h2>Contratos de obra</h2><div id="prCon" class="muted"></div></div>
+    </div>
 
     <!-- Soportes de egresos (captura.documento_entrante; decisión de Luis 2026-12-02: reemplaza «Subir soporte» y la Bandeja) -->
     <div id="pSop" class="hide">
@@ -497,6 +512,7 @@ async function iniciar(){
   show($('tAle'), CTX.rol==='admin');
   show($('tTer'), CTX.rol==='admin');
   show($('tSop'), CTX.rol==='admin');
+  show($('tPro'), CTX.rol==='admin');
 }
 
 function pintaContratos(){
@@ -677,7 +693,7 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
+  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
   if(cual==='tPag') cargaPagos();
@@ -685,6 +701,7 @@ function tab(cual){
   if(cual==='tAle') cargaAlertas();
   if(cual==='tTer') cargaTerForm();
   if(cual==='tSop') cargaSoportes();
+  if(cual==='tPro') cargaProyecto();
 }
 $('tRec').onclick = () => tab('tRec');
 $('tList').onclick = () => tab('tList');
@@ -694,6 +711,64 @@ $('tCor').onclick = () => tab('tCor');
 $('tAle').onclick = () => tab('tAle');
 $('tTer').onclick = () => tab('tTer');
 $('tSop').onclick = () => tab('tSop');
+$('tPro').onclick = () => tab('tPro');
+
+// ---------- Resumen de proyectos (pg_proyecto_resumen / pg_proyecto_detalle; solo admin) ----------
+let PRO = null;
+const pctP = (a,b) => b ? (a*100/b).toLocaleString('es-CO',{maximumFractionDigits:1}) + ' %' : '';
+const barra = (a,b) => b ? `<div style="height:6px;background:var(--line);border-radius:3px;margin-top:4px"><div style="height:6px;width:${Math.min(100,a*100/b)}%;background:${a>b?'#b3261e':'var(--brand)'};border-radius:3px"></div></div>` : '';
+async function cargaProyecto(obraId){
+  msg($('prMsg'),'');
+  const { data, error } = await sb.rpc('pg_proyecto_resumen', { p_obra: obraId ?? (PRO?.obra?.id || null) });
+  if(error) return msg($('prMsg'), limpiaErr(error));
+  PRO = data;
+  $('prObra').innerHTML = data.obras.map(o => `<option value="${o.id}"${o.id===data.obra.id?' selected':''}>${esc(o.nombre)}</option>`).join('');
+  const o = data.obra;
+  $('prCab').innerHTML = `${esc(o.sociedad)}${o.inmueble?` · ${esc(o.inmueble)} · ${esc(o.direccion||'')}`:''}`;
+  const porPagar = Number(data.total) - Number(data.pagado);
+  const kpi = (t,v,sub,fuerte) => `<div class="rec" style="display:block;margin:0${fuerte?';border-color:var(--brand)':''}"><div class="muted" style="font-size:12.5px">${t}</div><div style="font-size:${fuerte?19:16}px;font-weight:700">${fmt(v)}</div>${sub?`<div class="muted" style="font-size:12px">${sub}</div>`:''}</div>`;
+  $('prKpi').innerHTML = kpi('Lleva invertido', data.total, '', true) + kpi('Pagado', data.pagado, pctP(data.pagado, data.total)+' del total')
+    + kpi('Por pagar', porPagar, '') + kpi('Presupuesto de obra', data.presupuesto, data.contratado ? 'contratado '+fmt(data.contratado) : '');
+  $('prFases').innerHTML = (data.fases||[]).map(f => `
+    <div class="card"${f.excluida?' style="opacity:.75"':''}>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h2 style="margin:0">${esc(f.nombre)}</h2><b style="font-size:16px">${fmt(f.total)}</b></div>
+      <div class="muted" style="font-size:12.5px;margin-top:2px">${f.excluida ? 'No se suma al costo del proyecto' : `${pctP(f.total, data.total)} del proyecto · por pagar ${fmt(Number(f.total)-Number(f.pagado))}`}</div>
+      ${f.capitulos.map(c => `
+        <div class="rec rec2 prCap" data-cap="${esc(c.codigo)}" style="cursor:pointer;grid-template-areas:'ben money' 'meta meta'">
+          <div class="ben" style="font-size:14px">${esc(c.codigo)} · ${esc(c.nombre)}</div>
+          <div class="money"><b>${fmt(c.total)}</b></div>
+          <div class="meta">${Number(c.n)} ${Number(c.n)===1?'documento':'documentos'}${Number(c.total)>Number(c.pagado)?' · por pagar '+fmt(Number(c.total)-Number(c.pagado)):' · pagado'}${c.presupuesto?` · presupuesto ${fmt(c.presupuesto)} (${pctP(c.total,c.presupuesto)})`:''}${c.contratado?` · contratado ${fmt(c.contratado)}`:''}${c.presupuesto?barra(Number(c.total),Number(c.presupuesto)):''}
+            ${c.desglose ? `<div style="margin-top:6px">${c.desglose.map(d => `<div class="prTg" data-cap="${esc(c.codigo)}" data-tg="${d.tipo_gasto_id??''}" style="display:flex;justify-content:space-between;padding:3px 0;border-top:1px dashed var(--line)"><span>${esc(d.tipo)}</span><b>${fmt(d.total)}</b></div>`).join('')}</div>` : ''}
+            <div class="prDet"></div></div>
+        </div>`).join('')}
+    </div>`).join('');
+  $('prFases').querySelectorAll('.prCap').forEach(el => el.onclick = ev => {
+    const tg = ev.target.closest('.prTg');
+    if(ev.target.closest('a')) return;
+    verDetalle(el, el.dataset.cap, tg ? (tg.dataset.tg ? Number(tg.dataset.tg) : null) : null, !!tg);
+  });
+  $('prCon').innerHTML = data.contratos.length ? data.contratos.map(k => `
+    <div class="rec rec2" style="grid-template-areas:'ben money' 'meta meta'">
+      <div class="ben" style="font-size:14px">${esc(k.codigo)} · ${esc(k.contratista)}</div>
+      <div class="money"><b>${fmt(k.cortado)}</b></div>
+      <div class="meta">${esc(k.objeto||'')} · contrato ${fmt(k.valor)} · ${pctP(Number(k.cortado), Number(k.valor))}${k.estado!=='vigente'?' · '+esc(k.estado):''}${barra(Number(k.cortado), Number(k.valor))}</div>
+    </div>`).join('') : 'Este proyecto no tiene contratos de obra.';
+}
+async function verDetalle(el, cap, tg, porTipo){
+  const box = el.querySelector('.prDet');
+  const clave = cap + '|' + (porTipo ? tg : '');
+  if(box.dataset.k === clave){ box.innerHTML = ''; box.dataset.k = ''; return; }
+  box.dataset.k = clave; box.innerHTML = '<div class="muted" style="margin-top:6px">Cargando…</div>';
+  const { data, error } = await sb.rpc('pg_proyecto_detalle', { p_obra: PRO.obra.id, p_capitulo: cap, p_tipo_gasto: porTipo ? tg : null });
+  if(error){ box.innerHTML = esc(limpiaErr(error)); return; }
+  const lim = 200;
+  box.innerHTML = `<div style="margin-top:8px;border-top:1px solid var(--line)">` + data.slice(0, lim).map(d => `
+    <div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13px">
+      <span style="min-width:0">${esc(d.fecha)} · <b>${esc(d.tercero||'')}</b>${d.numero?' · '+esc(d.numero):''}<br><span class="muted">${esc(d.descripcion||'')}</span>${d.soporte?` · <a href="https://drive.google.com/file/d/${encodeURIComponent(d.soporte)}/view" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600">Ver ↗</a>`:''}</span>
+      <span style="text-align:right;white-space:nowrap"><b>${fmt(d.total)}</b>${Number(d.saldo)>0?`<br><span style="color:#b26a00;font-size:12px">por pagar</span>`:''}</span>
+    </div>`).join('') + (data.length > lim ? `<div class="muted" style="padding:5px 0">Se muestran los ${lim} más recientes de ${data.length}.</div>` : '') + '</div>';
+}
+$('prObra').onchange = () => cargaProyecto(Number($('prObra').value));
 
 // ---------- Dinero en poder del cobrador y entregas ----------
 async function procesarEntrega(id, soloPdf){
