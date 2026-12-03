@@ -72,6 +72,35 @@
   .muted{color:var(--muted);font-size:13px}
   details summary{cursor:pointer;color:var(--brandtx);font-size:14px;margin-top:10px}
 .tpB.on{background:var(--brand);color:#fff;border-color:transparent}
+  /* Computador (decisión de Luis 2026-12-03): menú lateral, contenido ancho, tarjetas en dos columnas. En el celular no cambia nada. */
+  @media (min-width:1024px){
+    main{max-width:1320px;padding:20px 24px}
+    #vLogin{max-width:460px;margin:48px auto}
+    #vApp:not(.hide){display:grid;grid-template-columns:232px minmax(0,1fr);gap:22px;align-items:start}
+    #vApp>.banner{grid-column:1/-1}
+    #vApp>.tabs{grid-column:1;flex-direction:column;flex-wrap:nowrap;gap:4px;position:sticky;top:76px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin:0}
+    #vApp>.tabs button{flex:none;width:100%;text-align:left;border:none;border-radius:8px;padding:11px 14px;background:transparent;font-size:15px}
+    #vApp>.tabs button:hover{background:var(--field)}
+    #vApp>.tabs button.on{background:var(--ing);color:#fff}
+    #vApp>.tabs button.egr.on{background:var(--egr)}
+    #vApp>div[id^="p"]{grid-column:2;min-width:0}
+    #vApp>div[id^="p"]>.card{padding:18px 20px}
+    .card h2{font-size:19px}
+    #prKpi{grid-template-columns:repeat(4,1fr)!important}
+    #prFases{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;margin-bottom:12px}
+    #prFases>.card{margin:0}
+    #prFases>.prAncha{grid-column:1/-1}
+    #prFases>.prAncha .prCaps{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start;margin-top:8px}
+    #prFases>.prAncha .prCaps>.rec{margin:0}
+    #pCor,#pSop,#pTer{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+    #pCor.hide,#pSop.hide,#pTer.hide{display:none}
+    #pCor>.card,#pSop>.card,#pTer>.card{margin:0}
+    #pCor>div:not(.card),#pSop>div:not(.card),#pTer>div:not(.card){grid-column:1/-1}
+    .modal{align-items:center}
+    .modal .card{border-radius:16px;max-width:720px}
+    header{padding:14px 28px}
+  }
+  @media (min-width:700px) and (max-width:1023px){ main{max-width:920px} }
 </style>
 </head>
 <body>
@@ -730,17 +759,17 @@ async function cargaProyecto(obraId){
   $('prKpi').innerHTML = kpi('Lleva invertido', data.total, '', true) + kpi('Pagado', data.pagado, pctP(data.pagado, data.total)+' del total')
     + kpi('Por pagar', porPagar, '') + kpi('Presupuesto de obra', data.presupuesto, data.contratado ? 'contratado '+fmt(data.contratado) : '');
   $('prFases').innerHTML = (data.fases||[]).map(f => `
-    <div class="card"${f.excluida?' style="opacity:.75"':''}>
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h2 style="margin:0">${esc(f.nombre)}</h2><b style="font-size:16px">${fmt(f.total)}</b></div>
+    <div class="card${f.capitulos.length>3?' prAncha':''}"${f.excluida?' style="opacity:.75"':''}>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h2 style="margin:0">${esc(f.nombre)}</h2><b style="font-size:16px;white-space:nowrap">${fmt(f.total)}</b></div>
       <div class="muted" style="font-size:12.5px;margin-top:2px">${f.excluida ? 'No se suma al costo del proyecto' : `${pctP(f.total, data.total)} del proyecto · por pagar ${fmt(Number(f.total)-Number(f.pagado))}`}</div>
-      ${f.capitulos.map(c => `
+      <div class="prCaps">${f.capitulos.map(c => `
         <div class="rec rec2 prCap" data-cap="${esc(c.codigo)}" style="cursor:pointer;grid-template-areas:'ben money' 'meta meta'">
           <div class="ben" style="font-size:14px">${esc(c.codigo)} · ${esc(c.nombre)}</div>
           <div class="money"><b>${fmt(c.total)}</b></div>
           <div class="meta">${Number(c.n)} ${Number(c.n)===1?'documento':'documentos'}${Number(c.total)>Number(c.pagado)?' · por pagar '+fmt(Number(c.total)-Number(c.pagado)):' · pagado'}${c.presupuesto?` · presupuesto ${fmt(c.presupuesto)} (${pctP(c.total,c.presupuesto)})`:''}${c.contratado?` · contratado ${fmt(c.contratado)}`:''}${c.presupuesto?barra(Number(c.total),Number(c.presupuesto)):''}
             ${c.desglose ? `<div style="margin-top:6px">${c.desglose.map(d => `<div class="prTg" data-cap="${esc(c.codigo)}" data-tg="${d.tipo_gasto_id??''}" style="display:flex;justify-content:space-between;padding:3px 0;border-top:1px dashed var(--line)"><span>${esc(d.tipo)}</span><b>${fmt(d.total)}</b></div>`).join('')}</div>` : ''}
             <div class="prDet"></div></div>
-        </div>`).join('')}
+        </div>`).join('')}</div>
     </div>`).join('');
   $('prFases').querySelectorAll('.prCap').forEach(el => el.onclick = ev => {
     const tg = ev.target.closest('.prTg');
