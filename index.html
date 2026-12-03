@@ -191,7 +191,40 @@
             <button class="btn2 hide" id="cVer">Ver PDF</button>
             <button class="btn2 hide" id="cFirmar">Firmar como elaborado</button>
           </div>
+          <details id="pActW"><summary>¿Falta una actividad en el contrato? Proponerla</summary>
+            <div class="muted" style="margin-top:6px">Queda por aprobar: no se puede usar en un corte hasta que el administrador la apruebe.</div>
+            <div id="pActForm"></div>
+            <div id="pActMsg"></div>
+            <button class="btn2" id="pActEnviar" style="width:100%;margin-top:8px">Enviar propuesta</button>
+          </details>
+          <div id="pActLista"></div>
         </div>
+      </div>
+      <div id="cActAprob" class="card hide"><h2>Actividades por aprobar</h2><div id="cActAprobL" class="muted"></div></div>
+      <div id="cContratos" class="card hide">
+        <h2>Contratos de obra</h2>
+        <details id="nkW"><summary>Crear contrato nuevo</summary>
+          <label for="nkObra">Obra</label><select id="nkObra"></select>
+          <label for="nkBusca">Contratista (debe estar en Terceros)</label>
+          <input id="nkBusca" placeholder="Buscar por nombre, código o documento">
+          <select id="nkTer" size="4" style="margin-top:6px"></select>
+          <label for="nkObjeto">Objeto del contrato</label><input id="nkObjeto" maxlength="300">
+          <div class="row">
+            <div><label for="nkMod">Modalidad</label><select id="nkMod"><option value="precio_unitario">Precio unitario</option><option value="suma_global">Suma global</option></select></div>
+            <div><label for="nkGar">Garantía (%)</label><input id="nkGar" inputmode="decimal" value="0"></div>
+          </div>
+          <div class="row">
+            <div><label for="nkFir">Fecha de firma</label><input id="nkFir" type="date"></div>
+            <div><label for="nkIni">Fecha de inicio</label><input id="nkIni" type="date"></div>
+          </div>
+          <label for="nkAnt">Anticipo (COP)</label><input id="nkAnt" inputmode="numeric" value="0">
+          <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="nkAbiertas" style="width:auto" checked> Cantidades abiertas (se paga lo medido, sin tope por ítem)</label>
+          <h2 style="margin-top:14px">Actividades y precios</h2>
+          <div id="nkItems"></div>
+          <button class="btn2" id="nkMas" style="width:100%;margin-top:8px">+ Agregar actividad</button>
+          <div id="nkMsg"></div>
+          <button class="btn" id="nkCrear" style="margin-top:10px">Crear contrato</button>
+        </details>
       </div>
     </div>
 
@@ -1111,6 +1144,7 @@ async function verPdfCorte(versionId, btn){
 
 async function cargaCortes(){
   msg($('cMsg'),'');
+  await cargaCatalogos();
   const { data, error } = await sb.rpc('pg_cortes_contexto');
   if(error) return msg($('cMsg'), limpiaErr(error));
   CCTX = data;
@@ -1119,6 +1153,7 @@ async function cargaCortes(){
   $('cContrato').innerHTML = '<option value="">Escoja el contrato…</option>' +
     data.contratos.map(k => `<option value="${k.id}">${esc(k.codigo)} · ${esc(k.contratista)}${k.en_curso?' · corte en curso':''}</option>`).join('');
   if(CSEL && data.contratos.some(k=>k.id===CSEL)){ $('cContrato').value = CSEL; pintaCorte(); } else { CSEL = null; show($('cForm'),false); }
+  pintaActAprob(); pintaContratosAdmin();
 }
 $('cContrato').onchange = () => { CSEL = Number($('cContrato').value)||null; msg($('cMsg2'),''); pintaCorte(); };
 
@@ -1147,6 +1182,7 @@ function pintaCorte(){
   show($('cFirmar'), ec?.estado==='borrador');
   $('cVer').onclick = () => verPdfCorte(ec.version_id, $('cVer'));
   $('cFirmar').onclick = () => firmarCorte(ec.version_id, 'elaboro', $('cFirmar'));
+  pintaPropuestas();
 }
 function totalCorte(){
   let t = 0, malo = false;
@@ -1190,6 +1226,112 @@ async function cargaPorAprobar(){
   $('cAprobL').querySelectorAll('.cvP').forEach(b => b.onclick = () => verPdfCorte(Number(b.dataset.v), b));
   $('cAprobL').querySelectorAll('.cvA').forEach(b => b.onclick = () => firmarCorte(Number(b.dataset.v), 'aprobo', b));
 }
+
+
+// ---------- Actividades nuevas y contratos de obra (decisión de Luis 2026-12-02) ----------
+let OCAT = null;
+async function cargaCatalogos(){
+  const { data, error } = await sb.rpc('pg_obras_catalogos');
+  if(error) return msg($('cMsg'), limpiaErr(error));
+  OCAT = data;
+}
+const optCap = () => (OCAT?.capitulos||[]).map(c => `<option value="${c.id}">${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('');
+const optUni = () => (OCAT?.unidades||[]).map(u => `<option value="${esc(u.codigo)}">${esc(u.nombre||u.codigo)}</option>`).join('');
+const optAct = cap => '<option value="">— Actividad nueva (escríbala abajo) —</option>' +
+  (OCAT?.actividades||[]).filter(a => String(a.capitulo_id)===String(cap)).map(a => `<option value="${a.id}">${esc(a.codigo)} · ${esc(a.descripcion)} (${esc(a.unidad)})</option>`).join('');
+// Bloque reutilizable: capítulo → actividad del catálogo o nueva → unidad → precio (→ cantidad)
+function bloqueActividad(conCantidad){
+  const d = document.createElement('div');
+  d.className = 'rec'; d.style.display = 'block';
+  d.innerHTML = `<label>Capítulo</label><select class="aCap">${optCap()}</select>
+    <label>Actividad</label><select class="aAct"></select>
+    <div class="aNueva"><label>Descripción de la actividad nueva</label><input class="aDesc" maxlength="200">
+      <label>Unidad</label><select class="aUni">${optUni()}</select></div>
+    <div class="row"><div><label>Precio unitario (COP)</label><input class="aVU" inputmode="numeric" placeholder="0"></div>
+      ${conCantidad ? '<div><label>Cantidad</label><input class="aCant" inputmode="decimal" placeholder="Solo si es pactada"></div>' : ''}</div>`;
+  const pinta = () => { d.querySelector('.aAct').innerHTML = optAct(d.querySelector('.aCap').value); show(d.querySelector('.aNueva'), true); };
+  d.querySelector('.aCap').onchange = pinta;
+  d.querySelector('.aAct').onchange = () => show(d.querySelector('.aNueva'), !d.querySelector('.aAct').value);
+  d.querySelector('.aVU').addEventListener('input', e => { const n=num(e.target.value); e.target.value = n? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
+  pinta();
+  return d;
+}
+function leeActividad(d){
+  const act = d.querySelector('.aAct').value;
+  const o = { capitulo_id: Number(d.querySelector('.aCap').value), valor_unitario: num(d.querySelector('.aVU').value) };
+  if(act) o.actividad_id = Number(act); else { o.descripcion = d.querySelector('.aDesc').value.trim(); o.unidad = d.querySelector('.aUni').value; }
+  const c = d.querySelector('.aCant'); if(c && c.value.trim()) o.cantidad = cantNum(c.value);
+  if(!o.valor_unitario) throw new Error('Escriba el precio unitario.');
+  if(!act && !o.descripcion) throw new Error('Escoja una actividad del catálogo o escriba la descripción de la nueva.');
+  if(o.cantidad!=null && (isNaN(o.cantidad) || o.cantidad<=0)) throw new Error('La cantidad está mal escrita.');
+  return o;
+}
+function pintaPropuestas(){
+  if(!OCAT || !CSEL) return;
+  $('pActForm').innerHTML = ''; $('pActForm').appendChild(bloqueActividad(true));
+  const ps = (OCAT.propuestas||[]).filter(p => p.contrato_obra_id===CSEL);
+  const et = { por_aprobar:['pend','Por aprobar'], aprobada:['ok','Aprobada'], rechazada:['mal','Rechazada'] };
+  $('pActLista').innerHTML = ps.map(p => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(p.descripcion)}</div>
+    <div class="money"><span class="chip ${et[p.estado][0]}">${et[p.estado][1]}</span></div>
+    <div class="meta">${fmt(p.valor_unitario)} por ${esc(p.unidad)}${p.motivo?' · '+esc(p.motivo):''}</div></div>`).join('');
+}
+$('pActEnviar').onclick = async () => {
+  let o; try { o = leeActividad($('pActForm').firstChild); } catch(e){ return msg($('pActMsg'), e.message); }
+  $('pActEnviar').disabled = true;
+  const { error } = await sb.rpc('pg_actividad_proponer', { p:{ contrato_obra_id:CSEL, ...o } });
+  $('pActEnviar').disabled = false;
+  if(error) return msg($('pActMsg'), limpiaErr(error));
+  msg($('pActMsg'), 'Propuesta enviada. Queda por aprobar.', true);
+  $('pActW').open = false; await cargaCatalogos(); pintaPropuestas();
+};
+function pintaActAprob(){
+  const ps = (OCAT?.propuestas||[]).filter(p => p.estado==='por_aprobar');
+  show($('cActAprob'), CCTX?.rol==='admin' && ps.length>0);
+  $('cActAprobL').innerHTML = ps.map(p => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(p.contrato)} · ${esc(p.descripcion)}</div>
+    <div class="money">${fmt(p.valor_unitario)}</div>
+    <div class="meta">por ${esc(p.unidad)}${p.cantidad?' · cantidad '+cantTxt(p.cantidad):''} · ${esc(p.contratista)} · propuso ${esc(p.propuesto_por||'')}</div>
+    <div class="chips"><button class="apA" data-id="${p.id}">Aprobar</button><button class="apR" data-id="${p.id}">Rechazar</button></div></div>`).join('');
+  $('cActAprobL').querySelectorAll('.apA').forEach(b => b.onclick = async () => {
+    if(!confirm('¿Aprueba esta actividad y su precio? Entra al contrato (por otrosí si el contrato ya tiene cortes).')) return;
+    b.disabled = true; const { error } = await sb.rpc('pg_actividad_decidir', { p_id:Number(b.dataset.id), p_aprobar:true }); b.disabled = false;
+    if(error) return alert(limpiaErr(error)); cargaCortes();
+  });
+  $('cActAprobL').querySelectorAll('.apR').forEach(b => b.onclick = async () => {
+    const m = prompt('Motivo del rechazo (lo ve el encargado):'); if(!m || !m.trim()) return;
+    const { error } = await sb.rpc('pg_actividad_decidir', { p_id:Number(b.dataset.id), p_aprobar:false, p_motivo:m.trim() });
+    if(error) return alert(limpiaErr(error)); cargaCortes();
+  });
+}
+// Contratos nuevos (solo administrador)
+function pintaContratosAdmin(){
+  show($('cContratos'), CCTX?.rol==='admin');
+  if(CCTX?.rol!=='admin' || $('nkObra').options.length) return;
+  $('nkObra').innerHTML = (OCAT.obras||[]).map(o => `<option value="${o.id}">${esc(o.codigo)} · ${esc(o.nombre)} · ${esc(o.sociedad)}</option>`).join('');
+  const pintaTer = () => { const q = $('nkBusca').value.trim().toLowerCase();
+    $('nkTer').innerHTML = (OCAT.terceros||[]).filter(t => !q || [t.nombre,t.codigo,t.doc].join(' ').toLowerCase().includes(q)).slice(0,60)
+      .map(t => `<option value="${t.id}">${esc(t.nombre)} · ${esc(t.codigo)}${t.doc?' · '+esc(t.doc):''}</option>`).join(''); };
+  $('nkBusca').oninput = pintaTer; pintaTer();
+  $('nkFir').value = $('nkIni').value = hoyCO();
+  $('nkItems').innerHTML = ''; $('nkItems').appendChild(bloqueActividad(true));
+}
+$('nkMas').onclick = () => $('nkItems').appendChild(bloqueActividad(true));
+$('nkCrear').onclick = async () => {
+  let items;
+  try { items = [...$('nkItems').children].map(leeActividad); } catch(e){ return msg($('nkMsg'), e.message); }
+  const p = { obra_id:Number($('nkObra').value), tercero_id:Number($('nkTer').value), objeto:$('nkObjeto').value.trim(), modalidad:$('nkMod').value,
+    pct_garantia:cantNum($('nkGar').value), anticipo:num($('nkAnt').value), fecha_firma:$('nkFir').value, fecha_inicio:$('nkIni').value,
+    cantidades_abiertas:$('nkAbiertas').checked, items };
+  if(!p.tercero_id) return msg($('nkMsg'), 'Escoja el contratista.');
+  if(!p.objeto) return msg($('nkMsg'), 'Escriba el objeto del contrato.');
+  if(!confirm(`¿Crear el contrato con ${items.length} actividad(es)?`)) return;
+  $('nkCrear').disabled = true;
+  const { data, error } = await sb.rpc('pg_contrato_obra_crear', { p });
+  $('nkCrear').disabled = false;
+  if(error) return msg($('nkMsg'), limpiaErr(error));
+  msg($('nkMsg'), `Contrato ${data.codigo} creado con ${data.items} actividad(es).`, true);
+  $('nkObjeto').value = ''; $('nkItems').innerHTML = ''; $('nkItems').appendChild(bloqueActividad(true));
+  cargaCortes();
+};
 
 // ---------- Alertas (calidad.v_alerta) ----------
 async function cargaAlertas(){
