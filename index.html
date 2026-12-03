@@ -86,10 +86,10 @@
     #vApp>div[id^="p"]{grid-column:2;min-width:0}
     #vApp>div[id^="p"]>.card{padding:18px 20px}
     .card h2{font-size:19px}
-    #prKpi{grid-template-columns:repeat(4,1fr)!important}
+    #prKpi{grid-template-columns:1fr 1fr!important}
     #prFases{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;margin-bottom:12px}
     #prFases>.card{margin:0}
-    #prHero{height:320px!important}
+    .prTop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:22px;align-items:start}
     #prGraf{grid-template-columns:1fr 1fr!important}
     #prFases>.prAncha{grid-column:1/-1}
     #prFases>.prAncha .prCaps{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start;margin-top:8px}
@@ -104,6 +104,8 @@
     header{padding:14px 28px}
   }
   @media (min-width:700px) and (max-width:1023px){ main{max-width:920px} }
+  .prTop>div+div{margin-top:12px}
+  @media (min-width:1024px){.prTop>div+div{margin-top:0}}
 </style>
 </head>
 <body>
@@ -284,22 +286,24 @@
 
     <!-- Resumen de proyectos (decisión de Luis 2026-12-03): costo total con IVA por fase y capítulo, presupuesto, pagado, contratos -->
     <div id="pPro" class="hide">
-      <div id="prHero" class="hide" style="height:210px;position:relative;border-radius:14px;overflow:hidden;margin-bottom:12px;border:1px solid var(--line);background:var(--field) center/cover no-repeat">
-        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 30%,rgba(8,20,14,.92) 100%)"></div>
-        <div style="position:absolute;left:20px;right:20px;bottom:16px;color:#fff;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
-          <div><div id="prHeroT" style="font-size:24px;font-weight:700;letter-spacing:.2px"></div><div id="prHeroS" style="opacity:.85;font-size:13.5px;margin-top:2px"></div></div>
-          <div style="text-align:right"><div style="opacity:.8;font-size:12.5px">Lleva invertido</div><div id="prHeroV" style="font-size:24px;font-weight:700"></div></div>
-        </div>
-        <label class="btn2" style="position:absolute;top:12px;right:12px;padding:6px 12px;font-size:13px;background:rgba(0,0,0,.45);color:#fff;border:1px solid rgba(255,255,255,.35);cursor:pointer;border-radius:8px">Cambiar foto<input id="prFotoIn" type="file" accept="image/*" hidden></label>
-      </div>
       <div class="card">
-        <h2>Resumen del proyecto</h2>
-        <label for="prObra">Proyecto</label>
-        <select id="prObra"></select>
+        <div class="prTop">
+          <div id="prFotoBox" style="position:relative">
+            <img id="prFoto" alt="Foto del proyecto" class="hide" style="width:100%;height:auto;max-height:460px;object-fit:contain;border-radius:10px;display:block;background:var(--field)">
+            <div id="prFotoNo" style="height:220px;border-radius:10px;background:linear-gradient(135deg,#16382b,#2f9a6c);display:flex;align-items:center;justify-content:center;color:#fff;opacity:.85">Sin foto del proyecto</div>
+            <label class="btn2" style="position:absolute;top:10px;right:10px;padding:6px 12px;font-size:13px;background:rgba(0,0,0,.5);color:#fff;border:1px solid rgba(255,255,255,.35);cursor:pointer;border-radius:8px">Cambiar foto<input id="prFotoIn" type="file" accept="image/*" hidden></label>
+          </div>
+          <div style="min-width:0">
+            <div id="prHeroT" style="font-size:22px;font-weight:700"></div>
+            <div id="prHeroS" class="muted" style="font-size:13.5px;margin:2px 0 8px"></div>
+            <label for="prObra">Proyecto</label>
+            <select id="prObra"></select>
         <div id="prMsg"></div>
-        <div id="prCab" class="muted" style="margin-top:8px"></div>
+        <div id="prCab" class="hide"></div>
         <div id="prKpi" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"></div>
         <div class="muted" style="margin-top:8px;font-size:12.5px">Valores con IVA (lo que costó). Toque un capítulo para ver cada gasto con su soporte.</div>
+          </div>
+        </div>
       </div>
       <div class="card"><h2>Gráficas</h2>
         <div id="prGraf" style="display:grid;grid-template-columns:1fr;gap:16px">
@@ -853,12 +857,11 @@ async function pintaHero(d){
   const o = d.obra;
   $('prHeroT').textContent = `${o.codigo} ${o.nombre}`;
   $('prHeroS').textContent = [o.sociedad, o.inmueble && `${o.inmueble} · ${o.direccion||''}`].filter(Boolean).join(' · ');
-  $('prHeroV').textContent = fmt(d.total);
-  show($('prHero'), true);
   let f = FOTOS[o.id];
   if(f === undefined){ const r = await sb.rpc('pg_obra_foto', { p_obra:o.id }); f = FOTOS[o.id] = r.data ? `data:${r.data.mime};base64,${r.data.b64}` : null; }
-  $('prHero').style.backgroundImage = f ? `url("${f}")` : 'linear-gradient(135deg,#16382b,#2f9a6c)';
+  pintaFoto(f);
 }
+function pintaFoto(f){ show($('prFoto'), !!f); show($('prFotoNo'), !f); if(f) $('prFoto').src = f; }
 $('prFotoIn').onchange = async ev => {
   const file = ev.target.files[0]; ev.target.value = '';
   if(!file || !PRO) return;
@@ -870,7 +873,7 @@ $('prFotoIn').onchange = async ev => {
   while(url.length > 1.15e6 && q > .4){ q -= .1; url = cv.toDataURL('image/jpeg', q); }
   const { error } = await sb.rpc('pg_obra_foto_subir', { p_obra: PRO.obra.id, p_b64: url.split(',')[1], p_mime:'image/jpeg' });
   if(error) return alert(limpiaErr(error));
-  FOTOS[PRO.obra.id] = url; $('prHero').style.backgroundImage = `url("${url}")`;
+  FOTOS[PRO.obra.id] = url; pintaFoto(url);
 };
 
 let RC = null, RCL = {}, RCLIN = {};
