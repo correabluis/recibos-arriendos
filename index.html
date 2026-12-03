@@ -194,6 +194,7 @@
           </div>
           <div id="cAntW" class="hide" style="margin-top:14px">
             <div style="font-weight:600">Cortes anteriores de este contrato</div>
+            <div id="cAntTot" style="margin:6px 0 4px"></div>
             <div id="cAnt"></div>
           </div>
           <details id="pActW"><summary>¿Falta una actividad en el contrato? Proponerla</summary>
@@ -1248,12 +1249,19 @@ async function cargaAnteriores(contratoId){
   if(error) return show($('cAntW'), false);
   show($('cAntW'), true);
   const ESTADO_ANT = { ...ESTADO_CORTE, historico:'Histórico (firmado por fuera del aplicativo)', anulado:'Anulado' };
+  const vig = data.filter(c => c.estado!=='anulado'), lleva = vig.reduce((a,c)=>a+Number(c.valor||0),0);
+  const k = CCTX.contratos.find(x => x.id===contratoId), tope = Number(k?.valor_vigente||0);
+  $('cAntTot').innerHTML = vig.length ? `<div class="rec rec2" style="grid-template-areas:'ben money' 'meta meta';border-color:var(--brand)">
+      <div class="ben" style="font-size:14px">Lleva cortado (${vig.length} ${vig.length===1?'corte':'cortes'})</div>
+      <div class="money"><b style="font-size:17px">${fmt(lleva)}</b></div>
+      ${tope ? `<div class="meta">Contrato por ${fmt(tope)} · ejecutado ${(lleva*100/tope).toLocaleString('es-CO',{maximumFractionDigits:1})} % · falta ${fmt(tope-lleva)}</div>` : ''}
+    </div>` : '';
   $('cAnt').innerHTML = data.length ? data.map(c => `
     <div class="rec rec2" style="grid-template-areas:'ben money' 'meta meta'">
       <div class="ben" style="font-size:14px">Corte N.º ${Number(c.numero)}${c.version>1?' · versión '+Number(c.version):''} · ${esc(c.fecha_corte)}</div>
       <div class="money"><b>${fmt(c.valor)}</b></div>
       <div class="meta">${esc(ESTADO_ANT[c.estado]||c.estado)} · <a href="#" class="cAntV" data-v="${Number(c.version_id)}" style="color:var(--brand);font-weight:600">Ver PDF ↗</a></div>
-    </div>`).join('') + `<div class="muted" style="margin-top:6px">Total cortado: <b>${fmt(data.filter(c=>c.estado!=='anulado').reduce((a,c)=>a+Number(c.valor||0),0))}</b></div>`
+    </div>`).join('')
     : '<p class="muted">Este contrato todavía no tiene cortes.</p>';
   $('cAnt').querySelectorAll('.cAntV').forEach(a => a.onclick = ev => { ev.preventDefault(); verPdfCorte(Number(a.dataset.v), null); });
 }
