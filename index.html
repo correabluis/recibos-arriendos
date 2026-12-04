@@ -334,7 +334,7 @@
           <div id="nkSel" class="hide"></div>
           <div id="nkBuscaW">
             <input id="nkBusca" placeholder="Escriba nombre, cédula o NIT" autocomplete="off">
-            <div class="muted" id="nkAyuda" style="font-size:12.5px;margin-top:4px">Primero salen quienes ya tienen contratos de obra. Si no aparece, créelo antes en Terceros.</div>
+            <div class="muted" id="nkAyuda" style="font-size:12.5px;margin-top:4px">Primero salen quienes ya tienen contratos de obra. Si no aparece, lo crea aquí mismo.</div>
             <div id="nkRes"></div>
           </div>
           <label for="nkObjeto">Objeto del contrato</label><input id="nkObjeto" maxlength="300">
@@ -693,7 +693,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 3:15 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 3:35 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -2260,12 +2260,22 @@ async function cargaCortes(){
   CCTX = data;
   show($('cAprob'), data.rol==='admin');
   if(data.rol==='admin') cargaPorAprobar();
-  $('cContrato').innerHTML = '<option value="">Escoja el contrato…</option>' +
+  const puedeNuevo = data.rol==='admin' || !!(MIS_FORMS && (MIS_FORMS.has('*') || MIS_FORMS.has('contratos_obra')));
+  $('cContrato').innerHTML = '<option value="">Escoja el contrato o el contratista…</option>' +
+    (puedeNuevo ? '<option value="nuevo">＋ Contratista nuevo o sin contrato: crear el contrato</option>' : '') +
     data.contratos.map(k => `<option value="${k.id}">${esc(k.codigo)} · ${esc(k.contratista)}${k.en_curso?' · corte en curso':''}</option>`).join('');
   if(CSEL && data.contratos.some(k=>k.id===CSEL)){ $('cContrato').value = CSEL; pintaCorte(); } else { CSEL = null; show($('cForm'),false); }
   pintaActAprob(); pintaContratosAdmin();
 }
-$('cContrato').onchange = () => { CSEL = Number($('cContrato').value)||null; msg($('cMsg2'),''); pintaCorte(); };
+$('cContrato').onchange = () => {
+  if($('cContrato').value === 'nuevo'){
+    // Contratista nuevo (Luis 2026-12-04): se abre ahí mismo el formulario del contrato, sin buscarlo en otra parte
+    $('cContrato').value = ''; CSEL = null; show($('cForm'), false);
+    $('nkW').open = true; $('cContratos').scrollIntoView({ behavior:'smooth', block:'start' });
+    setTimeout(() => $('nkBusca').focus(), 400); return;
+  }
+  CSEL = Number($('cContrato').value)||null; msg($('cMsg2'),''); pintaCorte();
+};
 
 function pintaCorte(){
   const k = CCTX.contratos.find(x => x.id===CSEL);
@@ -2308,9 +2318,22 @@ $('cGuardar').onclick = async () => {
   const { data, error } = await sb.rpc('pg_corte_guardar', { p:{ contrato_obra_id:CSEL, fecha_corte:$('cFecha').value, lineas } });
   $('cGuardar').disabled = false;
   if(error) return msg($('cMsg2'), limpiaErr(error));
-  msg($('cMsg2'), `Corte guardado por ${fmt(data.valor)}. El PDF queda listo en unos segundos: revíselo con «Ver PDF» y luego fírmelo como elaborado.`, true);
-  setTimeout(cargaCortes, 4000);
+  msg($('cMsg2'), `Corte guardado por ${fmt(data.valor)}. Generando el PDF…`, true);
+  const listo = await generaPdfCorte(data.version_id);
+  msg($('cMsg2'), listo ? `Corte guardado por ${fmt(data.valor)}. El PDF ya está listo: revíselo con «Ver PDF» y fírmelo como elaborado.`
+                        : `Corte guardado por ${fmt(data.valor)}. El PDF se está demorando: ábralo con «Ver PDF» en un momento y luego fírmelo.`, true);
+  cargaCortes();
 };
+// Genera el PDF en segundo plano al guardar (antes solo se generaba al oprimir «Ver PDF» y la firma fallaba)
+async function generaPdfCorte(versionId){
+  for(let i = 0; i < 8; i++){
+    const { data, error } = await sb.functions.invoke('pdf-corte', { body:{ version_id: versionId } });
+    if(error || data?.error) return false;
+    if(!data?.pendiente) return true;
+    await new Promise(r => setTimeout(r, 3000));
+  }
+  return false;
+}
 async function firmarCorte(versionId, papel, btn){
   const txt = papel==='aprobo'
     ? '¿Aprueba este corte? Se le enviará al contratista por WhatsApp para que lo acepte.'
@@ -2331,7 +2354,8 @@ async function cargaPorAprobar(){
       <div class="ben">${esc(c.contrato)} · corte N.º ${c.numero}${c.version>1?' (v'+c.version+')':''}</div>
       <div class="money">${fmt(c.valor)}</div>
       <div class="meta">${esc(c.contratista)} · ${esc(c.obra)} · ${fecha(c.fecha_corte)}${Number(c.retencion_garantia)?' · garantía '+fmt(c.retencion_garantia):''}<br>
-        ${esc(ESTADO_CORTE[c.estado]||c.estado)}${c.elaboro?' · elaboró '+esc(c.elaboro):''}</div>
+        ${esc(ESTADO_CORTE[c.estado]||c.estado)}${c.elaboro?' · elaboró '+esc(c.elaboro):''}
+        ${c.contratista_pendiente?'<br><span class="chip pend">Contratista pendiente de verificación: revise RUT, cédula y cuenta antes de pagar</span>':''}</div>
       <div class="chips"><button class="cvP" data-v="${c.version_id}">Ver PDF</button>${c.estado==='por_aprobar'?`<button class="cvA" data-v="${c.version_id}">Aprobar y enviar</button>`:''}</div>
     </div>`).join('') || 'No hay cortes pendientes.';
   $('cAprobL').querySelectorAll('.cvP').forEach(b => b.onclick = () => verPdfCorte(Number(b.dataset.v), b));
@@ -2346,7 +2370,7 @@ async function cargaCatalogos(){
   if(error) return msg($('cMsg'), limpiaErr(error));
   OCAT = data;
 }
-const optCap = () => (OCAT?.capitulos||[]).map(c => `<option value="${c.id}">${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('');
+const optCap = () => '<option value="">Escoja el capítulo…</option>' + (OCAT?.capitulos||[]).filter(c => !c.fase || c.fase==='obra').map(c => `<option value="${c.id}">${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('');
 const optUni = () => (OCAT?.unidades||[]).map(u => `<option value="${esc(u.codigo)}">${esc(u.nombre||u.codigo)}</option>`).join('');
 const optAct = cap => '<option value="">— Actividad nueva (escríbala abajo) —</option>' +
   (OCAT?.actividades||[]).filter(a => String(a.capitulo_id)===String(cap)).map(a => `<option value="${a.id}">${esc(a.codigo)} · ${esc(a.descripcion)} (${esc(a.unidad)})</option>`).join('');
@@ -2369,6 +2393,7 @@ function bloqueActividad(conCantidad){
 }
 function leeActividad(d){
   const act = d.querySelector('.aAct').value;
+  if(!d.querySelector('.aCap').value) throw new Error('Escoja el capítulo de cada actividad.');
   const o = { capitulo_id: Number(d.querySelector('.aCap').value), valor_unitario: num(d.querySelector('.aVU').value) };
   if(act) o.actividad_id = Number(act); else { o.descripcion = d.querySelector('.aDesc').value.trim(); o.unidad = d.querySelector('.aUni').value; }
   const c = d.querySelector('.aCant'); if(c && c.value.trim()) o.cantidad = cantNum(c.value);
@@ -3397,9 +3422,43 @@ function pintaTerceros(){
     : todos.filter(t => sinTilde([t.nombre, t.codigo, t.doc].join(' ')).includes(q)).slice(0,12);
   $('nkAyuda').textContent = q.length < 2 ? 'Contratistas con contratos de obra. Escriba para buscar entre todos los terceros.' : `${lista.length} resultado(s).`;
   $('nkRes').innerHTML = lista.map(t => tarjetaTer(t, `<button class="btn2 nkElegir" data-id="${t.id}" style="padding:7px 12px">Escoger</button>`)).join('')
-    || '<p class="muted">No aparece. <button class="link" id="nkIrTer">Crearlo en Terceros</button></p>';
-  if($('nkIrTer')) $('nkIrTer').onclick = () => tab('tTer');
+    || `<p class="muted" style="margin:8px 0 4px">No aparece. Créelo aquí mismo:</p>${formTerRapido()}`;
+  if($('nkTrCrear')) activaTerRapido();
   $('nkRes').querySelectorAll('.nkElegir').forEach(b => b.onclick = () => elegirTercero(Number(b.dataset.id)));
+}
+// Contratista nuevo desde el contrato (Luis 2026-12-04: lo más sencillo de ejecutar). La dirección y los demás datos se completan después en Terceros.
+function formTerRapido(){
+  const td = (TCAT?.tipo_doc||[{c:'CC',n:'Cédula de ciudadanía'}]).map(o => `<option value="${esc(o.c)}">${esc(o.n)}</option>`).join('');
+  return `<div class="caja" style="margin-top:4px"><div class="caja-h" style="padding:8px 12px"><b>Contratista nuevo</b></div><div class="caja-b">
+    <div class="row"><button type="button" class="btn2 nkTp on" data-tp="natural" style="padding:8px">Persona natural</button><button type="button" class="btn2 nkTp" data-tp="juridica" style="padding:8px">Empresa (NIT)</button></div>
+    <div id="nkTrNat"><div class="row"><div><label>Tipo de documento</label><select id="nkTrTd">${td}</select></div><div><label>Número</label><input id="nkTrDoc" inputmode="numeric"></div></div>
+      <div class="row"><div><label>Primer nombre</label><input id="nkTrN1"></div><div><label>Otros nombres</label><input id="nkTrN2"></div></div>
+      <div class="row"><div><label>Primer apellido</label><input id="nkTrA1"></div><div><label>Segundo apellido</label><input id="nkTrA2"></div></div></div>
+    <div id="nkTrJur" class="hide"><div class="row"><div><label>NIT (sin dígito de verificación)</label><input id="nkTrNit" inputmode="numeric"></div><div><label>Razón social</label><input id="nkTrRs"></div></div></div>
+    <label>Celular (para enviarle el corte por WhatsApp)</label><input id="nkTrCel" inputmode="tel">
+    <div id="nkTrMsg"></div><button type="button" class="btn" id="nkTrCrear" style="margin-top:8px">Crear y escogerlo</button></div></div>`;
+}
+function activaTerRapido(){
+  let tp = 'natural';
+  document.querySelectorAll('.nkTp').forEach(b => b.onclick = () => { tp = b.dataset.tp;
+    document.querySelectorAll('.nkTp').forEach(x => x.classList.toggle('on', x===b)); show($('nkTrNat'), tp==='natural'); show($('nkTrJur'), tp==='juridica'); });
+  const q = $('nkBusca').value.trim();
+  if(/^[\d.]+$/.test(q)) $('nkTrDoc').value = $('nkTrNit').value = q.replace(/\./g,'');
+  $('nkTrCrear').onclick = async () => {
+    const p = { tipo_persona:tp, celular:$('nkTrCel').value, correo:'', correo_fe:false, direccion:null };
+    if(tp==='natural') Object.assign(p,{ tipo_doc:$('nkTrTd').value, num_doc:$('nkTrDoc').value, primer_nombre:$('nkTrN1').value, otros_nombres:$('nkTrN2').value, primer_apellido:$('nkTrA1').value, segundo_apellido:$('nkTrA2').value });
+    else Object.assign(p,{ num_doc:$('nkTrNit').value, razon_social:$('nkTrRs').value });
+    const nombre = tp==='natural' ? [p.primer_nombre,p.otros_nombres,p.primer_apellido,p.segundo_apellido].map(x=>x.trim()).filter(Boolean).join(' ') : p.razon_social.trim();
+    if(!nombre) return msg($('nkTrMsg'), 'Escriba el nombre.');
+    if(!confirm(`¿Crear a «${nombre}»? Revise que el nombre y el documento estén exactos.`)) return;
+    $('nkTrCrear').disabled = true;
+    const { data, error } = await sb.rpc('pg_tercero_crear', { p });
+    if(error){ $('nkTrCrear').disabled = false; return msg($('nkTrMsg'), limpiaErr(error)); }
+    await cargaCatalogos();
+    $('nkBusca').value = ''; elegirTercero(data.id);
+    msg($('nkMsg'), `Contratista ${data.codigo} creado. Ahora escriba el objeto y las actividades del contrato.`, true);
+    $('nkObjeto').focus();
+  };
 }
 function elegirTercero(id){
   NK_TER = id;
@@ -3436,7 +3495,7 @@ function pintaContratosAdmin(){
   // Contratos de obra: el administrador y quien tenga el formulario «contratos_obra» (Luis 2026-12-04)
   const puede = CCTX?.rol==='admin' || !!(MIS_FORMS && (MIS_FORMS.has('*') || MIS_FORMS.has('contratos_obra')));
   show($('cContratos'), puede);
-  if(puede) ckCarga();
+  if(puede){ ckCarga(); cargaTerForm(); }
   if(!puede || $('nkObra').options.length) return;
   $('nkObra').innerHTML = (OCAT.obras||[]).map(o => `<option value="${o.id}">${esc(o.codigo)} · ${esc(o.nombre)} · ${esc(o.sociedad)}</option>`).join('');
   $('nkBusca').oninput = pintaTerceros; pintaTerceros();
@@ -3457,9 +3516,12 @@ $('nkCrear').onclick = async () => {
   const { data, error } = await sb.rpc('pg_contrato_obra_crear', { p });
   $('nkCrear').disabled = false;
   if(error) return msg($('nkMsg'), limpiaErr(error));
-  msg($('nkMsg'), `Contrato ${data.codigo} creado con ${data.items} actividad(es).`, true);
+  msg($('nkMsg'), `Contrato ${data.codigo} creado con ${data.items} actividad(es). Ya está escogido arriba para elaborar el corte.`, true);
   $('nkObjeto').value = ''; elegirTercero(null); $('nkBusca').value = ''; pintaTerceros(); $('nkItems').innerHTML = ''; $('nkItems').appendChild(bloqueActividad(true));
-  cargaCortes();
+  $('nkW').open = false; CSEL = data.id; msg($('cMsg2'),'');
+  await cargaCortes();
+  msg($('cMsg2'), `Contrato ${data.codigo} creado. Escriba las cantidades de este corte y guarde.`, true);
+  $('cContrato').scrollIntoView({ behavior:'smooth', block:'center' });
 };
 
 // ---------- Alertas (calidad.v_alerta) ----------
