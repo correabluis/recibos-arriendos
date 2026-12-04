@@ -132,6 +132,9 @@
     #pCor>.card,#pSop>.card,#pTer>.card{margin:0}
     #pCor>div:not(.card),#pSop>div:not(.card),#pTer>div:not(.card){grid-column:1/-1}
     #pSop>#fcW,#pSop>#rcW,#pSop>#itW{grid-column:1/-1}
+    /* Cortes de obra: columnas fijas para todos los usuarios (antes el acomodo cambiaba según las tarjetas visibles de cada rol) */
+    #pCor>div.cCol{grid-column:auto;display:flex;flex-direction:column;gap:14px;min-width:0}
+    #pCor>div.cCol>.card{margin:0}
     .modal{align-items:center}
     .modal .card{border-radius:16px;max-width:720px}
     header{padding:14px 28px}
@@ -276,8 +279,7 @@
     <!-- Cortes de obra en Supabase (decisión de Luis 2026-12-02; reemplaza la tarea «Firma de cortes») -->
     <div id="pCor" class="hide">
       <div id="cMsg"></div>
-      <div id="cAprob" class="card hide"><h2>Cortes por aprobar</h2><div id="cAprobL" class="muted">Cargando…</div></div>
-      <div class="card">
+      <div class="cCol"><div class="card">
         <h2>Elaborar corte</h2>
         <label for="cContrato">Contrato</label>
         <select id="cContrato"></select>
@@ -308,6 +310,9 @@
           <div id="pActLista"></div>
         </div>
       </div>
+      </div>
+      <div class="cCol">
+      <div id="cAprob" class="card hide"><h2>Cortes por aprobar</h2><div id="cAprobL" class="muted">Cargando…</div></div>
       <div id="cActAprob" class="card hide"><h2>Actividades por aprobar</h2><div id="cActAprobL" class="muted"></div></div>
       <div class="card">
         <h2>Actividades por capítulo</h2>
@@ -349,6 +354,7 @@
           <div id="nkMsg"></div>
           <button class="btn" id="nkCrear" style="margin-top:10px">Crear contrato</button>
         </details>
+      </div>
       </div>
     </div>
 
@@ -687,7 +693,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 3:10 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 3:15 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
