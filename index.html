@@ -617,7 +617,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 10:25 a. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 10:40 a. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -2295,8 +2295,10 @@ function sEntidad(){ const o = (SCTX?.obras||[]).find(x => String(x.id)===$('sOb
 function sMedios(){
   const ent = sEntidad();
   const nom = { caja:'Caja menor', tarjeta_debito:'Tarjeta débito', tarjeta_credito:'Tarjeta de crédito' };
-  const cs = (SCTX?.cuentas||[]).filter(c => c.entidad_id===ent || c.propia);
-  $('sMedio').innerHTML = '<option value="">— Escoja —</option>' + cs.map(c => `<option value="c${c.id}">${nom[c.tipo]||c.tipo} ${esc(c.codigo)}${c.ultimos4?' (…'+esc(c.ultimos4)+')':''}</option>`).join('')
+  const cs = (SCTX?.cuentas||[]).filter(c => c.entidad_id===ent || c.propia || c.autorizada);
+  // Luis (2026-12-04): el medio se reconoce por el banco, los últimos 4 dígitos y el titular
+  const banco = b => String(b||'').replace(/^Banco\s+/i,'').replace(/\s+S\.?A\.?S?\.?$/i,'').trim();
+  $('sMedio').innerHTML = '<option value="">— Escoja —</option>' + cs.map(c => `<option value="c${c.id}">${[nom[c.tipo]||c.tipo, banco(c.banco), c.ultimos4?'…'+c.ultimos4:'', c.tipo==='caja'?c.codigo:''].filter(Boolean).map(esc).join(' ')} · ${esc(c.titular||'')}</option>`).join('')
     + '<option value="bolsillo">De mi bolsillo (me deben reembolsar)</option><option value="por_pagar">Todavía no se ha pagado</option>';
 }
 function sPintaProv(){
