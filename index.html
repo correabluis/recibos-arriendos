@@ -370,6 +370,7 @@
           <label for="usRol">Rol</label><select id="usRol"></select>
           <div id="usObrasW" class="hide"><label>Obras a su cargo</label><div id="usObras"></div></div>
           <div id="usSocW" class="hide"><label>Sociedades que puede consultar</label><div id="usSoc"></div></div>
+          <div id="usFrmW"><label>Formularios que ve</label><div class="muted" style="font-size:12px;margin-bottom:4px">Al cambiar el rol se marcan los de ese rol; ajústelos a mano. Dentro de cada formulario la persona solo ve lo de sus obras o sociedades.</div><div id="usFrm" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 12px"></div></div>
           <div id="usInfo" class="muted" style="font-size:12.5px;margin-top:6px"></div>
           <div id="usActW" class="hide" style="margin-top:8px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="usAct" style="width:auto"> Usuario activo (si se desmarca, no puede entrar)</label></div>
           <div id="usMsg"></div>
@@ -748,6 +749,19 @@ $('otro').onclick = () => { show($('paso2'),false); show($('paso1'),true); msg($
 $('salir').onclick = async () => { await sb.auth.signOut(); location.reload(); };
 
 // ---------- App ----------
+// Formularios por usuario (Luis 2026-12-04): el administrador escoge en Usuarios qué pantallas ve cada persona.
+const FORM_TAB = { registrar_ingreso:'tRec', consultar_ingresos:'tList', efectivo_entregar:'tCaja', registrar_egreso:'tPag', cuentas_por_pagar:'tCxp', soportes:'tSop',
+  proyectos:'tPro', presupuestos:'tPre', aportes_socios:'tSoc', cortes_obra:'tCor', comprobantes:'tCom', proveedores:'tPrv', alertas:'tAle', terceros:'tTer', usuarios:'tUsu' };
+async function aplicaFormularios(inicial){
+  const { data, error } = await sb.rpc('pg_mis_formularios');
+  if(error || !data || data.rol === 'admin') return;
+  const mios = new Set((data.formularios||[]).map(f => FORM_TAB[f]).filter(Boolean));
+  Object.values(FORM_TAB).forEach(t => show($(t), mios.has(t)));
+  if(typeof ajustaGrupos === 'function') ajustaGrupos();
+  const on = document.querySelector('#vApp>.tabs button.on');
+  const ini = inicial && mios.has(inicial) ? inicial : (on && !on.classList.contains('hide') ? on.id : [...mios][0]);
+  if(ini) tab(ini);
+}
 async function iniciar(){
   const { data, error } = await sb.rpc('rc_contexto');
   if(error){
@@ -759,6 +773,7 @@ async function iniciar(){
       show($('vLogin'),false); show($('vApp'),true); show($('salir'),true); show($('banner'),false);
       ['tRec','tList','tCaja','tPag','tAle'].forEach(b => show($(b),false));
       show($('tCor'),true); show($('tPre'),true); show($('tTer'),true); show($('tSop'),true); show($('tCxp'),true); tab('tSop');
+      await aplicaFormularios('tSop');
       return;
     }
     // Socios y contadores: solo consulta de sus sociedades
@@ -771,6 +786,7 @@ async function iniciar(){
       show($('tPrv'),true); show($('tCom'),true); show($('tSoc'),true);
       show($('tPro'), !!cq.data.tiene_obras);
       tab(cq.data.tiene_obras && cq.data.rol === 'socio' ? 'tPro' : 'tCom');
+      await aplicaFormularios(cq.data.tiene_obras && cq.data.rol === 'socio' ? 'tPro' : 'tCom');
       return;
     }
     show($('vLogin'),true); show($('vApp'),false);
@@ -798,6 +814,7 @@ async function iniciar(){
   show($('tPrv'), CTX.rol==='admin');
   show($('tCom'), CTX.rol==='admin');
   show($('tUsu'), CTX.rol==='admin');
+  await aplicaFormularios();
 }
 
 function pintaContratos(){
@@ -2844,6 +2861,7 @@ async function cargaUsuarios(){
   USU = data;
   $('usRol').innerHTML = (USU.roles||[]).map(r => `<option value="${r.c}">${esc(r.n)}</option>`).join('');
   $('usObras').innerHTML = (USU.obras||[]).map(o => `<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" class="usOb" value="${o.id}" style="width:auto"> ${esc(o.n)}</label>`).join('');
+  $('usFrm').innerHTML = (USU.formularios||[]).map(f => `<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" class="usFr" value="${esc(f.c)}" style="width:auto"> ${esc(f.n)}</label>`).join('');
   $('usSoc').innerHTML = (USU.sociedades||[]).map(o => `<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" class="usSo" value="${o.id}" style="width:auto"> ${esc(o.n)}</label>`).join('');
   const rolN = c => (USU.roles||[]).find(r => r.c===c)?.n.split(':')[0] || c;
   const ago = t => { if(!t) return 'nunca ha entrado'; const d = new Date(t); return 'último ingreso ' + d.toLocaleString('es-CO', { timeZone:'America/Bogota', dateStyle:'medium', timeStyle:'short' }); };
@@ -2851,22 +2869,24 @@ async function cargaUsuarios(){
     : p.rol==='contador' ? 'Sociedades: ' + ((p.sociedades||[]).map(id => (USU.sociedades.find(o=>o.id===id)||{}).codigo).filter(Boolean).join(', ') || 'ninguna')
     : p.rol==='socio' ? 'Socio de: ' + ((p.socio_de||[]).join(', ') || 'ninguna sociedad')
     : p.rol==='recaudador' ? 'Cajas: ' + ((p.cajas||[]).join(', ') || 'ninguna') : 'Acceso total';
+  const frm = p => p.rol==='admin' ? '' : '<br>Formularios: ' + esc(((p.formularios||[]).map(c => ((USU.formularios||[]).find(f => f.c===c)||{}).n).filter(Boolean).join(', ')) || 'ninguno');
   const est = { activo:['ok','Activo'], inactivo:['mal','Inactivo'], invitado:['pend','Invitado, aún no entra'] };
   $('usL').innerHTML = (USU.personas||[]).map(p => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(p.nombre)}</div>
     <div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px;display:flex;gap:10px">${p.estado==='invitado'?`<button class="link usBien" data-t="${p.tercero_id}">Mensaje de bienvenida</button>`:''}<button class="link usEd" data-t="${p.tercero_id}">Editar</button></div>
-    <div class="meta"><span class="chip ${est[p.estado][0]}">${est[p.estado][1]}</span> <b>${esc(rolN(p.rol))}</b> · ${esc(p.correo||'')}<br>${esc(alc(p))} · ${p.estado==='invitado' ? 'invitado el ' + fecha(p.invitado_en) : esc(ago(p.ultimo_ingreso))}</div></div>`).join('');
+    <div class="meta"><span class="chip ${est[p.estado][0]}">${est[p.estado][1]}</span> <b>${esc(rolN(p.rol))}</b> · ${esc(p.correo||'')}<br>${esc(alc(p))} · ${p.estado==='invitado' ? 'invitado el ' + fecha(p.invitado_en) : esc(ago(p.ultimo_ingreso))}${frm(p)}</div></div>`).join('');
   $('usL').querySelectorAll('.usEd').forEach(b => b.onclick = () => usAbrir((USU.personas||[]).find(p => String(p.tercero_id)===b.dataset.t)));
   $('usL').querySelectorAll('.usBien').forEach(b => b.onclick = () => usBienvenida((USU.personas||[]).find(p => String(p.tercero_id)===b.dataset.t)));
   if(!STER){ const r = await sb.rpc('pg_terceros_lista'); if(!r.error) STER = r.data; }
 }
 function usAjusta(){
   const r = $('usRol').value;
-  show($('usObrasW'), r==='obra'); show($('usSocW'), r==='contador');
+  show($('usObrasW'), r==='obra'); show($('usSocW'), r==='contador'); show($('usFrmW'), r!=='admin');
   const p = USED || {};
   $('usInfo').textContent = r==='socio' ? 'Ve los proyectos, aportes, proveedores y comprobantes de las sociedades donde figura como socio' + ((p.socio_de||[]).length ? ' (' + p.socio_de.join(', ') + ').' : '. Si aún no figura como socio de ninguna sociedad, hay que registrarlo primero.')
     : r==='recaudador' ? 'Las cajas del recaudador se asignan en la cuenta de caja (responsable).' : r==='admin' ? 'Acceso total, incluido dinero y usuarios. Úselo solo para personas de total confianza.' : '';
 }
-$('usRol').onchange = usAjusta;
+$('usRol').onchange = () => { usAjusta(); usMarcaRol(); };
+function usMarcaRol(){ const d = (USU.rol_formularios||{})[$('usRol').value] || []; document.querySelectorAll('.usFr').forEach(c => c.checked = d.includes(c.value)); }
 function usAbrir(p){
   USED = p || null; USSEL = p ? { id:p.tercero_id, nombre:p.nombre } : null;
   show($('usForm'), true); $('usMsg').innerHTML = '';
@@ -2875,6 +2895,7 @@ function usAbrir(p){
   $('usRol').value = p?.rol || 'obra';
   document.querySelectorAll('.usOb').forEach(c => c.checked = (p?.obras||[]).includes(Number(c.value)));
   document.querySelectorAll('.usSo').forEach(c => c.checked = (p?.sociedades||[]).includes(Number(c.value)));
+  if(p?.formularios) document.querySelectorAll('.usFr').forEach(c => c.checked = p.formularios.includes(c.value)); else usMarcaRol();
   show($('usActW'), !!(p && p.estado!=='invitado')); $('usAct').checked = p ? p.estado!=='inactivo' : true;
   if(!p){ show($('usSel'), false); show($('usBW'), true); $('usB').value=''; $('usR').innerHTML=''; }
   $('usGuardar').textContent = p ? 'Guardar cambios' : 'Invitar';
@@ -2898,7 +2919,7 @@ $('usB').oninput = () => {
 $('usGuardar').onclick = async () => {
   if(!USSEL) return msg($('usMsg'), 'Escoja la persona.');
   const p = { tercero_id:USSEL.id||null, tercero_codigo:USSEL.codigo||null, rol:$('usRol').value, correo:$('usMail').value,
-    obras:[...document.querySelectorAll('.usOb:checked')].map(c => Number(c.value)), sociedades:[...document.querySelectorAll('.usSo:checked')].map(c => Number(c.value)) };
+    obras:[...document.querySelectorAll('.usOb:checked')].map(c => Number(c.value)), sociedades:[...document.querySelectorAll('.usSo:checked')].map(c => Number(c.value)), formularios:[...document.querySelectorAll('.usFr:checked')].map(c => c.value) };
   if(USED && USED.estado!=='invitado') p.activo = $('usAct').checked;
   $('usGuardar').disabled = true;
   const { data, error } = await sb.rpc('pg_usuario_guardar', { p });
@@ -2977,8 +2998,9 @@ async function pvConsulta(){
     </div>
     ${(C.grupos||[]).length > 1 ? `<table class="pr-tab" style="margin-bottom:12px"><thead><tr><th>Sociedad · Obra</th><th class="n">Facturas</th><th class="n">Facturado</th><th class="n">Pagado</th><th class="n">Cruzado</th><th class="n">Anticipo sin facturar</th><th class="n">Por pagar</th></tr></thead><tbody>${C.grupos.map(g => `<tr><td>${esc(g.soc_n)}${g.obra?' · '+esc(g.obra):''}</td><td class="n">${g.n}</td><td class="n">${fmt(g.facturado)}</td><td class="n">${fmt(g.pagado)}</td><td class="n">${fmt(g.cruzado)}</td><td class="n" style="${Number(g.anticipo)>0?'color:#e0a75e;font-weight:600':''}">${fmt(g.anticipo)}</td><td class="n" style="${Number(g.por_pagar)>0?'color:#e0a75e;font-weight:600':''}">${fmt(g.por_pagar)}</td></tr>`).join('')}</tbody></table>` : ''}
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 8px;font-size:13px">
-      ${Number(C.propuestas) ? `<span class="muted">El sistema cruzó los pagos con las facturas (valor igual, mismo día, valor cercano o anticipo en orden de fecha). Revise la columna «Pagada con» y confirme.</span><button class="btn" id="pvCruOk" style="padding:7px 14px;width:auto">Confirmar cruce</button>` : '<span class="muted">Cruce de pagos y facturas confirmado.</span>'}
-      ${Number(C.confirmadas) ? '<button class="link" id="pvCruDes" style="font-size:12px">Deshacer cruce confirmado</button>' : ''}
+      ${Number(C.propuestas) && !data.puede_confirmar ? '<span class="muted">Cruce de pagos y facturas propuesto por el sistema; lo confirma el administrador.</span>' : ''}
+      ${Number(C.propuestas) && data.puede_confirmar ? `<span class="muted">El sistema cruzó los pagos con las facturas (valor igual, mismo día, valor cercano o anticipo en orden de fecha). Revise la columna «Pagada con» y confirme.</span><button class="btn" id="pvCruOk" style="padding:7px 14px;width:auto">Confirmar cruce</button>` : Number(C.propuestas) ? '' : '<span class="muted">Cruce de pagos y facturas confirmado.</span>'}
+      ${Number(C.confirmadas) && data.puede_confirmar ? '<button class="link" id="pvCruDes" style="font-size:12px">Deshacer cruce confirmado</button>' : ''}
     </div>
     <h3 style="margin:14px 0 6px">Facturas del proveedor</h3>
     <div style="overflow-x:auto"><table class="pr-tab"><thead><tr><th>Fecha</th><th>Factura</th><th>Sociedad · Obra · Capítulo</th><th>Detalle</th><th class="n">Subtotal</th><th class="n">IVA</th><th class="n">Total</th><th>Pagada con</th><th></th></tr></thead><tbody>
