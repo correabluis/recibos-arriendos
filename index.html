@@ -92,6 +92,8 @@
   .rcL:has(.rcChk:checked){background:var(--brand2);border-radius:8px}
   @media (min-width:900px){ .rcLi{grid-template-columns:1fr auto 260px}.rcLi select{grid-column:auto} }
   .itF{margin:14px 0 2px;padding:8px 10px;background:var(--field);border-left:3px solid var(--brand);border-radius:6px;font-size:13px}
+  .rcGuardar{position:sticky;bottom:0;z-index:3;background:var(--card);padding:10px 0 8px;margin-top:10px;border-top:1px solid var(--line);box-shadow:0 -8px 12px -8px rgba(0,0,0,.6)}
+  #itMsg .msg{position:sticky;top:120px;z-index:3}
   /* Celular (Luis 2026-12-04): las tablas anchas se ven como tarjetas, una por fila, con el título de cada columna */
   @media (max-width:640px){
     table.mtab,table.mtab tbody,table.mtab tfoot,table.mtab tr,table.mtab td{display:block;width:100%}
@@ -514,7 +516,7 @@
       <!-- Capítulos por ítem de factura (Luis 2026-12-04): el costo de la obra se reparte con los ítems de las facturas reales -->
       <div id="itW" class="card hide">
         <h2>Capítulos por ítem de factura</h2>
-        <div class="muted" style="font-size:12.5px">Cada factura del proveedor con sus ítems. Busque (p. ej. «viga», «corrugado»), marque las casillas y asígneles el capítulo. Se guarda al instante.</div>
+        <div class="muted" style="font-size:12.5px">Cada factura del proveedor con sus ítems. Busque (p. ej. «viga», «corrugado»), marque las casillas y asígneles el capítulo. <b style="color:var(--brandtx)">No hay botón de guardar: cada asignación se guarda sola al instante</b> y sale el aviso «Guardado».</div>
         <div class="row"><div><label for="itObra">Obra</label><select id="itObra"></select></div><div><label for="itProv">Proveedor</label><select id="itProv"></select></div></div>
         <div class="row"><div><label for="itBus">Buscar ítem</label><input id="itBus" placeholder="viga, corrugado, soldadura…" autocomplete="off"></div>
           <div><label for="itCapF">Ver capítulo</label><select id="itCapF"></select></div></div>
@@ -528,11 +530,11 @@
         <h2>Clasificar gastos históricos sin capítulo</h2>
         <details id="rcDet"><summary id="rcSum">Ver la lista</summary>
         <label for="rcObra">Obra</label><select id="rcObra"></select>
-        <div class="muted" style="font-size:13px">Cada proveedor trae un capítulo sugerido. Cambie los que no correspondan; si un proveedor vendió para varios capítulos, abra «Ver y separar facturas» y asigne cada factura. Luego pulse «Aplicar». Solo cambia la clasificación: los valores y los pagos no se tocan, y el total del proyecto se verifica antes y después.</div>
+        <div class="muted" style="font-size:13px">Cada proveedor trae un capítulo sugerido. Cambie los que no correspondan; si un proveedor vendió para varios capítulos, abra «Ver y separar facturas» y asigne cada factura. Luego pulse «Guardar capítulos» (abajo, siempre visible). Solo cambia la clasificación: los valores y los pagos no se tocan, y el total del proyecto se verifica antes y después.</div>
         <div id="rcRes" style="margin:10px 0;font-weight:600"></div>
         <div style="overflow-x:auto"><table id="rcTab" style="width:100%;border-collapse:collapse;font-size:13.5px"></table></div>
         <div id="rcMsg"></div>
-        <button class="btn" id="rcAplicar" style="margin-top:10px">Aplicar capítulos</button>
+        <div class="rcGuardar"><button class="btn" id="rcAplicar">Guardar capítulos</button><div class="muted" id="rcPend" style="font-size:12px;text-align:center;margin-top:4px"></div></div>
         </details>
       </div>
       <div id="fcW" class="card hide"><h2 id="fcT">Facturas por clasificar</h2>
@@ -642,7 +644,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 11:30 a. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 11:10 a. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -1269,7 +1271,13 @@ async function abreLineas(id, opts){
     cuenta(); resumenReclasif();
   };
 }
-function resumenReclasif(){
+function rcPendientes(){
+  if(!RC) return;
+  let n = 0; $('rcTab').querySelectorAll('.rcSel').forEach(x => { const f = RC.filas.find(y => String(y.id)===x.dataset.id); if(String(f.capitulo_id ?? '') !== x.value) n++; });
+  n += Object.values(RCL).reduce((t,o) => t + Object.keys(o||{}).length, 0);
+  $('rcPend').textContent = n ? `${n} cambio${n===1?'':'s'} sin guardar` : 'Sin cambios pendientes';
+}
+function resumenReclasif(){ rcPendientes();
   const nom = cid => (RC.capitulos.find(c => c.id===Number(cid))?.codigo) || '—';
   const t = {}; $('rcTab').querySelectorAll('.rcSel').forEach(x => {
     const f = RC.filas.find(y => String(y.id)===x.dataset.id); let resto = Number(f.total);
@@ -1280,7 +1288,7 @@ function resumenReclasif(){
 }
 $('rcAplicar').onclick = async () => {
   const filas = [...$('rcTab').querySelectorAll('.rcSel')].map(x => ({ id:Number(x.dataset.id), capitulo_id:Number(x.value), lineas: Object.entries(RCL[x.dataset.id]||{}).map(([l,c]) => ({ linea_id:Number(l), capitulo_id:c })) }));
-  if(!confirm(`Se asignará capítulo a ${filas.length} grupos de gastos históricos. ¿Aplicar?`)) return;
+  if(!confirm(`Se guardará el capítulo de ${filas.length} grupos de gastos históricos. ¿Guardar?`)) return;
   $('rcAplicar').disabled = true;
   const { data, error } = await sb.rpc('pg_reclasif_aplicar', { p_obra: Number($('rcObra').value), p_filas: filas });
   $('rcAplicar').disabled = false;
