@@ -374,8 +374,11 @@
         <div class="row" style="margin-top:10px"><button class="btn" id="dlEnviar">Enviar por WhatsApp o correo</button><button class="btn2" id="dlBajar">Descargar</button></div>
       </div>
       <div class="card hide" id="dlAdm">
-        <h2>Subir documento</h2>
-        <div class="muted" style="font-size:12.5px">El más reciente de cada tipo queda como vigente; los anteriores quedan en el historial.</div>
+        <h2>Documentos desde Drive</h2>
+        <div class="muted" style="font-size:12.5px">Todos los días a las 6:20 a. m. el sistema trae de Drive la versión más reciente de cada documento (carpetas de cada sociedad en «1. Compañias»). Si acaba de guardar uno nuevo en Drive, toque «Buscar en Drive ahora».</div>
+        <button class="btn2" id="dlDrive" style="margin-top:8px">Buscar en Drive ahora</button>
+        <h2 style="margin-top:16px">Subir a mano (excepciones)</h2>
+        <div class="muted" style="font-size:12.5px">Solo si el documento no está en Drive. El más reciente de cada tipo queda como vigente.</div>
         <div class="row"><div><label for="dlTipo">Tipo</label><select id="dlTipo"></select></div><div><label for="dlFecha">Fecha de expedición</label><input id="dlFecha" type="date"></div></div>
         <div id="dlDescW" class="hide"><label for="dlDesc">Nombre del documento</label><input id="dlDesc" maxlength="120"></div>
         <label for="dlArch">Archivo (PDF o foto, máximo 10 MB)</label><input id="dlArch" type="file" accept="application/pdf,image/jpeg,image/png,image/webp">
@@ -684,7 +687,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 2:55 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 3:10 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -3008,6 +3011,12 @@ async function dlSeleccion(){
   return Promise.all(ids.map(dlArchivo));
 }
 $('dlSoc').onchange = dlPinta;
+$('dlDrive').onclick = async () => {
+  $('dlDrive').disabled = true; msg($('dlSubMsg'), 'Buscando en Drive… tarda cerca de un minuto.', true);
+  const { error } = await sb.rpc('pg_docs_legales_actualizar');
+  if(error){ $('dlDrive').disabled = false; return msg($('dlSubMsg'), limpiaErr(error)); }
+  setTimeout(async () => { await dlCarga(); $('dlDrive').disabled = false; msg($('dlSubMsg'), 'Listo: se trajo de Drive lo más reciente.', true); }, 45000);
+};
 $('dlTipo').onchange = () => show($('dlDescW'), $('dlTipo').value==='otro');
 $('dlEnviar').onclick = async () => {
   $('dlMsg').innerHTML = ''; $('dlEnviar').disabled = true;
