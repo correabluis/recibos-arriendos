@@ -484,13 +484,13 @@
       <div class="card">
         <h2>Subir soporte</h2>
         <div class="muted" style="font-size:12.5px">Factura, cuenta de cobro o recibo de un gasto. El administrador lo revisa y con eso nacen la cuenta por pagar y, si ya se pagó, el comprobante de egreso.</div>
+        <label>Qué documento es</label><div id="sTipo" class="row"></div>
         <label for="sArch">Foto o PDF del documento</label><input id="sArch" type="file" accept="image/*,application/pdf">
         <label for="sObra">Obra</label><select id="sObra"></select>
         <div id="sSocW" class="hide"><label for="sSoc">Sociedad que paga</label><select id="sSoc"></select></div>
         <label for="sProvB">Proveedor</label>
         <div id="sProvSel" class="hide"></div>
         <div id="sProvW"><input id="sProvB" placeholder="Escriba nombre, cédula o NIT" autocomplete="off"><div id="sProvR"></div></div>
-        <label>Qué documento es</label><div id="sTipo" class="row"></div>
         <div class="row"><div><label for="sValor">Valor total (COP)</label><input id="sValor" inputmode="numeric" placeholder="0"></div>
           <div><label for="sFecha">Fecha del documento</label><input id="sFecha" type="date"></div></div>
         <label for="sMedio">¿Cómo se pagó?</label><select id="sMedio"></select>
@@ -617,7 +617,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 10:40 a. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 10:25 a. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -949,6 +949,12 @@ function tab(cual){
   if(cual==='tCom') cargaComprobantes();
   if(cual==='tUsu') cargaUsuarios();
 }
+// Celular (Luis 2026-12-04): al tocar una opción del menú, la pantalla baja hasta su contenido
+document.querySelectorAll('#vApp>.tabs button').forEach(b => b.addEventListener('click', () => {
+  if(window.innerWidth > 640) return;
+  const p = document.querySelector('#vApp>div[id^="p"]:not(.hide)');
+  if(p) setTimeout(() => window.scrollTo({ top: p.getBoundingClientRect().top + window.scrollY - document.querySelector('header').offsetHeight - 8, behavior:'smooth' }), 80);
+}));
 $('tRec').onclick = () => tab('tRec');
 $('tList').onclick = () => tab('tList');
 $('tCaja').onclick = () => tab('tCaja');
