@@ -1141,6 +1141,8 @@ $('prFotoIn').onchange = async ev => {
 // ===== Presupuestos de obra (Luis 2026-12-04) =====
 // Datos: pg_presupuesto_ver (admin y encargados, solo sus obras) y pg_presupuesto_admin (solo administrador, revisión más reciente).
 let PS = null;
+const PS_EST = { borrador:'Borrador', aprobada:'Aprobada', reemplazada:'Reemplazada' };
+const PS_MOT = ['Completar el presupuesto','Adicional de obra','Mayor o menor cantidad','Cambio de diseño','Ajuste de precios','Otro'];
 const psDec = s => { s = String(s??'').trim().replace(/\s/g,''); if(s.includes(',')) s = s.replace(/\./g,'').replace(',', '.'); else if((s.match(/\./g)||[]).length > 1) s = s.replace(/\./g,''); return Number(s)||0; };
 const psCant = n => Number(n).toLocaleString('es-CO',{maximumFractionDigits:3});
 async function psCarga(obra, rev){
@@ -1149,25 +1151,39 @@ async function psCarga(obra, rev){
   if(error){ $('psL').innerHTML = ''; return msg($('psMsg'), limpiaErr(error)); }
   PS = data; msg($('psMsg'), '');
   $('psObra').innerHTML = (data.obras||[]).map(o => `<option value="${o.id}"${o.id===data.obra_id?' selected':''}>${esc(o.codigo)} · ${esc(o.nombre||'')}</option>`).join('');
-  $('psRev').innerHTML = (data.revisiones||[]).map(r => `<option value="${r.revision}"${r.revision===data.presupuesto?.revision?' selected':''}>REV ${r.revision}${r.revision===data.ultima?' (vigente)':''}</option>`).join('') || '<option>Sin presupuesto</option>';
+  $('psRev').innerHTML = (data.revisiones||[]).map(r => `<option value="${r.revision}"${r.revision===data.presupuesto?.revision?' selected':''}>Versión ${r.revision} · ${PS_EST[r.estado]||r.estado}${r.linea_base?' · línea base':''}</option>`).join('') || '<option>Sin presupuesto</option>';
   psPinta();
 }
 function psPinta(){
   const d = PS, p = d.presupuesto, its = d.items || [], adm = d.rol === 'admin', ed = !!p?.editable;
   const vig = p && p.revision === d.ultima;
-  $('psSub').textContent = p ? `REV ${p.revision} · ${fecha(p.fecha)} · elaborado por ${p.elaborado_por||'—'}` : 'Esta obra aún no tiene presupuesto';
+  $('psSub').innerHTML = p ? `Versión ${p.revision} · <b>${PS_EST[p.estado]||p.estado}${p.linea_base?' · línea base':''}</b> · ${fecha(p.fecha)} · elaborado por ${esc(p.elaborado_por||'—')}` : 'Esta obra aún no tiene presupuesto';
   const tot = its.reduce((a,i)=>a+Number(i.valor),0), con = its.reduce((a,i)=>a+Number(i.contratado||0),0), eje = its.reduce((a,i)=>a+Number(i.ejecutado||0),0);
   const al = its.filter(i => vig && Number(i.contratado) > Number(i.valor)).length;
   const kpi = (t, v, sub, color) => `<div class="pr-kpi"${color?` style="border-left-color:${color}"`:''}><div class="l">${t}</div><div class="v">${fmt(v)}</div><div class="s">${sub||'&nbsp;'}</div></div>`;
   $('psKpi').innerHTML = !p ? '' : kpi('Presupuestado', tot, `${its.length} actividades`)
     + (vig ? kpi('Contratado', con, tot ? `${Math.round(con*100/tot)} % del presupuesto` : '', '#5b8def') + kpi('Ejecutado (cortes)', eje, con ? `${Math.round(eje*100/con)} % de lo contratado` : '', '#7fd6ad')
            + kpi('Por contratar', tot-con, al ? `<span class="ps-al">⚠ ${al} actividad${al>1?'es':''} con contratos por encima</span>` : '', al ? '#e07a6e' : '') : '');
-  $('psObs').innerHTML = p ? (esc(p.observacion||'') + (p.soporte_drive_id ? ` · <a href="https://drive.google.com/file/d/${esc(p.soporte_drive_id)}/view" target="_blank" rel="noopener">Ver soporte ↗</a>` : '')
-     + (!vig ? '<br><b>Está viendo una revisión anterior (solo consulta).</b>' : '')) : '';
+  const cmp = (d.comparativo||[]).filter(c => Number(c.actual) || Number(c.anterior||0) || Number(c.linea_base||0));
+  const hayAnt = cmp.some(c => c.anterior !== null && c.anterior !== undefined), hayLB = cmp.some(c => c.linea_base !== null && c.linea_base !== undefined) && !p?.linea_base;
+  const dif = (a,b) => { const x = Number(a)-Number(b); return x ? `<span style="color:${x>0?'var(--bad)':'var(--brandtx)'}">${x>0?'+':''}${fmt(x).replace(' COP','')}</span>` : '—'; };
+  const cmpHtml = !p || !(hayAnt || hayLB) ? '' : `<details style="margin-top:10px"${p.estado==='borrador'?' open':''}><summary>Comparativo por capítulo</summary><div style="overflow-x:auto"><table class="pr-tab" style="margin-top:6px"><thead><tr><th>Capítulo</th>${hayLB?'<th class="n">Línea base</th>':''}${hayAnt?'<th class="n">Versión anterior</th>':''}<th class="n">Esta versión</th>${hayAnt?'<th class="n">Diferencia</th>':''}</tr></thead><tbody>
+    ${cmp.map(c => `<tr><td>${esc(c.capitulo)} · ${esc(c.nombre)}</td>${hayLB?`<td class="n">${fmt(c.linea_base||0).replace(' COP','')}</td>`:''}${hayAnt?`<td class="n">${fmt(c.anterior||0).replace(' COP','')}</td>`:''}<td class="n"><b>${fmt(c.actual).replace(' COP','')}</b></td>${hayAnt?`<td class="n">${dif(c.actual, c.anterior||0)}</td>`:''}</tr>`).join('')}
+    <tr><td><b>Total</b></td>${hayLB?`<td class="n"><b>${fmt(cmp.reduce((a,c)=>a+Number(c.linea_base||0),0)).replace(' COP','')}</b></td>`:''}${hayAnt?`<td class="n"><b>${fmt(cmp.reduce((a,c)=>a+Number(c.anterior||0),0)).replace(' COP','')}</b></td>`:''}<td class="n"><b>${fmt(cmp.reduce((a,c)=>a+Number(c.actual),0)).replace(' COP','')}</b></td>${hayAnt?`<td class="n"><b>${dif(cmp.reduce((a,c)=>a+Number(c.actual),0), cmp.reduce((a,c)=>a+Number(c.anterior||0),0))}</b></td>`:''}</tr>
+    </tbody></table></div></details>`;
+  $('psObs').innerHTML = p ? ((p.motivo ? `<b>Motivo:</b> ${esc(p.motivo)}<br>` : '') + (p.aprobado_en ? `Aprobada el ${fecha(p.aprobado_en)}${p.aprobado_por?' por '+esc(p.aprobado_por):''}<br>` : '') + esc(p.observacion||'') + (p.soporte_drive_id ? ` · <a href="https://drive.google.com/file/d/${esc(p.soporte_drive_id)}/view" target="_blank" rel="noopener">Ver soporte ↗</a>` : '')
+     + (!vig ? '<br><b>Está viendo una versión anterior (solo consulta).</b>' : '') + cmpHtml) : '';
   // Administración (solo administrador)
   $('psAdm').innerHTML = !adm ? '' : `<details style="margin-top:8px"><summary>Administrar presupuesto</summary>
-    <div class="row" style="margin-top:8px"><button class="btn2" id="psNueva">${p ? 'Crear REV ' + (d.ultima+1) + ' (copia de la vigente)' : 'Crear presupuesto (REV 1)'}</button></div>
-    ${ed ? `<label for="psFe">Fecha de la revisión</label><input type="date" id="psFe" value="${esc(p.fecha)}">
+    ${!p || (vig && p.estado !== 'borrador') ? `<h3 style="margin:12px 0 4px;font-size:15px">${p ? 'Nueva versión (copia de la Versión ' + d.ultima + ')' : 'Crear el presupuesto (Versión 1)'}</h3>
+      ${p ? `<label for="psMot">Motivo del cambio</label><select id="psMot">${PS_MOT.map(m=>`<option>${m}</option>`).join('')}</select>` : ''}
+      <label for="psMotD">${p ? 'Detalle' : 'Observación'}</label><input id="psMotD" maxlength="300" placeholder="${p ? 'Qué cambia y por qué' : 'Alcance, área construida…'}">
+      <button class="btn2" id="psNueva" style="margin-top:8px">${p ? 'Crear Versión ' + (d.ultima+1) : 'Crear Versión 1'}</button>` : ''}
+    ${ed ? `<div class="caja" style="margin-top:12px"><div class="caja-h"><b style="color:#fff">Aprobar la Versión ${p.revision}</b></div><div class="caja-b">
+      <div class="muted" style="font-size:12.5px">Al aprobarla queda congelada (números de ítem incluidos) y la versión aprobada anterior pasa a «Reemplazada».</div>
+      ${d.hay_linea_base ? '' : `<label style="margin-top:8px;display:flex;gap:10px;align-items:flex-start;font-size:13.5px"><input type="checkbox" id="psLB" checked style="width:20px;height:20px;flex:none;margin:2px 0 0"> Es la línea base de la obra (el presupuesto contra el que se mide la desviación; no cambia después)</label>`}
+      <button class="btn" id="psApr" style="margin-top:8px">Aprobar Versión ${p.revision}</button></div></div>` : ''}
+    ${ed ? `<label for="psFe">Fecha de la versión</label><input type="date" id="psFe" value="${esc(p.fecha)}">
       <label for="psEl">Elaborado por</label><select id="psEl">${(d.elaboradores||[]).map(t=>`<option value="${t.id}"${t.nombre===p.elaborado_por?' selected':''}>${esc(t.nombre)}</option>`).join('')}</select>
       <label for="psOb">Observación</label><input id="psOb" value="${esc(p.observacion||'')}" maxlength="600">
       <button class="btn2" id="psEnc" style="margin-top:8px">Guardar encabezado</button>
@@ -1176,13 +1192,21 @@ function psPinta(){
       <select id="psAct" size="6" style="height:auto"></select>
       <div class="row"><div><label for="psUb">Ubicación (opcional)</label><input id="psUb" placeholder="Piso 2, fachada…"></div><div><label for="psIt">Ref. original (opcional)</label><input id="psIt" placeholder="N.º en el documento de quien elaboró"></div></div>
       <div class="row"><div><label for="psCa">Cantidad</label><input id="psCa" inputmode="decimal"></div><div><label for="psVu">Valor unitario (sin IVA)</label><input id="psVu" inputmode="decimal"></div></div>
-      <button class="btn" id="psAdd" style="margin-top:8px">Agregar al presupuesto</button>` : (p ? '<p class="muted" style="font-size:12.5px">Las revisiones anteriores no se modifican.</p>' : '')}
+      <button class="btn" id="psAdd" style="margin-top:8px">Agregar al presupuesto</button>` : (p ? '<p class="muted" style="font-size:12.5px">Las versiones aprobadas no se modifican; para cambiar, cree una versión nueva.</p>' : '')}
     <div id="psAMsg"></div></details>`;
   if(adm){
-    $('psNueva').onclick = async () => {
-      const ob = prompt(p ? `Se creará la REV ${d.ultima+1} copiando la REV ${d.ultima}. Las revisiones anteriores quedan como historia.\n\nMotivo u observación de la nueva revisión:` : 'Observación del presupuesto (p. ej. alcance, área construida):');
-      if(ob === null) return;
-      const { error } = await sb.rpc('pg_presupuesto_admin', { p:{ accion:'nueva_revision', obra_id:d.obra_id, observacion:ob, copiar:true } });
+    if($('psNueva')) $('psNueva').onclick = async () => {
+      const det = $('psMotD').value.trim(), mot = p ? ($('psMot').value + (det ? ': ' + det : '')) : null;
+      if(p && $('psMot').value === 'Otro' && !det) return msg($('psAMsg'), 'Escriba el detalle del motivo.');
+      if(!confirm(p ? `Se creará la Versión ${d.ultima+1} en borrador, copiando la Versión ${d.ultima}.\n\nMotivo: ${mot}` : 'Se creará la Versión 1 en borrador.')) return;
+      const { error } = await sb.rpc('pg_presupuesto_admin', { p:{ accion:'nueva_version', obra_id:d.obra_id, motivo:mot, observacion: p ? null : det } });
+      if(error) return msg($('psAMsg'), limpiaErr(error));
+      psCarga(d.obra_id);
+    };
+    if($('psApr')) $('psApr').onclick = async () => {
+      const lb = !!$('psLB')?.checked;
+      if(!confirm(`¿Aprobar la Versión ${p.revision}${lb?' como LÍNEA BASE de la obra':''}? Después no se puede modificar.`)) return;
+      const { error } = await sb.rpc('pg_presupuesto_admin', { p:{ accion:'aprobar', presupuesto_id:p.id, linea_base:lb } });
       if(error) return msg($('psAMsg'), limpiaErr(error));
       psCarga(d.obra_id);
     };
@@ -1212,7 +1236,7 @@ function psPinta(){
     return `<section class="card caja ps-cap"><div class="caja-h"><b>${esc(c.c)} · ${esc(c.n)}</b><span style="color:#cfe3d8;font-size:13px">${fmt(st)}${vig && sc ? ' · contratado ' + fmt(sc) : ''}</span></div>
       <div class="caja-b"><table class="pr-tab ps-tab"><thead><tr><th>Ítem</th><th>Actividad</th><th>Und.</th><th class="n">Cantidad</th><th class="n">V. unitario</th><th class="n">Valor</th>${vig?'<th class="n">Contratado</th><th class="n">Ejecutado</th>':''}${ed?'<th></th>':''}</tr></thead><tbody>
       ${c.l.map(i => { const sobre = vig && Number(i.contratado) > Number(i.valor);
-        return `<tr data-id="${i.id}"><td style="white-space:nowrap"><b>${esc(i.numero)}</b></td><td>${esc(i.descripcion)}${i.ubicacion?` <span class="muted">· ${esc(i.ubicacion)}</span>`:''}${i.adicional?'<span class="ps-ad">adicional</span>':''}<div class="muted" style="font-size:11.5px">catálogo ${esc(i.actividad)}${i.item?` · ref. original ${esc(i.item)}`:''}</div>${i.observacion?`<div class="muted" style="font-size:11.5px">${esc(i.observacion)}</div>`:''}</td>
+        return `<tr data-id="${i.id}"><td style="white-space:nowrap"><b>${esc(i.numero)}</b></td><td>${esc(i.descripcion)}${i.ubicacion?` <span class="muted">· ${esc(i.ubicacion)}</span>`:''}${i.adicional?'<span class="ps-ad">adicional</span>':''}<div class="muted" style="font-size:11.5px">catálogo ${esc(i.actividad)}${i.clase?` · ${esc(i.clase)}`:''}${i.item?` · ref. original ${esc(i.item)}`:''}</div>${i.observacion?`<div class="muted" style="font-size:11.5px">${esc(i.observacion)}</div>`:''}</td>
           <td>${esc(i.unidad||'')}</td>
           <td class="n">${ed ? `<input class="ps-q psC" inputmode="decimal" value="${psCant(i.cantidad)}">` : psCant(i.cantidad)}</td>
           <td class="n">${ed ? `<input class="psV" inputmode="decimal" value="${psCant(i.valor_unitario)}">` : fmt(i.valor_unitario).replace(' COP','')}</td>
@@ -1232,7 +1256,7 @@ function psPinta(){
     };
     tr.querySelector('.psC').onchange = guarda; tr.querySelector('.psV').onchange = guarda;
     tr.querySelector('.psQ').onclick = async () => {
-      if(!confirm(`¿Quitar «${it.descripcion}» de la REV ${PS.presupuesto.revision}?`)) return;
+      if(!confirm(`¿Quitar «${it.descripcion}» de la Versión ${PS.presupuesto.revision}?`)) return;
       const { error } = await sb.rpc('pg_presupuesto_admin', { p:{ accion:'item_quitar', presupuesto_id:PS.presupuesto.id, id } });
       if(error) return msg($('psMsg'), limpiaErr(error)); psCarga(PS.obra_id);
     };
@@ -2448,7 +2472,7 @@ function pintaActCap(){
     if(!l.length && !(adm && !q)) return '';
     n += l.length;
     return `<details class="caja" style="margin-top:8px" ${q?'open':''}><summary class="caja-h" style="padding:8px 12px;cursor:pointer"><b>${esc(c.codigo)} · ${esc(c.nombre)}</b> <span class="muted">(${l.length})</span></summary>
-      <div class="caja-b" style="padding:4px 12px 8px">${adm?`<div style="font-size:13px"><button class="link cpEd" data-id="${c.id}">Renombrar capítulo</button>${l.length?'':` · <button class="link cpIn" data-id="${c.id}">Inactivar</button>`}<div class="acF"></div></div>`:''}${l.map(a => `<div style="padding:5px 0;border-bottom:1px solid var(--line);font-size:14px"><b>${esc(a.codigo)}</b> · ${esc(a.descripcion)} <span class="muted">(${esc(a.unidad)})</span>${adm?` <button class="link acEd" data-id="${a.id}">Editar</button>`:''}<div class="acF"></div></div>`).join('')}
+      <div class="caja-b" style="padding:4px 12px 8px">${adm?`<div style="font-size:13px"><button class="link cpEd" data-id="${c.id}">Renombrar capítulo</button>${l.length?'':` · <button class="link cpIn" data-id="${c.id}">Inactivar</button>`}<div class="acF"></div></div>`:''}${l.map(a => `<div style="padding:5px 0;border-bottom:1px solid var(--line);font-size:14px"><b>${esc(a.codigo)}</b> · ${esc(a.descripcion)} <span class="muted">(${esc(a.unidad)})</span>${claseN(a.clase_id)?` <span class="chip ok" style="font-size:10.5px">${esc(claseN(a.clase_id))}</span>`:''}${adm?` <button class="link acEd" data-id="${a.id}">Editar</button>`:''}<div class="acF"></div></div>`).join('')}
       ${adm?`<button class="link acNu" data-cap="${c.id}" style="margin-top:6px">+ Agregar actividad</button><div class="acF"></div>`:''}</div></details>`;
   }).join('');
   const conAct = caps.filter(c => acts.some(a => String(a.capitulo_id)===String(c.id))).length;
@@ -2466,6 +2490,7 @@ function pintaActCap(){
   $('acLista').querySelectorAll('.acNu').forEach(b => b.onclick = () => editorAct(b.nextElementSibling, { capitulo_id:Number(b.dataset.cap) }));
   $('acLista').querySelectorAll('.acEd').forEach(b => b.onclick = () => editorAct(b.nextElementSibling, acts.find(a => a.id===Number(b.dataset.id))));
 }
+const claseN = id => ((OCAT?.clases||[]).find(k => k.id === id) || {}).nombre || '';
 // Agregar, corregir o mover una actividad (solo administrador; pg_actividad_admin)
 function editorAct(cont, a){
   $('acLista').querySelectorAll('.acF').forEach(x => x.innerHTML = '');
@@ -2474,14 +2499,17 @@ function editorAct(cont, a){
     ${a.id?`<label>Capítulo</label><select class="eCap">${optCaps}</select>`:''}
     <label>Descripción</label><input class="eDesc" maxlength="200" value="${esc(a.descripcion||'')}">
     <label>Unidad</label><select class="eUni">${optUni()}</select>
+    <label>Clase (para sumar a lo ancho de los capítulos, p. ej. todo lo de escombros)</label><select class="eCla"><option value="">Sin clase</option>${(OCAT?.clases||[]).map(k => `<option value="${k.id}" ${k.id===a.clase_id?'selected':''}>${esc(k.nombre)}</option>`).join('')}</select>
     <div class="eMsg"></div>
     <div class="row" style="margin-top:8px"><button class="btn eOk">${a.id?'Guardar':'Agregar'}</button><button class="btn2 eNo">Cancelar</button></div></div>`;
   if(a.unidad) cont.querySelector('.eUni').value = a.unidad;
   cont.querySelector('.eNo').onclick = () => cont.innerHTML = '';
   cont.querySelector('.eDesc').focus();
   cont.querySelector('.eOk').onclick = async () => {
+    const cla = cont.querySelector('.eCla').value;
     const p = { accion: a.id?'editar':'crear', id:a.id, capitulo_id: a.id ? Number(cont.querySelector('.eCap').value) : a.capitulo_id,
-      descripcion: cont.querySelector('.eDesc').value, unidad: cont.querySelector('.eUni').value };
+      descripcion: cont.querySelector('.eDesc').value, unidad: cont.querySelector('.eUni').value, clase_id: cla };
+    if(a.id && String(cla) !== String(a.clase_id ?? '')){ const r = await sb.rpc('pg_actividad_admin', { p:{ accion:'clase', id:a.id, clase_id:cla } }); if(r.error) return msg(cont.querySelector('.eMsg'), limpiaErr(r.error)); }
     if(a.id && String(p.capitulo_id)!==String(a.capitulo_id) && !confirm('La actividad cambia de capítulo y recibe un código nuevo. Si ya está en un contrato, la anterior se conserva allí como reemplazada. ¿Continuar?')) return;
     const b = cont.querySelector('.eOk'); b.disabled = true;
     const { data, error } = await sb.rpc('pg_actividad_admin', { p });
