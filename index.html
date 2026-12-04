@@ -80,6 +80,17 @@
 .sTp{border:2px solid transparent;transition:background .15s,border-color .15s}
 .sTp.on{background:var(--brand);color:#fff;border-color:#fff;box-shadow:0 0 0 2px var(--brand)}
 .sTp.on::before{content:"✓ "}
+  /* Celular (Luis 2026-12-04): las tablas anchas se ven como tarjetas, una por fila, con el título de cada columna */
+  @media (max-width:640px){
+    table.mtab,table.mtab tbody,table.mtab tfoot,table.mtab tr,table.mtab td{display:block;width:100%}
+    table.mtab thead,table.mtab tr.mhead{display:none}
+    table.mtab tr{border:1px solid var(--line)!important;border-radius:10px;padding:8px 12px;margin:8px 0;background:var(--field)}
+    table.mtab td{border:0!important;padding:3px 0!important;text-align:left!important;white-space:normal!important}
+    table.mtab td:empty{display:none}
+    table.mtab td[data-label]::before{content:attr(data-label);display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;margin-top:2px}
+    table.mtab select{min-width:0!important;width:100%}
+    main div[style*="overflow-x:auto"]{overflow-x:visible!important}
+  }
   /* Computador (decisión de Luis 2026-12-03): menú lateral, contenido ancho, tarjetas en dos columnas. En el celular no cambia nada. */
   @media (min-width:1024px){
     main{max-width:1760px;padding:16px 18px}
@@ -470,18 +481,6 @@
     <!-- Soportes de egresos (captura.documento_entrante; decisión de Luis 2026-12-02: reemplaza «Subir soporte» y la Bandeja) -->
     <div id="pSop" class="hide">
       <div id="sRevW" class="card hide"><h2 id="sRevT">Soportes por revisar</h2><div id="sRevL" class="muted"></div></div>
-      <div id="rcW" class="card hide">
-        <h2>Clasificar gastos históricos sin capítulo</h2>
-        <label for="rcObra">Obra</label><select id="rcObra"></select>
-        <div class="muted" style="font-size:13px">Cada proveedor trae un capítulo sugerido. Cambie los que no correspondan; si un proveedor vendió para varios capítulos, abra «Ver y separar facturas» y asigne cada factura. Luego pulse «Aplicar». Solo cambia la clasificación: los valores y los pagos no se tocan, y el total del proyecto se verifica antes y después.</div>
-        <div id="rcRes" style="margin:10px 0;font-weight:600"></div>
-        <div style="overflow-x:auto"><table id="rcTab" style="width:100%;border-collapse:collapse;font-size:13.5px"></table></div>
-        <div id="rcMsg"></div>
-        <button class="btn" id="rcAplicar" style="margin-top:10px">Aplicar capítulos</button>
-      </div>
-      <div id="fcW" class="card hide"><h2 id="fcT">Facturas por clasificar</h2>
-        <div class="muted" style="font-size:12.5px">Facturas electrónicas que llegaron al correo y el sistema no pudo clasificar solo (proveedor nuevo, primera factura o datos que no cuadran).</div>
-        <div id="fcL"></div></div>
       <div class="card">
         <h2>Subir soporte</h2>
         <div class="muted" style="font-size:12.5px">Factura, cuenta de cobro o recibo de un gasto. El administrador lo revisa y con eso nacen la cuenta por pagar y, si ya se pagó, el comprobante de egreso.</div>
@@ -500,6 +499,20 @@
         <button class="btn" id="sSubir" style="margin-top:10px">Subir soporte</button>
       </div>
       <div class="card"><h2>Mis soportes</h2><div id="sMios" class="muted">Cargando…</div></div>
+      <div id="rcW" class="card hide">
+        <h2>Clasificar gastos históricos sin capítulo</h2>
+        <details id="rcDet"><summary id="rcSum">Ver la lista</summary>
+        <label for="rcObra">Obra</label><select id="rcObra"></select>
+        <div class="muted" style="font-size:13px">Cada proveedor trae un capítulo sugerido. Cambie los que no correspondan; si un proveedor vendió para varios capítulos, abra «Ver y separar facturas» y asigne cada factura. Luego pulse «Aplicar». Solo cambia la clasificación: los valores y los pagos no se tocan, y el total del proyecto se verifica antes y después.</div>
+        <div id="rcRes" style="margin:10px 0;font-weight:600"></div>
+        <div style="overflow-x:auto"><table id="rcTab" style="width:100%;border-collapse:collapse;font-size:13.5px"></table></div>
+        <div id="rcMsg"></div>
+        <button class="btn" id="rcAplicar" style="margin-top:10px">Aplicar capítulos</button>
+        </details>
+      </div>
+      <div id="fcW" class="card hide"><h2 id="fcT">Facturas por clasificar</h2>
+        <div class="muted" style="font-size:12.5px">Facturas electrónicas que llegaron al correo y el sistema no pudo clasificar solo (proveedor nuevo, primera factura o datos que no cuadran).</div>
+        <div id="fcL"></div></div>
     </div>
 
     <!-- Crear terceros (maestros.tercero; decisión de Luis 2026-12-02) -->
@@ -604,7 +617,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-03 · 9:00 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 10:40 a. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -1080,6 +1093,7 @@ async function cargaReclasifObras(){
   if(error || !data.length){ show($('rcW'), false); return; }
   const sel = $('rcObra').value;
   $('rcObra').innerHTML = data.map(o => `<option value="${o.id}">${esc(o.n)} · ${Number(o.pendientes)} sin capítulo</option>`).join('');
+  $('rcSum').textContent = 'Ver la lista (' + data.reduce((t,o) => t + Number(o.pendientes||0), 0).toLocaleString('es-CO').replace(/,/g,'.') + ' gastos sin capítulo)';
   if(sel && data.some(o => String(o.id)===sel)) $('rcObra').value = sel;
   $('rcObra').onchange = () => cargaReclasif(Number($('rcObra').value));
   cargaReclasif(Number($('rcObra').value));
@@ -2945,6 +2959,20 @@ async function cargaAlertas(){
 }
 
 // ---------- Arranque ----------
+// Celular (Luis 2026-12-04): a cada tabla con encabezado se le marcan las columnas para verla como tarjetas
+function etiquetaTablas(){
+  document.querySelectorAll('#vApp table').forEach(t => {
+    const h = t.tHead?.rows[0] || [...t.rows].find(r => r.querySelector('th') && !r.querySelector('td'));
+    if(!h || h.cells.length < 3) return;
+    const nombres = []; let i = 0;
+    [...h.cells].forEach(c => { for(let k=0;k<(c.colSpan||1);k++) nombres[i++] = c.textContent.trim(); });
+    t.classList.add('mtab'); if(!t.tHead) h.classList.add('mhead');
+    [...t.rows].forEach(r => { if(r===h || r.parentElement?.tagName==='THEAD') return;
+      let j = 0; [...r.cells].forEach(c => { if((c.colSpan||1)===1 && nombres[j] && !c.dataset.label) c.dataset.label = nombres[j]; j += c.colSpan||1; }); });
+  });
+}
+let ET = null;
+new MutationObserver(() => { clearTimeout(ET); ET = setTimeout(etiquetaTablas, 60); }).observe(document.getElementById('vApp'), { childList:true, subtree:true });
 sb.auth.onAuthStateChange((ev, ses) => { if(ev==='SIGNED_IN' && ses && !CTX) iniciar(); });
 (async () => {
   const c = store.getItem('rc_correo'); if(c) $('correo').value = c;
