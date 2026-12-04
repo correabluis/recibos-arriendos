@@ -345,6 +345,10 @@
           <div class="muted" style="font-size:12px;margin-top:8px">Las facturas de contado no traen vencimiento: se tratan como vencidas desde la fecha de la factura. Valores en pesos colombianos.</div>
         </div>
       </section>
+      <section class="caja pr-sec hide" id="cxReeSec">
+        <div class="caja-h pr-h"><b style="color:#fff">Reembolsos a socios</b><span class="pr-s">Gastos de la sociedad que un socio pagó con su plata: el proveedor ya está pagado; la sociedad le debe el reembolso al socio</span></div>
+        <div class="caja-b"><div style="overflow-x:auto" id="cxRee"></div></div>
+      </section>
       <section class="caja pr-sec hide" id="cxNomSec">
         <div class="caja-h pr-h"><b style="color:#fff">Nómina por pagar</b><span class="pr-s">Salarios netos causados y no pagados, por empleado (los abonos se aplican a la nómina más antigua)</span></div>
         <div class="caja-b"><div style="overflow-x:auto" id="cxNom"></div></div>
@@ -565,7 +569,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-03 · 7:50 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-03 · 8:00 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -2637,6 +2641,14 @@ function cxPinta(){
         ${admin?`<br><button class="btn2 cxPag" data-id="${d.id}" style="padding:5px 10px;margin-top:4px;font-size:12.5px">Pagar</button>`:''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No hay cuentas por pagar en esta selección.</td></tr>'}
     </tbody><tfoot><tr class="pr-tot"><td colspan="7">Total ${L.length} ${L.length===1?'cuenta':'cuentas'}</td><td class="n">${fmt(sum(L))}</td><td></td></tr></tfoot></table>`;
   $('cxTab').querySelectorAll('.cxPag').forEach(b => b.onclick = () => cxPagar(Number(b.dataset.id)));
+  const R = CXD.reembolsos||[];
+  show($('cxReeSec'), admin && R.length > 0);
+  $('cxRee').innerHTML = R.length ? `<table class="pr-tab"><thead><tr><th>Fecha</th><th>Socio</th><th>Gasto que pagó</th><th>Sociedad</th><th class="n">Por reembolsar</th><th></th></tr></thead><tbody>
+    ${R.map(r => `<tr><td style="white-space:nowrap">${fecha(r.fecha)}</td><td><b>${esc(r.socio)}</b></td>
+      <td style="font-size:12.5px">${esc(r.pagado_a||'')}${r.ce?' <span class="muted">· '+esc(r.ce)+' (pagado)</span>':''}</td><td style="font-size:12.5px">${esc(r.soc_n)}</td>
+      <td class="n" style="font-weight:700">${fmt(r.saldo)}</td><td><button class="btn2 cxPag" data-id="${r.id}" style="padding:5px 10px;font-size:12.5px">Reembolsar</button></td></tr>`).join('')}
+    </tbody><tfoot><tr class="pr-tot"><td colspan="4">Total por reembolsar</td><td class="n">${fmt(R.reduce((a,r)=>a+Number(r.saldo),0))}</td><td></td></tr></tfoot></table>` : '';
+  $('cxRee').querySelectorAll('.cxPag').forEach(b => b.onclick = () => cxPagar(Number(b.dataset.id)));
   const N = CXD.nomina||[];
   show($('cxNomSec'), admin && N.length > 0);
   $('cxNom').innerHTML = N.length ? `<table class="pr-tab"><thead><tr><th>Empleado</th><th>Sociedad</th><th>Meses con saldo</th><th class="n">Saldo por pagar</th></tr></thead><tbody>
