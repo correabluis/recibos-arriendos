@@ -663,7 +663,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 2:15 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 2:25 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -754,8 +754,10 @@ $('salir').onclick = async () => { await sb.auth.signOut(); location.reload(); }
 // Formularios por usuario (Luis 2026-12-04): el administrador escoge en Usuarios qué pantallas ve cada persona.
 const FORM_TAB = { registrar_ingreso:'tRec', consultar_ingresos:'tList', efectivo_entregar:'tCaja', registrar_egreso:'tPag', cuentas_por_pagar:'tCxp', soportes:'tSop',
   proyectos:'tPro', presupuestos:'tPre', aportes_socios:'tSoc', cortes_obra:'tCor', comprobantes:'tCom', proveedores:'tPrv', alertas:'tAle', terceros:'tTer', usuarios:'tUsu' };
+let MIS_FORMS = null;
 async function aplicaFormularios(inicial){
   const { data, error } = await sb.rpc('pg_mis_formularios');
+  if(!error && data) MIS_FORMS = new Set(data.rol === 'admin' ? ['*'] : (data.formularios||[]));
   if(error || !data || data.rol === 'admin') return;
   const mios = new Set((data.formularios||[]).map(f => FORM_TAB[f]).filter(Boolean));
   Object.values(FORM_TAB).forEach(t => show($(t), mios.has(t)));
@@ -3308,9 +3310,11 @@ async function ckCarga(){
   });
 }
 function pintaContratosAdmin(){
-  show($('cContratos'), CCTX?.rol==='admin');
-  if(CCTX?.rol==='admin') ckCarga();
-  if(CCTX?.rol!=='admin' || $('nkObra').options.length) return;
+  // Contratos de obra: el administrador y quien tenga el formulario «contratos_obra» (Luis 2026-12-04)
+  const puede = CCTX?.rol==='admin' || !!(MIS_FORMS && (MIS_FORMS.has('*') || MIS_FORMS.has('contratos_obra')));
+  show($('cContratos'), puede);
+  if(puede) ckCarga();
+  if(!puede || $('nkObra').options.length) return;
   $('nkObra').innerHTML = (OCAT.obras||[]).map(o => `<option value="${o.id}">${esc(o.codigo)} · ${esc(o.nombre)} · ${esc(o.sociedad)}</option>`).join('');
   $('nkBusca').oninput = pintaTerceros; pintaTerceros();
   $('nkFir').value = $('nkIni').value = hoyCO();
