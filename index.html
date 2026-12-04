@@ -1323,9 +1323,16 @@ function itPinta(){
       its.map(i => `<label class="rcL${i.capitulo_id?' rcSet':''}"><input type="checkbox" class="itChk" data-i="${i.id}"${ITSEL.has(i.id)?' checked':''}>
         <span class="rcLi"><span>${esc(i.descripcion)}<span class="muted" style="font-size:12px"> · ${Number(i.cantidad).toLocaleString('es-CO')} ${esc(i.unidad||'')} × ${fmt(i.valor_unitario)}</span></span>
           <b class="rcTot">${fmt(i.base)}</b>
-          <select class="rcLin itSel" data-i="${i.id}"><option value="">Sin asignar</option>${opts}</select></span></label>`).join('');
+          <select class="rcLin itSel" data-i="${i.id}"><option value="">Sin asignar</option>${opts}</select></span></label>
+        <div class="muted" style="font-size:12px;margin:-2px 0 6px 30px">${i.porcentaje ? `Parte de un reparto (${Number(i.porcentaje).toLocaleString('es-CO')} %) · <button type="button" class="link itDes" data-i="${i.id}" style="font-size:12px;padding:0">Deshacer reparto</button>` : `<button type="button" class="link itRep" data-i="${i.id}" style="font-size:12px;padding:0">Repartir entre capítulos</button> <span title="Solo para casos especiales: el equipo compartido va en una sola línea">(casos especiales)</span>`}</div><div class="itRepF" data-i="${i.id}"></div>`).join('');
   });
   $('itL').innerHTML = html || '<p class="muted">Ningún ítem con ese filtro.</p>';
+  $('itL').querySelectorAll('.itRep').forEach(b => b.onclick = () => itRepForm(vis.find(i => String(i.id)===b.dataset.i), opts));
+  $('itL').querySelectorAll('.itDes').forEach(b => b.onclick = async () => {
+    if(!confirm('¿Deshacer el reparto? La línea vuelve a quedar entera, con el capítulo de la primera parte.')) return;
+    const { data, error } = await sb.rpc('pg_items_obra_repartir', { p:{ id:Number(b.dataset.i), accion:'deshacer' } });
+    if(error) return msg($('itMsg'), limpiaErr(error)); msg($('itMsg'), data.mensaje, true); itCarga();
+  });
   $('itL').querySelectorAll('.itSel').forEach(x => { const it = vis.find(i => String(i.id)===x.dataset.i); x.value = it.capitulo_id ?? '';
     x.onchange = () => itGuardar([Number(x.dataset.i)], x.value ? Number(x.value) : null); });
   const chks = [...$('itL').querySelectorAll('.itChk')]; let ult = null;
@@ -1333,6 +1340,29 @@ function itPinta(){
     if(ev.shiftKey && ult !== null){ const [d,h] = [Math.min(ult,k), Math.max(ult,k)]; for(let j=d;j<=h;j++){ chks[j].checked = c.checked; } }
     ult = k; chks.forEach(x => x.checked ? ITSEL.add(Number(x.dataset.i)) : ITSEL.delete(Number(x.dataset.i))); itCuenta(vis); }));
   itCuenta(vis);
+}
+// Repartir una línea de factura entre capítulos por porcentajes (casos especiales; regla aprobada 2026-12-04)
+function itRepForm(it, opts){
+  $('itL').querySelectorAll('.itRepF').forEach(x => x.innerHTML = '');
+  const cont = $('itL').querySelector(`.itRepF[data-i="${it.id}"]`);
+  const fila = () => `<div class="row psRf" style="align-items:end"><div><select class="rfCap"><option value="">Capítulo…</option>${opts}</select></div><div style="max-width:110px"><input class="rfPct" inputmode="decimal" placeholder="%"></div></div>`;
+  cont.innerHTML = `<div class="caja" style="margin:4px 0 10px"><div class="caja-h"><b style="color:#fff">Repartir ${esc(it.descripcion)} · ${fmt(it.base)}</b></div><div class="caja-b">
+    <div class="muted" style="font-size:12.5px">Use esto solo cuando a la obra le importe ver el reparto. El equipo compartido normal va en una sola línea.</div>
+    <div class="rfL">${fila()}${fila()}</div>
+    <button type="button" class="link rfMas">+ Otro capítulo</button><div class="rfSum muted" style="font-size:12.5px"></div><div class="rfMsg"></div>
+    <div class="row" style="margin-top:8px"><button type="button" class="btn rfOk">Repartir</button><button type="button" class="btn2 rfNo">Cancelar</button></div></div></div>`;
+  const q = sel => cont.querySelector(sel), pcts = () => [...cont.querySelectorAll('.rfPct')].map(x => Number(String(x.value).replace(',','.'))||0);
+  const suma = () => { const t = pcts().reduce((a,b)=>a+b,0); q('.rfSum').innerHTML = `Suma: <b style="color:${Math.abs(t-100)<0.01?'var(--brandtx)':'var(--warn)'}">${t.toLocaleString('es-CO')} %</b> (debe dar 100 %)`; };
+  cont.addEventListener('input', suma); suma();
+  q('.rfMas').onclick = () => { if(cont.querySelectorAll('.psRf').length < 6){ q('.rfL').insertAdjacentHTML('beforeend', fila()); } };
+  q('.rfNo').onclick = () => cont.innerHTML = '';
+  q('.rfOk').onclick = async () => {
+    const partes = [...cont.querySelectorAll('.psRf')].map(r => ({ capitulo_id:Number(r.querySelector('.rfCap').value)||null, porcentaje:Number(String(r.querySelector('.rfPct').value).replace(',','.'))||0 })).filter(x => x.capitulo_id || x.porcentaje);
+    if(partes.some(x => !x.capitulo_id)) return msg(q('.rfMsg'), 'Escoja el capítulo de cada parte.');
+    const { data, error } = await sb.rpc('pg_items_obra_repartir', { p:{ id:it.id, partes } });
+    if(error) return msg(q('.rfMsg'), limpiaErr(error));
+    msg($('itMsg'), data.mensaje, true); itCarga();
+  };
 }
 function itCuenta(vis){
   const n = vis.filter(i => ITSEL.has(i.id)).length, v = vis.filter(i => ITSEL.has(i.id)).reduce((t,i)=>t+Number(i.base),0);
