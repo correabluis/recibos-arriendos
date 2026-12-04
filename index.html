@@ -1368,10 +1368,9 @@ function itPinta(){
   const cap = id => (IT.capitulos||[]).find(c => c.id===id);
   const vis = itVisibles(), todos = itTodos(), opts = (IT.capitulos||[]).map(c => `<option value="${c.id}">${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('');
   const p = (IT.proveedores||[]).find(x => String(x.id)===$('itProv').value) || {};
-  const porCap = {}; todos.forEach(i => { const k = cap(i.capitulo_id)?.codigo || 'Sin asignar'; porCap[k] = (porCap[k]||0) + Number(i.base_neta); });
-  const totF = Number(p.total||0), pag = Number(p.pagado_excel||0);
-  $('itRes').innerHTML = `<b>Facturas: ${fmt(totF)}</b> · Pagado según el Excel: ${fmt(pag)}${Math.abs(pag-totF)>1000?` · <span style="color:var(--warn)">Diferencia ${fmt(pag-totF)}: faltan facturas o hay anticipos sin legalizar</span>`:''}
-    <div class="muted" style="font-size:12.5px;margin-top:2px">Base sin IVA por capítulo: ${Object.entries(porCap).sort((a,b)=>b[1]-a[1]).map(([k,v]) => `${esc(k)} ${fmt(v)}`).join(' · ')}</div>`;
+  // Totales, diferencia y base por capítulo vienen calculados de la base (pg_items_obra); aquí solo se muestran.
+  $('itRes').innerHTML = `<b>Facturas: ${fmt(p.total||0)}</b> · Pagado: ${fmt(p.pagado_excel||0)}${Number(p.diferencia) ? ` · <span style="color:var(--warn)">Diferencia ${fmt(p.diferencia)}: faltan facturas o hay anticipos sin legalizar</span>`:''}
+    <div class="muted" style="font-size:12.5px;margin-top:2px">Base sin IVA por capítulo: ${(p.por_capitulo||[]).map(x => `${esc(x.codigo)} ${fmt(x.base)}`).join(' · ')}</div>`;
   let html = '';
   (IT.facturas||[]).filter(f => String(f.tercero_id)===$('itProv').value).forEach(f => {
     const its = vis.filter(i => i.f.id===f.id); if(!its.length) return;
@@ -1430,10 +1429,9 @@ async function itGuardar(ids, capId){
   const { data, error } = await sb.rpc('pg_items_obra_asignar', { p_items: ids.map(id => ({ id, capitulo_id: capId })) });
   $('itMasB').disabled = false;
   if(error) return msg($('itMsg'), limpiaErr(error));
-  ids.forEach(id => { (IT.facturas||[]).forEach(f => (f.items||[]).forEach(i => { if(i.id===id) i.capitulo_id = capId; })); ITSEL.delete(id); });
-  const p = (IT.proveedores||[]).find(x => String(x.id)===$('itProv').value); if(p) p.pendientes = itTodos().filter(i => !i.capitulo_id).length;
+  ids.forEach(id => ITSEL.delete(id));
   msg($('itMsg'), `Guardado: ${data.asignados} ítem${data.asignados===1?'':'s'}.`, true); setTimeout(() => msg($('itMsg'),''), 2500);
-  itPinta();
+  await itCarga(); // los conteos y la base por capítulo se recalculan en la base
 }
 let RC = null, RCL = {}, RCLIN = {};
 async function cargaReclasifObras(){
@@ -3246,7 +3244,7 @@ async function pvConsulta(){
     </div>
     <h3 style="margin:14px 0 6px">Facturas del proveedor</h3>
     <div style="overflow-x:auto"><table class="pr-tab"><thead><tr><th>Fecha</th><th>Factura</th><th>Sociedad · Obra · Capítulo</th><th>Detalle</th><th class="n">Subtotal</th><th class="n">IVA</th><th class="n">Total</th><th>Pagada con</th><th></th></tr></thead><tbody>
-    ${F.map(f => { const pend = Number(f.total_neto) - Number(f.aplicado||0); return `<tr><td style="white-space:nowrap">${fecha(f.fecha)}</td><td>${f.tipo==='nota_credito'?'Nota crédito':'Factura'} ${esc(f.numero||'')}${f.cufe?`<br><span class="muted" style="font-size:11px" title="${esc(f.cufe)}">CUFE ${esc(f.cufe.slice(0,12))}…</span>`:''}</td>
+    ${F.map(f => { const pend = Number(f.pendiente||0); return `<tr><td style="white-space:nowrap">${fecha(f.fecha)}</td><td>${f.tipo==='nota_credito'?'Nota crédito':'Factura'} ${esc(f.numero||'')}${f.cufe?`<br><span class="muted" style="font-size:11px" title="${esc(f.cufe)}">CUFE ${esc(f.cufe.slice(0,12))}…</span>`:''}</td>
       <td style="font-size:12.5px">${esc(f.soc)}${f.obra?' · '+esc(f.obra):''}${f.cap?' · '+esc(f.cap):' · <span style="color:#e0a75e">sin capítulo</span>'}</td><td style="font-size:12.5px;max-width:240px">${esc(f.items||'')}</td>
       <td class="n">${fmt(f.subtotal_neto)}</td><td class="n">${fmt(f.iva_neto)}</td><td class="n">${fmt(f.total_neto)}</td>
       <td style="font-size:12px;white-space:nowrap">${(f.cruce||[]).map(x => `<span style="${x.estado==='propuesta'?'font-style:italic;opacity:.8':''}" title="${x.estado==='propuesta'?'Propuesto por el sistema':'Confirmado'} · ${esc(({exacta:'valor igual',mismo_dia:'pagos del mismo día',aproximada:'valor cercano',anticipo:'anticipo',pago_posterior:'pago posterior',manual:'manual'})[x.regla]||x.regla)}">${esc(x.codigo||'Pago')} ${fecha(x.fecha)}: ${fmt(x.valor)}</span>`).join('<br>')}${pend > 0 ? `${(f.cruce||[]).length?'<br>':''}<span style="color:#e0a75e;font-weight:600">Sin pagar: ${fmt(pend)}</span>` : ''}</td>
@@ -3259,7 +3257,7 @@ async function pvConsulta(){
     ${(data.por_sociedad||[]).length > 1 ? `<table class="pr-tab" style="margin-bottom:12px"><thead><tr><th>Sociedad</th><th class="n">Documentos</th><th class="n">Facturado</th><th class="n">Pagado</th><th class="n">Saldo</th></tr></thead><tbody>${data.por_sociedad.map(z => `<tr><td>${esc(z.n)}</td><td class="n">${z.docs}</td><td class="n">${fmt(z.facturado)}</td><td class="n">${fmt(z.pagado)}</td><td class="n">${fmt(z.saldo)}</td></tr>`).join('')}</tbody></table>` : ''}
     <div style="overflow-x:auto"><table class="pr-tab"><thead><tr><th>Fecha</th><th>Documento</th><th>Sociedad · Obra · Capítulo</th><th>Descripción</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Pagado</th><th class="n">Saldo</th><th>Pago</th><th></th></tr></thead><tbody>
     ${D.map(d => `<tr><td style="white-space:nowrap">${fecha(d.f)}</td><td>${esc(d.tipo_n||d.tipo)}${d.numero?'<br><span class="muted" style="font-size:12px">'+esc(d.numero)+'</span>':''}</td>
-      <td style="font-size:12.5px">${esc(d.soc)}${d.obra?' · '+esc(d.obra):''}${d.cap?' · '+esc(d.cap):''}</td><td style="font-size:12.5px;max-width:260px">${esc(d.descripcion||'')}${C && d.tipo==='historico' && Number(d.pagado) > Number(d.aplicado||0) ? `<br><span style="color:#e0a75e;font-size:12px">Sin factura: ${fmt(Number(d.pagado)-Number(d.aplicado||0))}</span>` : ''}</td>
+      <td style="font-size:12.5px">${esc(d.soc)}${d.obra?' · '+esc(d.obra):''}${d.cap?' · '+esc(d.cap):''}</td><td style="font-size:12.5px;max-width:260px">${esc(d.descripcion||'')}${C && Number(d.sin_factura) > 0 ? `<br><span style="color:#e0a75e;font-size:12px">Sin factura: ${fmt(d.sin_factura)}</span>` : ''}</td>
       <td class="n">${fmt(Number(d.subtotal)+Number(d.iva)+Number(d.impoconsumo))}</td><td class="n">${Number(d.ret)+Number(d.gar) ? fmt(Number(d.ret)+Number(d.gar)) : ''}</td><td class="n">${fmt(d.pagado)}</td>
       <td class="n" style="${Number(d.saldo)>0?'color:#e0a75e;font-weight:600':''}">${fmt(d.saldo)}</td><td>${pagosH(d)}</td>
       <td>${d.soporte_drive_id ? `<a href="https://drive.google.com/file/d/${encodeURIComponent(d.soporte_drive_id)}/view" target="_blank" rel="noopener" style="font-size:12px;white-space:nowrap">Documento ↗</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">Sin documentos con esos filtros.</td></tr>'}
