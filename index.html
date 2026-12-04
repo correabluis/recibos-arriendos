@@ -1368,14 +1368,14 @@ function itPinta(){
   const cap = id => (IT.capitulos||[]).find(c => c.id===id);
   const vis = itVisibles(), todos = itTodos(), opts = (IT.capitulos||[]).map(c => `<option value="${c.id}">${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('');
   const p = (IT.proveedores||[]).find(x => String(x.id)===$('itProv').value) || {};
-  const porCap = {}; todos.forEach(i => { const k = cap(i.capitulo_id)?.codigo || 'Sin asignar'; porCap[k] = (porCap[k]||0) + Number(i.base); });
+  const porCap = {}; todos.forEach(i => { const k = cap(i.capitulo_id)?.codigo || 'Sin asignar'; porCap[k] = (porCap[k]||0) + (i.f.tipo==='nota_credito' ? -1 : 1) * Number(i.base); });
   const totF = Number(p.total||0), pag = Number(p.pagado_excel||0);
   $('itRes').innerHTML = `<b>Facturas: ${fmt(totF)}</b> · Pagado según el Excel: ${fmt(pag)}${Math.abs(pag-totF)>1000?` · <span style="color:var(--warn)">Diferencia ${fmt(pag-totF)}: faltan facturas o hay anticipos sin legalizar</span>`:''}
     <div class="muted" style="font-size:12.5px;margin-top:2px">Base sin IVA por capítulo: ${Object.entries(porCap).sort((a,b)=>b[1]-a[1]).map(([k,v]) => `${esc(k)} ${fmt(v)}`).join(' · ')}</div>`;
   let html = '';
   (IT.facturas||[]).filter(f => String(f.tercero_id)===$('itProv').value).forEach(f => {
     const its = vis.filter(i => i.f.id===f.id); if(!its.length) return;
-    html += `<div class="itF"><b>${esc(f.numero)}</b> · ${fecha(f.fecha)} · ${fmt(f.total)}${f.drive_id?` · <a href="https://drive.google.com/file/d/${encodeURIComponent(f.drive_id)}/view" target="_blank" rel="noopener">Ver factura ↗</a>`:''}${f.observacion?`<div class="muted" style="font-size:12px">${esc(f.observacion)}</div>`:''}</div>` +
+    html += `<div class="itF"><b>${f.tipo==='nota_credito'?'Nota crédito ':''}${esc(f.numero)}</b> · ${fecha(f.fecha)} · ${f.tipo==='nota_credito'?'<span style="color:#e07a6e">−'+fmt(f.total)+' (resta)</span>':fmt(f.total)}${f.drive_id?` · <a href="https://drive.google.com/file/d/${encodeURIComponent(f.drive_id)}/view" target="_blank" rel="noopener">Ver factura ↗</a>`:''}${f.observacion?`<div class="muted" style="font-size:12px">${esc(f.observacion)}</div>`:''}</div>` +
       its.map(i => `<label class="rcL${i.capitulo_id?' rcSet':''}"><input type="checkbox" class="itChk" data-i="${i.id}"${ITSEL.has(i.id)?' checked':''}>
         <span class="rcLi"><span>${esc(i.descripcion)}<span class="muted" style="font-size:12px"> · ${Number(i.cantidad).toLocaleString('es-CO')} ${esc(i.unidad||'')} × ${fmt(i.valor_unitario)}</span></span>
           <b class="rcTot">${fmt(i.base)}</b>
