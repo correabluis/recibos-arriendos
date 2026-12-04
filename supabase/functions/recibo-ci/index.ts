@@ -4,7 +4,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import postgres from "npm:postgres@3.4.4";
 import { Buffer } from "node:buffer";
-import { generarPdf, generarPdfEntrega, puntos, unirSoportes } from "./pdf.ts";
+import { generarPdf, generarPdfEntrega, puntos, unirSoportes, usarTextos } from "./pdf.ts";
 import { archivarEnDrive, reemplazarEnDrive } from "./drive.ts";
 
 const CORS = {
@@ -17,7 +17,7 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 });
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
-const sinTildes = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w .,$-]/g, "").trim();
+const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w .,$-]/g, "").trim();
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const MES3 = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
@@ -65,6 +65,8 @@ Deno.serve(async (req) => {
     if (usr.rol !== "admin" && c.creado_por !== uid) return json({ error: "Sin permiso sobre este comprobante" }, 403);
 
     const [{ d }] = await sql`select tesoreria.fn_datos_recibo(${id}) as d`;
+    const [{ t: textosPdf }] = await sql`select tesoreria.fn_textos_pdf() as t`;
+    usarTextos(textosPdf);
     const [logo] = await sql`select logo, logo_mime from maestros.entidad_propia where codigo = ${d.titular.codigo}`;
     const soloComprobante = await generarPdf(d, logo?.logo ? { bytes: new Uint8Array(logo.logo), mime: logo.logo_mime || "image/jpeg" } : null);
     // Regla de Luis (2026-11-24): comprobante y soporte del banco en un mismo archivo
@@ -127,11 +129,13 @@ Deno.serve(async (req) => {
         const nombre = dest.tipo_persona === "juridica" ? dest.nombre_mostrar : (dest.primer_nombre || dest.nombre_mostrar).toLowerCase().replace(/^./, (x: string) => x.toUpperCase());
         const inm = (d.lineas?.[0]?.inmueble) || (d.contrato?.inmuebles || [])[0];
         const cubre = d.cobertura?.cubre || [];
-        let concepto = "canon de arrendamiento" + (inm ? ` del Inmueble ${inm.direccion}, Medellín` : "");
+        let concepto = String(textosPdf.conceptos.canon).toLowerCase() + (inm ? ` del Inmueble ${inm.direccion}, ${inm.municipio || textosPdf.textos.pdf_ciudad_expedicion}` : "");
         if (cubre.length) concepto += `, periodo ${cubre.map(periodoTexto).join(" y ")}`;
+        // Otro ingreso sin contrato (p. ej. un reintegro): el concepto es el de la línea, no un canon (2026-12-04)
+        if (!d.contrato?.codigo && d.lineas?.[0]) concepto = String(d.lineas[0].descripcion || textosPdf.conceptos[d.lineas[0].concepto] || "").replace(/^./, (x: string) => x.toLowerCase());
         // Aporte de socio (préstamo a la sociedad): el concepto es el de la línea, no un canon
         const lp = (d.lineas || []).find((l: { concepto?: string }) => l.concepto === "prestamo_socio");
-        if (lp) concepto = String(lp.descripcion || "préstamo del socio a la sociedad").replace(/^./, (x: string) => x.toLowerCase());
+        if (lp) concepto = String(lp.descripcion || textosPdf.conceptos.prestamo_socio || "").replace(/^./, (x: string) => x.toLowerCase());
         if (c.es_prueba) concepto = "PRUEBA (no válido): " + concepto;
         const region = String(key).match(/^b[km]_(\w+?)_/)?.[1] || params.bird_region || "us1";
         const r = await fetch(`https://${region}.platform.bird.com/v1/whatsapp/messages`, {
@@ -234,6 +238,7 @@ async function avisarAnulacion(id: number, c: any, d: any, url: string | undefin
 async function procesarEntrega(id: number, uid: string, usr: any, body: any) {
   if (!usr) return json({ error: "Usuario no autorizado" }, 403);
   const [{ d }] = await sql`select tesoreria.fn_datos_entrega(${id}) as d`;
+  usarTextos((await sql`select tesoreria.fn_textos_pdf() as t`)[0].t);
   if (!d) return json({ error: "Entrega no disponible" }, 404);
   if (usr.rol !== "admin" && d.entrega?.id !== usr.tercero_id) return json({ error: "Sin permiso sobre esta entrega" }, 403);
   const [t] = await sql`select confirmado_en from tesoreria.traslado where id = ${id}`;

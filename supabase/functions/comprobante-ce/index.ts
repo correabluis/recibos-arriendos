@@ -7,7 +7,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import postgres from "npm:postgres@3.4.4";
 import { Buffer } from "node:buffer";
-import { generarPdfEgreso, puntos, unirSoportes } from "./pdf.ts";
+import { generarPdfEgreso, puntos, unirSoportes, usarTextos } from "./pdf.ts";
 import { accessToken, archivarEnDrive, papelera } from "./drive.ts";
 
 const CORS = {
@@ -61,7 +61,7 @@ async function procesarEgreso(id: number, uid: string, usr: any, body: any) {
   if (!usr || usr.rol !== "admin") return json({ error: "Solo el administrador maneja comprobantes de egreso" }, 403);
   const [{ d }] = await sql`select tesoreria.fn_datos_egreso(${id}) as d`;
   if (!d) return json({ error: "Comprobante de egreso no disponible" }, 404);
-  d.aplicativo = (await sql`select valor from maestros.parametro_texto where clave = 'nombre_aplicativo'`)[0]?.valor ?? null;
+  usarTextos((await sql`select tesoreria.fn_textos_pdf() as t`)[0].t);
   const [logo] = await sql`select logo, logo_mime from maestros.entidad_propia where codigo = ${d.titular.codigo}`;
   const soloComprobante = await generarPdfEgreso(d, logo?.logo ? { bytes: new Uint8Array(logo.logo), mime: logo.logo_mime || "image/jpeg" } : null);
   const soportes = await sql`select contenido, mime, origen, nombre, creado_en from tesoreria.comprobante_soporte where comprobante_id = ${id} order by id`;
