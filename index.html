@@ -80,6 +80,17 @@
 .sTp{border:2px solid transparent;transition:background .15s,border-color .15s}
 .sTp.on{background:var(--brand);color:#fff;border-color:#fff;box-shadow:0 0 0 2px var(--brand)}
 .sTp.on::before{content:"✓ "}
+  /* Separar facturas por capítulo (Luis 2026-12-04): casilla a la izquierda y asignación en bloque */
+  .rcBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0 10px;position:sticky;top:64px;background:var(--card);z-index:2;border-bottom:1px solid var(--line)}
+  .rcBar .rcMas{flex:1 1 220px;width:auto;padding:8px}.rcBar .rcMasB{padding:9px 12px}.rcBar .rcCnt{flex-basis:100%;font-size:12.5px}
+  .rcTodas{display:flex;gap:6px;align-items:center;margin:0;color:var(--ink);font-size:13.5px}
+  .rcL{display:grid;grid-template-columns:28px 1fr;gap:8px;padding:8px 2px;margin:0;border-top:1px dashed var(--line);color:var(--ink);font-size:12.5px;cursor:pointer}
+  .rcL input[type=checkbox],.rcTodas input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--brand)}
+  .rcLi{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:start}.rcLi select{grid-column:1/-1;padding:5px;font-size:13px}
+  .rcTot{white-space:nowrap;font-variant-numeric:tabular-nums}
+  .rcL.rcSet .rcLin{border-color:var(--brand);color:var(--brandtx)}
+  .rcL:has(.rcChk:checked){background:var(--brand2);border-radius:8px}
+  @media (min-width:900px){ .rcLi{grid-template-columns:1fr auto 260px}.rcLi select{grid-column:auto} }
   /* Celular (Luis 2026-12-04): las tablas anchas se ven como tarjetas, una por fila, con el título de cada columna */
   @media (max-width:640px){
     table.mtab,table.mtab tbody,table.mtab tfoot,table.mtab tr,table.mtab td{display:block;width:100%}
@@ -617,7 +628,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 10:40 a. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 10:50 a. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -1133,12 +1144,33 @@ async function abreLineas(id, opts){
     if(error){ td.textContent = limpiaErr(error); return; }
     RCLIN[id] = data; RCL[id] = RCL[id] || {};
   }
-  td.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:12.5px">' + RCLIN[id].map(l => `
-    <tr style="border-top:1px dashed var(--line)"><td style="padding:4px 4px;white-space:nowrap">${esc(l.fecha)}</td>
-      <td>${l.numero?esc(l.numero)+' · ':''}${esc(l.descripcion||'')}${l.soporte?` · <a href="https://drive.google.com/file/d/${encodeURIComponent(l.soporte)}/view" target="_blank" rel="noopener" style="color:var(--brand)">Ver ↗</a>`:''}</td>
-      <td style="text-align:right;white-space:nowrap;padding:0 10px">${fmt(l.total)}</td>
-      <td><select class="rcLin" data-l="${l.linea_id}" style="min-width:190px;padding:4px"><option value="">Igual que el proveedor</option>${opts}</select></td></tr>`).join('') + '</table>';
-  td.querySelectorAll('.rcLin').forEach(x => { x.value = RCL[id][x.dataset.l] ?? ''; x.onchange = () => { if(x.value) RCL[id][x.dataset.l] = Number(x.value); else delete RCL[id][x.dataset.l]; resumenReclasif(); }; });
+  // Luis (2026-12-04): casillas a la izquierda para marcar varias facturas y asignarles un capítulo de una vez
+  td.innerHTML = `<div class="rcBar"><label class="rcTodas"><input type="checkbox" class="rcAll"> Todas</label>
+      <select class="rcMas"><option value="">Capítulo para las marcadas…</option><option value="0">Igual que el proveedor</option>${opts}</select>
+      <button type="button" class="btn2 rcMasB">Asignar a las marcadas</button><span class="muted rcCnt"></span></div>` +
+    RCLIN[id].map(l => `<label class="rcL"><input type="checkbox" class="rcChk" data-l="${l.linea_id}">
+      <span class="rcLi"><span>${esc(l.fecha)} · ${l.numero?esc(l.numero)+' · ':''}${esc(l.descripcion||'')}${l.soporte?` · <a href="https://drive.google.com/file/d/${encodeURIComponent(l.soporte)}/view" target="_blank" rel="noopener" style="color:var(--brand)">Ver ↗</a>`:''}</span>
+        <b class="rcTot">${fmt(l.total)}</b>
+        <select class="rcLin" data-l="${l.linea_id}"><option value="">Igual que el proveedor</option>${opts}</select></span></label>`).join('');
+  const chks = [...td.querySelectorAll('.rcChk')];
+  const cuenta = () => { const n = chks.filter(c => c.checked).length; td.querySelector('.rcCnt').textContent = n ? `${n} marcada${n===1?'':'s'} · ${fmt(chks.filter(c=>c.checked).reduce((t,c)=>t+Number((RCLIN[id].find(z=>String(z.linea_id)===c.dataset.l)||{}).total||0),0))}` : '';
+    td.querySelector('.rcAll').checked = n>0 && n===chks.length; td.querySelector('.rcAll').indeterminate = n>0 && n<chks.length; };
+  let ult = null;
+  chks.forEach((c,i) => c.addEventListener('click', ev => {
+    if(ev.shiftKey && ult !== null){ const [d,h] = [Math.min(ult,i), Math.max(ult,i)]; for(let k=d;k<=h;k++) chks[k].checked = c.checked; }
+    ult = i; cuenta(); }));
+  td.querySelector('.rcAll').onchange = e => { chks.forEach(c => c.checked = e.target.checked); cuenta(); };
+  const marca = x => x.closest('.rcL').classList.toggle('rcSet', !!x.value);
+  td.querySelectorAll('.rcLin').forEach(x => { x.value = RCL[id][x.dataset.l] ?? ''; marca(x);
+    x.onchange = () => { if(x.value) RCL[id][x.dataset.l] = Number(x.value); else delete RCL[id][x.dataset.l]; marca(x); resumenReclasif(); }; });
+  td.querySelector('.rcMasB').onclick = () => {
+    const v = td.querySelector('.rcMas').value, sel = chks.filter(c => c.checked);
+    if(v === '') return alert('Escoja el capítulo.');
+    if(!sel.length) return alert('Marque las facturas a las que les va a asignar el capítulo.');
+    sel.forEach(c => { const x = td.querySelector(`.rcLin[data-l="${c.dataset.l}"]`); x.value = v === '0' ? '' : v;
+      if(x.value) RCL[id][c.dataset.l] = Number(x.value); else delete RCL[id][c.dataset.l]; marca(x); c.checked = false; });
+    cuenta(); resumenReclasif();
+  };
 }
 function resumenReclasif(){
   const nom = cid => (RC.capitulos.find(c => c.id===Number(cid))?.codigo) || '—';
