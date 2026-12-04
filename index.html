@@ -604,7 +604,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-03 · 8:50 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-03 · 9:00 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -2772,12 +2772,12 @@ function soPinta(){
   const tot = S.reduce((a,x)=>a+Number(x.neto),0);
   const pctTxt = p => (Math.round(Number(p)*100)/100).toLocaleString('es-CO') + ' %';
   $('soCards').innerHTML = S.map(x => { const d = Number(x.diferencia);
-    return `<div class="pr-kpi" style="border-left-color:${d>0?'var(--brand)':d<0?'#e0a75e':'var(--line)'}"><div class="l">${esc(x.nombre)} · ${pctTxt(x.pct)}</div>
+    return `<div class="pr-kpi" style="border-left-color:${d>0?'var(--brand)':d<0?'#e0a75e':'var(--line)'}"><div class="l">${esc(x.nombre)} · ${pctTxt(x.pct)}${x.bloque?' · bloque familiar':''}</div>
       <div class="v">${fmt(x.neto)}</div><div class="s">aporte neto${Number(x.faltante)?' (incluye '+fmt(x.faltante)+' de faltante de obra)':''}</div>
       <div class="s" style="margin-top:6px">Según participación: <b>${fmt(x.esperado)}</b></div>
       <div class="s" style="color:${d>0?'var(--brandtx)':d<0?'#e0a75e':'var(--muted)'};font-weight:600">${d>0?'Ha puesto de más: '+fmt(d):d<0?'Le falta poner: '+fmt(-d):'Al día con su participación'}</div></div>`; }).join('');
   $('soTab').innerHTML = `<table class="pr-tab"><thead><tr><th>Socio</th><th class="n">Participación</th><th class="n">Aportado</th><th class="n pr-hm">Faltante de obra</th><th class="n">Devuelto</th><th class="n">Aporte neto</th><th class="n">Según participación</th><th class="n">Diferencia</th></tr></thead><tbody>
-    ${S.map(x=>`<tr><td><b>${esc(x.nombre)}</b></td><td class="n">${pctTxt(x.pct)}</td><td class="n">${fmt(x.aportado)}</td><td class="n pr-hm">${Number(x.faltante)?fmt(x.faltante):''}</td><td class="n">${Number(x.devuelto)?fmt(x.devuelto):''}</td>
+    ${S.map(x=>`<tr><td><b>${esc(x.nombre)}</b>${x.bloque?`<br><span class="muted" style="font-size:12px">Bloque familiar: ${(x.miembros||[]).map(m=>esc(m.nombre.split(' ')[0])+' '+pctTxt(m.pct)).join(' + ')}</span>`:''}</td><td class="n">${pctTxt(x.pct)}</td><td class="n">${fmt(x.aportado)}</td><td class="n pr-hm">${Number(x.faltante)?fmt(x.faltante):''}</td><td class="n">${Number(x.devuelto)?fmt(x.devuelto):''}</td>
       <td class="n" style="font-weight:700">${fmt(x.neto)}</td><td class="n">${fmt(x.esperado)}</td><td class="n" style="font-weight:600;color:${Number(x.diferencia)>0?'var(--brandtx)':Number(x.diferencia)<0?'#e0a75e':''}">${Number(x.diferencia)>0?'+':''}${fmt(x.diferencia)}</td></tr>`).join('')}
     </tbody><tfoot><tr class="pr-tot"><td colspan="5">Total</td><td class="n">${fmt(tot)}</td><td class="n">${fmt(tot)}</td><td></td></tr></tfoot></table>`;
   const sinExp = Number(R.egresos) - tot - Number(R.ingresos);
