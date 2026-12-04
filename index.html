@@ -159,7 +159,7 @@
   <!-- App -->
   <section id="vApp" class="hide">
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button><button id="tCor" class="hide">Cortes de obra</button><button id="tAle" class="hide">Alertas</button><button id="tSop" class="hide">Soportes</button><button id="tTer" class="hide">Terceros</button><button id="tPro" class="hide">Proyectos</button><button id="tPrv" class="hide">Proveedores</button><button id="tCom" class="hide">Comprobantes</button><button id="tUsu" class="hide">Usuarios</button></div>
+    <div class="tabs"><button id="tRec" class="on">Registrar ingreso</button><button id="tList">Consultar ingresos</button><button id="tCaja">Efectivo por entregar</button><button id="tPag" class="egr hide">Registrar egreso</button><button id="tCor" class="hide">Cortes de obra</button><button id="tAle" class="hide">Alertas</button><button id="tSop" class="hide">Soportes</button><button id="tTer" class="hide">Terceros</button><button id="tPro" class="hide">Proyectos</button><button id="tCxp" class="hide">Cuentas por pagar</button><button id="tPrv" class="hide">Proveedores</button><button id="tCom" class="hide">Comprobantes</button><button id="tUsu" class="hide">Usuarios</button></div>
 
     <div id="pRec">
       <div id="selK">
@@ -331,6 +331,24 @@
         </div></div>
         <div id="usL" style="margin-top:12px"></div>
       </div>
+    </div>
+    <div id="pCxp" class="hide">
+      <section class="caja pr-sec">
+        <div class="caja-h pr-h"><div style="min-width:0"><b style="color:#fff">Cuentas por pagar</b><div class="pr-s" id="cxSub">Lo que deben las sociedades, ordenado por vencimiento</div></div>
+          <div style="display:flex;gap:8px"><button class="btn2" id="cxCsv" style="padding:7px 12px">Excel</button><button class="btn2" id="cxPdf" style="padding:7px 12px">Imprimir / PDF</button></div></div>
+        <div class="caja-b">
+          <div class="row"><div><label for="cxSoc">Sociedad</label><select id="cxSoc"></select></div><div><label for="cxObra">Obra</label><select id="cxObra"></select></div></div>
+          <div id="cxMsg"></div>
+          <div id="cxKpi" class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:12px"></div>
+          <div class="muted" id="cxFil" style="font-size:12.5px;margin-top:8px"></div>
+          <div style="overflow-x:auto;margin-top:10px" id="cxTab"></div>
+          <div class="muted" style="font-size:12px;margin-top:8px">Las facturas de contado no traen vencimiento: se tratan como vencidas desde la fecha de la factura. Valores en pesos colombianos.</div>
+        </div>
+      </section>
+      <section class="caja pr-sec hide" id="cxNomSec">
+        <div class="caja-h pr-h"><b style="color:#fff">Nómina por pagar</b><span class="pr-s">Salarios netos causados y no pagados, por empleado (los abonos se aplican a la nómina más antigua)</span></div>
+        <div class="caja-b"><div style="overflow-x:auto" id="cxNom"></div></div>
+      </section>
     </div>
     <div id="pPrv" class="hide">
       <div class="card">
@@ -547,7 +565,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-11-29 · 6:55 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-03 · 7:50 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -645,7 +663,7 @@ async function iniciar(){
       $('quien').textContent = 'Encargado de obra';
       show($('vLogin'),false); show($('vApp'),true); show($('salir'),true); show($('banner'),false);
       ['tRec','tList','tCaja','tPag','tAle'].forEach(b => show($(b),false));
-      show($('tCor'),true); show($('tTer'),true); show($('tSop'),true); tab('tSop');
+      show($('tCor'),true); show($('tTer'),true); show($('tSop'),true); show($('tCxp'),true); tab('tSop');
       return;
     }
     // Socios y contadores: solo consulta de sus sociedades
@@ -679,6 +697,7 @@ async function iniciar(){
   show($('tTer'), CTX.rol==='admin');
   show($('tSop'), CTX.rol==='admin');
   show($('tPro'), CTX.rol==='admin');
+  show($('tCxp'), CTX.rol==='admin');
   show($('tPrv'), CTX.rol==='admin');
   show($('tCom'), CTX.rol==='admin');
   show($('tUsu'), CTX.rol==='admin');
@@ -862,10 +881,11 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tPrv','pPrv'],['tCom','pCom'],['tUsu','pUsu']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
+  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tCxp','pCxp'],['tPrv','pPrv'],['tCom','pCom'],['tUsu','pUsu']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
   if(cual==='tPag') cargaPagos();
+  if(cual==='tCxp') cxCarga();
   if(cual==='tCor') cargaCortes();
   if(cual==='tAle') cargaAlertas();
   if(cual==='tTer') cargaTerForm();
@@ -879,6 +899,7 @@ $('tRec').onclick = () => tab('tRec');
 $('tList').onclick = () => tab('tList');
 $('tCaja').onclick = () => tab('tCaja');
 $('tPag').onclick = () => tab('tPag');
+$('tCxp').onclick = () => tab('tCxp');
 $('tCor').onclick = () => tab('tCor');
 $('tAle').onclick = () => tab('tAle');
 $('tTer').onclick = () => tab('tTer');
@@ -2570,6 +2591,102 @@ async function pvConsulta(){
     </tbody><tfoot><tr class="pr-tot"><td colspan="4">Total</td><td class="n">${fmt(r.facturado)}</td><td class="n">${fmt(r.retenciones)}</td><td class="n">${fmt(r.pagado)}</td><td class="n">${fmt(r.saldo)}</td><td colspan="2"></td></tr></tfoot></table></div>`;
   $('pvOut').querySelectorAll('.pvCe').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); try { w.location = await urlPdf(b.dataset.pdf); } catch(e){ w.close(); alert(e.message); } });
   $('pvCsv').onclick = pvCsv; $('pvPdf').onclick = pvPdf;
+}
+// ===== Cuentas por pagar (decisión de Luis 2026-12-03): todas las sociedades; el encargado ve solo sus obras; nómina en bloque aparte solo para el administrador
+let CXD = null, CXF = 'todo';
+async function cxCarga(){
+  $('cxMsg').innerHTML = ''; $('cxTab').innerHTML = '<p class="muted">Cargando…</p>';
+  const { data, error } = await sb.rpc('pg_cxp_consulta', { p:{ entidad_id:$('cxSoc').value||null, obra_id:$('cxObra').value||null } });
+  if(error){ $('cxTab').innerHTML = ''; return msg($('cxMsg'), limpiaErr(error)); }
+  CXD = data;
+  if(!$('cxSoc').dataset.ok){
+    $('cxSoc').innerHTML = '<option value="">Todas</option>' + (data.sociedades||[]).map(s=>`<option value="${s.id}">${esc(s.n)}</option>`).join('');
+    $('cxSoc').dataset.ok = 1; $('cxSoc').onchange = () => { cxObras(); cxCarga(); }; $('cxObra').onchange = cxCarga;
+    $('cxCsv').onclick = cxCsv; $('cxPdf').onclick = cxPdf; cxObras();
+  }
+  cxPinta();
+}
+function cxObras(){
+  const e = $('cxSoc').value, v = $('cxObra').value;
+  $('cxObra').innerHTML = '<option value="">Todas</option>' + (CXD?.obras||[]).filter(o => !e || String(o.entidad_id)===e).map(o=>`<option value="${o.id}"${String(o.id)===v?' selected':''}>${esc(o.n)}</option>`).join('');
+}
+function cxGrupo(d){ return d.dias > 0 ? 'vencido' : d.dias >= -7 ? 'semana' : 'despues'; }
+function cxPinta(){
+  const D = CXD.docs||[], sum = l => l.reduce((a,d)=>a+Number(d.saldo),0);
+  const g = { vencido:D.filter(d=>cxGrupo(d)==='vencido'), semana:D.filter(d=>cxGrupo(d)==='semana'), despues:D.filter(d=>cxGrupo(d)==='despues') };
+  const k = (id, l, arr, color) => `<button class="pr-kpi cxK" data-f="${id}" style="text-align:left;cursor:pointer;font:inherit;color:inherit;${color?'border-left-color:'+color+';':''}${CXF===id?'outline:2px solid var(--brand);':''}">
+      <div class="l">${l}</div><div class="v">${fmt(sum(arr))}</div><div class="s">${arr.length} ${arr.length===1?'cuenta':'cuentas'}</div></button>`;
+  $('cxKpi').innerHTML = k('vencido','Vencido',g.vencido,'#d9534f') + k('semana','Vence en 7 días',g.semana,'#e0a75e') + k('despues','Vence después',g.despues) + k('todo','Total pendiente',D);
+  $('cxKpi').querySelectorAll('.cxK').forEach(b => b.onclick = () => { CXF = b.dataset.f; cxPinta(); });
+  const L = CXF==='todo' ? D : g[CXF];
+  $('cxFil').textContent = CXF==='todo' ? '' : 'Mostrando: ' + ({vencido:'vencidas', semana:'vencen en los próximos 7 días', despues:'vencen después'})[CXF] + ' · toque «Total pendiente» para ver todas.';
+  const admin = CXD.rol === 'admin';
+  const est = d => d.dias > 0 ? `<span style="color:#d9534f;font-weight:600">Vencida hace ${d.dias} ${d.dias===1?'día':'días'}</span>`
+    : d.dias === 0 ? '<span style="color:#e0a75e;font-weight:600">Vence hoy</span>'
+    : d.dias >= -7 ? `<span style="color:#e0a75e;font-weight:600">Vence en ${-d.dias} ${d.dias===-1?'día':'días'}</span>` : `<span class="muted">En ${-d.dias} días</span>`;
+  $('cxTab').innerHTML = `<table class="pr-tab"><thead><tr><th>Vence</th><th>Proveedor</th><th>Documento</th><th>Sociedad · Obra</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Pagado</th><th class="n">Saldo</th><th></th></tr></thead><tbody>
+    ${L.map(d => `<tr style="${d.dias>0?'background:rgba(217,83,79,.07)':d.dias>=-7?'background:rgba(224,167,94,.08)':''}">
+      <td style="white-space:nowrap">${fecha(d.vence)}${d.sin_vence?' <span class="muted" style="font-size:11px">(contado)</span>':''}<br><span style="font-size:12px">${est(d)}</span></td>
+      <td><b>${esc(d.prov||'')}</b><br><span class="muted" style="font-size:12px">${esc(docTer({doc:d.doc, tipo_doc:d.tipo_doc, dv:d.dv}))}</span></td>
+      <td>${esc(d.tipo_n||d.tipo)}${d.numero?' '+esc(d.numero):''}${d.fp?` <span class="muted" style="font-size:12px">(${esc(d.fp)})</span>`:''}<br><span class="muted" style="font-size:12px">del ${fecha(d.fecha)}</span>
+        ${d.descripcion?`<div class="muted" style="font-size:12px;max-width:280px">${esc(d.descripcion)}</div>`:''}</td>
+      <td style="font-size:12.5px">${esc(d.soc_n)}${d.obra?'<br><span class="muted">'+esc(d.obra)+'</span>':''}</td>
+      <td class="n">${fmt(d.total)}</td><td class="n">${Number(d.ret)+Number(d.gar)?fmt(Number(d.ret)+Number(d.gar)):''}</td><td class="n">${Number(d.pagado)?fmt(d.pagado):''}</td>
+      <td class="n" style="font-weight:700">${fmt(d.saldo)}</td>
+      <td style="white-space:nowrap">${d.soporte?`<a href="https://drive.google.com/file/d/${encodeURIComponent(d.soporte)}/view" target="_blank" rel="noopener" style="font-size:12px">Factura ↗</a>`:''}
+        ${admin?`<br><button class="btn2 cxPag" data-id="${d.id}" style="padding:5px 10px;margin-top:4px;font-size:12.5px">Pagar</button>`:''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No hay cuentas por pagar en esta selección.</td></tr>'}
+    </tbody><tfoot><tr class="pr-tot"><td colspan="7">Total ${L.length} ${L.length===1?'cuenta':'cuentas'}</td><td class="n">${fmt(sum(L))}</td><td></td></tr></tfoot></table>`;
+  $('cxTab').querySelectorAll('.cxPag').forEach(b => b.onclick = () => cxPagar(Number(b.dataset.id)));
+  const N = CXD.nomina||[];
+  show($('cxNomSec'), admin && N.length > 0);
+  $('cxNom').innerHTML = N.length ? `<table class="pr-tab"><thead><tr><th>Empleado</th><th>Sociedad</th><th>Meses con saldo</th><th class="n">Saldo por pagar</th></tr></thead><tbody>
+    ${N.map(n => `<tr><td><b>${esc(n.empleado)}</b></td><td style="font-size:12.5px">${esc(n.soc_n)}</td>
+      <td style="font-size:12.5px">${(n.pendientes||[]).map(x => `${x.pdf?`<a href="https://drive.google.com/file/d/${encodeURIComponent(x.pdf)}/view" target="_blank" rel="noopener">${esc(x.periodo)}</a>`:esc(x.periodo)} ${Number(x.saldo)<Number(x.neto)?'(abonada, falta '+fmt(x.saldo)+')':fmt(x.saldo)}`).join(' · ')}</td>
+      <td class="n" style="font-weight:700">${fmt(n.saldo)}</td></tr>`).join('')}
+    </tbody><tfoot><tr class="pr-tot"><td colspan="3">Total nómina por pagar</td><td class="n">${fmt(N.reduce((a,n)=>a+Number(n.saldo),0))}</td></tr></tfoot></table>` : '';
+}
+async function cxPagar(id){
+  tab('tPag'); await cargaPagos();
+  const p = (GCTX?.proveedores||[]).find(x => (x.facturas||[]).some(f => f.id === id));
+  if(!p) return alert('Esa cuenta no aparece en «Registrar egreso». Recargue la página o revise si ya tiene un pago por confirmar.');
+  GP = p; pintaProveedor();
+  const cb = document.querySelector(`.gF[data-id="${id}"]`);
+  if(cb && !cb.disabled){ cb.checked = true; sumaFacturas(); cb.scrollIntoView({ block:'center' }); }
+}
+function cxFilas(){
+  const L = CXF==='todo' ? (CXD.docs||[]) : (CXD.docs||[]).filter(d => cxGrupo(d)===CXF);
+  return L.map(d => ({ Vence:d.vence, Estado:d.dias>0?'Vencida '+d.dias+' dias':d.dias===0?'Vence hoy':'Faltan '+(-d.dias)+' dias', Proveedor:d.prov||'', Documento_proveedor:docTer({doc:d.doc, tipo_doc:d.tipo_doc, dv:d.dv}),
+    Tipo:d.tipo_n||d.tipo, Numero:d.numero||'', Fecha:d.fecha, Sociedad:d.soc_n, Obra:d.obra||'', Valor:Number(d.total), Retencion:Number(d.ret)+Number(d.gar), Pagado:Number(d.pagado), Saldo:Number(d.saldo) }));
+}
+function cxCsv(){
+  const f = cxFilas(); if(!f.length) return;
+  const cols = Object.keys(f[0]); const q = v => typeof v === 'number' ? String(v) : '"' + String(v).replace(/"/g,'""') + '"';
+  const csv = '﻿' + [cols.join(';'), ...f.map(r => cols.map(c => q(r[c])).join(';'))].join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+  a.download = `Cuentas por pagar ${hoyCO()}.csv`; a.click();
+}
+function cxPdf(){
+  const f = cxFilas(), so = $('cxSoc').selectedOptions[0];
+  const titular = $('cxSoc').value ? so.text : 'Sociedades de Luis Carlos Correa Betancur';
+  const logo = CXD.logo ? `<img src="data:${CXD.logo.mime};base64,${CXD.logo.b64}" style="height:70px">` : '';
+  const tot = f.reduce((a,x)=>a+x.Saldo,0), venc = f.filter(x=>x.Estado.startsWith('Vencida')).reduce((a,x)=>a+x.Saldo,0);
+  const obra = $('cxObra').value ? ' · Obra ' + $('cxObra').selectedOptions[0].text : '';
+  const w = window.open('', '_blank');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Cuentas por pagar ${hoyCO()}</title><style>
+    body{font-family:Helvetica,Arial,sans-serif;color:#1d2321;margin:28px;font-size:11px} h1{font-size:17px;margin:0} .m{color:#66706c}
+    .hd{display:flex;gap:16px;align-items:center;border-bottom:2px solid #1d2321;padding-bottom:10px;margin-bottom:12px}
+    .k{display:flex;gap:10px;margin:10px 0 14px} .k div{border:1px solid #c9cfcc;border-left:4px solid #1f6b4f;border-radius:6px;padding:6px 10px;flex:1} .k b{display:block;font-size:13px}
+    table{width:100%;border-collapse:collapse} th{text-align:left;font-size:9px;text-transform:uppercase;color:#66706c;border-bottom:1px solid #1d2321;padding:4px} td{padding:4px;border-bottom:1px solid #e3e7e5;vertical-align:top}
+    .n{text-align:right;white-space:nowrap} .v{color:#b52b27;font-weight:700} tfoot td{font-weight:700;border-top:1px solid #1d2321} @page{size:landscape;margin:12mm}</style></head><body>
+    <div class="hd">${logo}<div><h1>${esc(titular)}</h1><div class="m">RELACIÓN DE CUENTAS POR PAGAR · Medellín, ${fecha(hoyCO())}${esc(obra)}</div></div></div>
+    <div class="k"><div>Vencido<b>${fmt(venc)}</b></div><div>Por vencer<b>${fmt(tot-venc)}</b></div><div>Total pendiente<b>${fmt(tot)}</b></div></div>
+    <table><thead><tr><th>Vence</th><th>Estado</th><th>Proveedor</th><th>Documento</th><th>Sociedad · Obra</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Pagado</th><th class="n">Saldo</th></tr></thead><tbody>
+    ${f.map(x => `<tr><td>${fecha(x.Vence)}</td><td class="${x.Estado.startsWith('Vencida')?'v':''}">${esc(x.Estado.replace('dias','días'))}</td><td>${esc(x.Proveedor)}<br><span class="m">${esc(x.Documento_proveedor)}</span></td><td>${esc(x.Tipo)} ${esc(x.Numero)}<br><span class="m">del ${fecha(x.Fecha)}</span></td>
+      <td>${esc(x.Sociedad)}${x.Obra?'<br><span class="m">'+esc(x.Obra)+'</span>':''}</td><td class="n">${fmt(x.Valor)}</td><td class="n">${x.Retencion?fmt(x.Retencion):''}</td><td class="n">${x.Pagado?fmt(x.Pagado):''}</td><td class="n"><b>${fmt(x.Saldo)}</b></td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="8">Total ${f.length} cuentas</td><td class="n">${fmt(tot)}</td></tr></tfoot></table>
+    <p class="m" style="margin-top:10px">Las facturas de contado sin fecha de vencimiento se tratan como vencidas desde la fecha de la factura. Valores en pesos colombianos (COP).</p>
+    <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
+  w.document.close();
 }
 function pvFilas(){
   return (PVD.docs||[]).map(d => ({ Fecha:d.f, Documento:(d.tipo_n||d.tipo), Numero:d.numero||'', Sociedad:d.soc_n, Obra:d.obra||'', Capitulo:d.cap||'', Descripcion:d.descripcion||'',
