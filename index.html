@@ -1368,14 +1368,14 @@ function itPinta(){
   const cap = id => (IT.capitulos||[]).find(c => c.id===id);
   const vis = itVisibles(), todos = itTodos(), opts = (IT.capitulos||[]).map(c => `<option value="${c.id}">${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('');
   const p = (IT.proveedores||[]).find(x => String(x.id)===$('itProv').value) || {};
-  const porCap = {}; todos.forEach(i => { const k = cap(i.capitulo_id)?.codigo || 'Sin asignar'; porCap[k] = (porCap[k]||0) + (i.f.tipo==='nota_credito' ? -1 : 1) * Number(i.base); });
+  const porCap = {}; todos.forEach(i => { const k = cap(i.capitulo_id)?.codigo || 'Sin asignar'; porCap[k] = (porCap[k]||0) + Number(i.base_neta); });
   const totF = Number(p.total||0), pag = Number(p.pagado_excel||0);
   $('itRes').innerHTML = `<b>Facturas: ${fmt(totF)}</b> · Pagado según el Excel: ${fmt(pag)}${Math.abs(pag-totF)>1000?` · <span style="color:var(--warn)">Diferencia ${fmt(pag-totF)}: faltan facturas o hay anticipos sin legalizar</span>`:''}
     <div class="muted" style="font-size:12.5px;margin-top:2px">Base sin IVA por capítulo: ${Object.entries(porCap).sort((a,b)=>b[1]-a[1]).map(([k,v]) => `${esc(k)} ${fmt(v)}`).join(' · ')}</div>`;
   let html = '';
   (IT.facturas||[]).filter(f => String(f.tercero_id)===$('itProv').value).forEach(f => {
     const its = vis.filter(i => i.f.id===f.id); if(!its.length) return;
-    html += `<div class="itF"><b>${f.tipo==='nota_credito'?'Nota crédito ':''}${esc(f.numero)}</b> · ${fecha(f.fecha)} · ${f.tipo==='nota_credito'?'<span style="color:#e07a6e">−'+fmt(f.total)+' (resta)</span>':fmt(f.total)}${f.drive_id?` · <a href="https://drive.google.com/file/d/${encodeURIComponent(f.drive_id)}/view" target="_blank" rel="noopener">Ver factura ↗</a>`:''}${f.observacion?`<div class="muted" style="font-size:12px">${esc(f.observacion)}</div>`:''}</div>` +
+    html += `<div class="itF"><b>${f.tipo==='nota_credito'?'Nota crédito ':''}${esc(f.numero)}</b> · ${fecha(f.fecha)} · ${Number(f.total_neto)<0?'<span style="color:#e07a6e">'+fmt(f.total_neto)+' (resta)</span>':fmt(f.total_neto)}${f.drive_id?` · <a href="https://drive.google.com/file/d/${encodeURIComponent(f.drive_id)}/view" target="_blank" rel="noopener">Ver factura ↗</a>`:''}${f.observacion?`<div class="muted" style="font-size:12px">${esc(f.observacion)}</div>`:''}</div>` +
       its.map(i => `<label class="rcL${i.capitulo_id?' rcSet':''}"><input type="checkbox" class="itChk" data-i="${i.id}"${ITSEL.has(i.id)?' checked':''}>
         <span class="rcLi"><span>${esc(i.descripcion)}<span class="muted" style="font-size:12px"> · ${Number(i.cantidad).toLocaleString('es-CO')} ${esc(i.unidad||'')} × ${fmt(i.valor_unitario)}</span></span>
           <b class="rcTot">${fmt(i.base)}</b>
@@ -3246,9 +3246,9 @@ async function pvConsulta(){
     </div>
     <h3 style="margin:14px 0 6px">Facturas del proveedor</h3>
     <div style="overflow-x:auto"><table class="pr-tab"><thead><tr><th>Fecha</th><th>Factura</th><th>Sociedad · Obra · Capítulo</th><th>Detalle</th><th class="n">Subtotal</th><th class="n">IVA</th><th class="n">Total</th><th>Pagada con</th><th></th></tr></thead><tbody>
-    ${F.map(f => { const sg = f.tipo==='nota_credito' ? -1 : 1, pend = sg*f.total - Number(f.aplicado||0); return `<tr><td style="white-space:nowrap">${fecha(f.fecha)}</td><td>${f.tipo==='nota_credito'?'Nota crédito':'Factura'} ${esc(f.numero||'')}${f.cufe?`<br><span class="muted" style="font-size:11px" title="${esc(f.cufe)}">CUFE ${esc(f.cufe.slice(0,12))}…</span>`:''}</td>
+    ${F.map(f => { const pend = Number(f.total_neto) - Number(f.aplicado||0); return `<tr><td style="white-space:nowrap">${fecha(f.fecha)}</td><td>${f.tipo==='nota_credito'?'Nota crédito':'Factura'} ${esc(f.numero||'')}${f.cufe?`<br><span class="muted" style="font-size:11px" title="${esc(f.cufe)}">CUFE ${esc(f.cufe.slice(0,12))}…</span>`:''}</td>
       <td style="font-size:12.5px">${esc(f.soc)}${f.obra?' · '+esc(f.obra):''}${f.cap?' · '+esc(f.cap):' · <span style="color:#e0a75e">sin capítulo</span>'}</td><td style="font-size:12.5px;max-width:240px">${esc(f.items||'')}</td>
-      <td class="n">${fmt(sg*f.subtotal)}</td><td class="n">${fmt(sg*f.iva)}</td><td class="n">${fmt(sg*f.total)}</td>
+      <td class="n">${fmt(f.subtotal_neto)}</td><td class="n">${fmt(f.iva_neto)}</td><td class="n">${fmt(f.total_neto)}</td>
       <td style="font-size:12px;white-space:nowrap">${(f.cruce||[]).map(x => `<span style="${x.estado==='propuesta'?'font-style:italic;opacity:.8':''}" title="${x.estado==='propuesta'?'Propuesto por el sistema':'Confirmado'} · ${esc(({exacta:'valor igual',mismo_dia:'pagos del mismo día',aproximada:'valor cercano',anticipo:'anticipo',pago_posterior:'pago posterior',manual:'manual'})[x.regla]||x.regla)}">${esc(x.codigo||'Pago')} ${fecha(x.fecha)}: ${fmt(x.valor)}</span>`).join('<br>')}${pend > 0 ? `${(f.cruce||[]).length?'<br>':''}<span style="color:#e0a75e;font-weight:600">Sin pagar: ${fmt(pend)}</span>` : ''}</td>
       <td>${f.drive_id ? `<a href="https://drive.google.com/file/d/${encodeURIComponent(f.drive_id)}/view" target="_blank" rel="noopener" style="font-size:12px;white-space:nowrap">Factura ↗</a>` : ''}</td></tr>`; }).join('')}
     </tbody><tfoot><tr class="pr-tot"><td colspan="4">Total facturado</td><td class="n">${fmt(Number(C.facturado)-Number(C.iva))}</td><td class="n">${fmt(C.iva)}</td><td class="n">${fmt(C.facturado)}</td><td colspan="2"></td></tr></tfoot></table></div>
