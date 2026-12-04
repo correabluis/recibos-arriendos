@@ -91,6 +91,7 @@
   .rcL.rcSet .rcLin{border-color:var(--brand);color:var(--brandtx)}
   .rcL:has(.rcChk:checked){background:var(--brand2);border-radius:8px}
   @media (min-width:900px){ .rcLi{grid-template-columns:1fr auto 260px}.rcLi select{grid-column:auto} }
+  .itF{margin:14px 0 2px;padding:8px 10px;background:var(--field);border-left:3px solid var(--brand);border-radius:6px;font-size:13px}
   /* Celular (Luis 2026-12-04): las tablas anchas se ven como tarjetas, una por fila, con el título de cada columna */
   @media (max-width:640px){
     table.mtab,table.mtab tbody,table.mtab tfoot,table.mtab tr,table.mtab td{display:block;width:100%}
@@ -128,7 +129,7 @@
     #pCor.hide,#pSop.hide,#pTer.hide{display:none}
     #pCor>.card,#pSop>.card,#pTer>.card{margin:0}
     #pCor>div:not(.card),#pSop>div:not(.card),#pTer>div:not(.card){grid-column:1/-1}
-    #pSop>#fcW,#pSop>#rcW{grid-column:1/-1}
+    #pSop>#fcW,#pSop>#rcW,#pSop>#itW{grid-column:1/-1}
     .modal{align-items:center}
     .modal .card{border-radius:16px;max-width:720px}
     header{padding:14px 28px}
@@ -510,6 +511,19 @@
         <button class="btn" id="sSubir" style="margin-top:10px">Subir soporte</button>
       </div>
       <div class="card"><h2>Mis soportes</h2><div id="sMios" class="muted">Cargando…</div></div>
+      <!-- Capítulos por ítem de factura (Luis 2026-12-04): el costo de la obra se reparte con los ítems de las facturas reales -->
+      <div id="itW" class="card hide">
+        <h2>Capítulos por ítem de factura</h2>
+        <div class="muted" style="font-size:12.5px">Cada factura del proveedor con sus ítems. Busque (p. ej. «viga», «corrugado»), marque las casillas y asígneles el capítulo. Se guarda al instante.</div>
+        <div class="row"><div><label for="itObra">Obra</label><select id="itObra"></select></div><div><label for="itProv">Proveedor</label><select id="itProv"></select></div></div>
+        <div class="row"><div><label for="itBus">Buscar ítem</label><input id="itBus" placeholder="viga, corrugado, soldadura…" autocomplete="off"></div>
+          <div><label for="itCapF">Ver capítulo</label><select id="itCapF"></select></div></div>
+        <div id="itRes" style="margin:10px 0 4px"></div>
+        <div class="rcBar"><label class="rcTodas"><input type="checkbox" id="itAll"> Todas</label>
+          <select id="itMas" class="rcMas"></select><button type="button" class="btn2 rcMasB" id="itMasB">Asignar a las marcadas</button><span class="muted rcCnt" id="itCnt"></span></div>
+        <div id="itMsg"></div>
+        <div id="itL"></div>
+      </div>
       <div id="rcW" class="card hide">
         <h2>Clasificar gastos históricos sin capítulo</h2>
         <details id="rcDet"><summary id="rcSum">Ver la lista</summary>
@@ -628,7 +642,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 10:50 a. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 11:30 a. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -1103,6 +1117,89 @@ $('prFotoIn').onchange = async ev => {
   FOTOS[PRO.obra.id] = url; pintaFoto(url);
 };
 
+// ===== Capítulos por ítem de factura (Luis 2026-12-04) =====
+let IT = null, ITSEL = new Set();
+async function cargaItems(){
+  const obras = SCTX?.obras || [];
+  if(!obras.length){ show($('itW'), false); return; }
+  if(!$('itObra').options.length){
+    $('itObra').innerHTML = obras.map(o => `<option value="${o.id}">${esc(o.codigo)} · ${esc(o.nombre)}</option>`).join('');
+    $('itObra').onchange = () => { $('itProv').innerHTML=''; itCarga(); };
+    $('itProv').onchange = () => { ITSEL.clear(); itPinta(); };
+    $('itBus').oninput = itPinta; $('itCapF').onchange = itPinta;
+    $('itAll').onchange = e => { itVisibles().forEach(i => e.target.checked ? ITSEL.add(i.id) : ITSEL.delete(i.id)); itPinta(); };
+    $('itMasB').onclick = () => {
+      const v = $('itMas').value;
+      if(v === '') return alert('Escoja el capítulo.');
+      if(!ITSEL.size) return alert('Marque los ítems a los que les va a asignar el capítulo.');
+      itGuardar([...ITSEL], v === '0' ? null : Number(v));
+    };
+  }
+  itCarga();
+}
+async function itCarga(){
+  const { data, error } = await sb.rpc('pg_items_obra', { p_obra: Number($('itObra').value) });
+  if(error){ show($('itW'), false); return; }
+  IT = data; ITSEL.clear();
+  const pv = IT.proveedores || [];
+  show($('itW'), pv.length > 0);
+  if(!pv.length) return;
+  const sel = $('itProv').value;
+  $('itProv').innerHTML = pv.map(p => `<option value="${p.id}">${esc(p.nombre)} (${p.facturas} facturas${p.pendientes?' · '+p.pendientes+' sin capítulo':''})</option>`).join('');
+  if(sel && pv.some(p => String(p.id)===sel)) $('itProv').value = sel;
+  const opts = (IT.capitulos||[]).map(c => `<option value="${c.id}">${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('');
+  const f = $('itCapF').value;
+  $('itCapF').innerHTML = '<option value="">Todos</option><option value="0">Sin asignar</option>' + opts; $('itCapF').value = f;
+  $('itMas').innerHTML = '<option value="">Capítulo para las marcadas…</option><option value="0">Quitar capítulo</option>' + opts;
+  itPinta();
+}
+const itTodos = () => (IT?.facturas||[]).filter(f => String(f.tercero_id)===$('itProv').value).flatMap(f => (f.items||[]).map(i => ({...i, f})));
+function itVisibles(){
+  const pal = sinTilde($('itBus').value.trim()).split(/\s+/).filter(Boolean), cf = $('itCapF').value;
+  return itTodos().filter(i => (!pal.length || pal.every(w => sinTilde(i.descripcion+' '+(i.codigo||'')+' '+i.f.numero).includes(w)))
+    && (cf==='' || (cf==='0' ? !i.capitulo_id : String(i.capitulo_id)===cf)));
+}
+function itPinta(){
+  const cap = id => (IT.capitulos||[]).find(c => c.id===id);
+  const vis = itVisibles(), todos = itTodos(), opts = (IT.capitulos||[]).map(c => `<option value="${c.id}">${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('');
+  const p = (IT.proveedores||[]).find(x => String(x.id)===$('itProv').value) || {};
+  const porCap = {}; todos.forEach(i => { const k = cap(i.capitulo_id)?.codigo || 'Sin asignar'; porCap[k] = (porCap[k]||0) + Number(i.base); });
+  const totF = Number(p.total||0), pag = Number(p.pagado_excel||0);
+  $('itRes').innerHTML = `<b>Facturas: ${fmt(totF)}</b> · Pagado según el Excel: ${fmt(pag)}${Math.abs(pag-totF)>1000?` · <span style="color:var(--warn)">Diferencia ${fmt(pag-totF)}: faltan facturas o hay anticipos sin legalizar</span>`:''}
+    <div class="muted" style="font-size:12.5px;margin-top:2px">Base sin IVA por capítulo: ${Object.entries(porCap).sort((a,b)=>b[1]-a[1]).map(([k,v]) => `${esc(k)} ${fmt(v)}`).join(' · ')}</div>`;
+  let html = '';
+  (IT.facturas||[]).filter(f => String(f.tercero_id)===$('itProv').value).forEach(f => {
+    const its = vis.filter(i => i.f.id===f.id); if(!its.length) return;
+    html += `<div class="itF"><b>${esc(f.numero)}</b> · ${fecha(f.fecha)} · ${fmt(f.total)}${f.drive_id?` · <a href="https://drive.google.com/file/d/${encodeURIComponent(f.drive_id)}/view" target="_blank" rel="noopener">Ver factura ↗</a>`:''}${f.observacion?`<div class="muted" style="font-size:12px">${esc(f.observacion)}</div>`:''}</div>` +
+      its.map(i => `<label class="rcL${i.capitulo_id?' rcSet':''}"><input type="checkbox" class="itChk" data-i="${i.id}"${ITSEL.has(i.id)?' checked':''}>
+        <span class="rcLi"><span>${esc(i.descripcion)}<span class="muted" style="font-size:12px"> · ${Number(i.cantidad).toLocaleString('es-CO')} ${esc(i.unidad||'')} × ${fmt(i.valor_unitario)}</span></span>
+          <b class="rcTot">${fmt(i.base)}</b>
+          <select class="rcLin itSel" data-i="${i.id}"><option value="">Sin asignar</option>${opts}</select></span></label>`).join('');
+  });
+  $('itL').innerHTML = html || '<p class="muted">Ningún ítem con ese filtro.</p>';
+  $('itL').querySelectorAll('.itSel').forEach(x => { const it = vis.find(i => String(i.id)===x.dataset.i); x.value = it.capitulo_id ?? '';
+    x.onchange = () => itGuardar([Number(x.dataset.i)], x.value ? Number(x.value) : null); });
+  const chks = [...$('itL').querySelectorAll('.itChk')]; let ult = null;
+  chks.forEach((c,k) => c.addEventListener('click', ev => {
+    if(ev.shiftKey && ult !== null){ const [d,h] = [Math.min(ult,k), Math.max(ult,k)]; for(let j=d;j<=h;j++){ chks[j].checked = c.checked; } }
+    ult = k; chks.forEach(x => x.checked ? ITSEL.add(Number(x.dataset.i)) : ITSEL.delete(Number(x.dataset.i))); itCuenta(vis); }));
+  itCuenta(vis);
+}
+function itCuenta(vis){
+  const n = vis.filter(i => ITSEL.has(i.id)).length, v = vis.filter(i => ITSEL.has(i.id)).reduce((t,i)=>t+Number(i.base),0);
+  $('itCnt').textContent = `${vis.length} ítem${vis.length===1?'':'s'} en pantalla` + (n ? ` · ${n} marcado${n===1?'':'s'} (${fmt(v)})` : '');
+  $('itAll').checked = n>0 && n===vis.length; $('itAll').indeterminate = n>0 && n<vis.length;
+}
+async function itGuardar(ids, capId){
+  $('itMasB').disabled = true;
+  const { data, error } = await sb.rpc('pg_items_obra_asignar', { p_items: ids.map(id => ({ id, capitulo_id: capId })) });
+  $('itMasB').disabled = false;
+  if(error) return msg($('itMsg'), limpiaErr(error));
+  ids.forEach(id => { (IT.facturas||[]).forEach(f => (f.items||[]).forEach(i => { if(i.id===id) i.capitulo_id = capId; })); ITSEL.delete(id); });
+  const p = (IT.proveedores||[]).find(x => String(x.id)===$('itProv').value); if(p) p.pendientes = itTodos().filter(i => !i.capitulo_id).length;
+  msg($('itMsg'), `Guardado: ${data.asignados} ítem${data.asignados===1?'':'s'}.`, true); setTimeout(() => msg($('itMsg'),''), 2500);
+  itPinta();
+}
 let RC = null, RCL = {}, RCLIN = {};
 async function cargaReclasifObras(){
   if(SCTX?.rol === 'admin'){ show($('rcW'), false); return; }
@@ -2321,6 +2418,7 @@ async function cargaSoportes(){
   show($('sRevW'), SCTX.rol==='admin');
   if(SCTX.rol==='admin') cargaRevision();
   cargaFacturasClasificar();
+  cargaItems();
   cargaReclasifObras();
 }
 function sEntidad(){ const o = (SCTX?.obras||[]).find(x => String(x.id)===$('sObra').value); show($('sSocW'), !o); return o ? o.entidad_id : Number($('sSoc').value); }
