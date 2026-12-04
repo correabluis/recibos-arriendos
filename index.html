@@ -1543,10 +1543,12 @@ function apDoc(m){
   } else if(!m.ce && m.comprobante && m.pdf) L.push(`<button class="link apDoc" data-pdf="${esc(m.pdf)}" style="${st}">${esc(m.comprobante)} ↗</button>`);
   if(m.fac_drive) L.push(`<a class="link" href="${drv(m.fac_drive)}" target="_blank" rel="noopener" style="${st}" title="Factura o documento del proveedor">Factura ↗</a>`);
   if(CTX.rol === 'admin' && m.soporte) L.push(`<button class="link apDoc" data-sop="${m.id}" style="${st}">Soporte ↗</button>`);
+  if(m.origen === 'fuentes_usos') L.push(`<button class="link apDoc" data-cu="${m.id}" style="${st}" title="Pagos del mes que forman este valor, para imprimir o guardar en PDF">Ver los pagos ↗</button>`);
   return L.join('<br>');
 }
 // Qué se pagó, corto (Luis 2026-12-04): beneficiario y concepto en lugar del texto técnico del movimiento.
 function apDet(m){
+  if(m.origen === 'fuentes_usos') return `<span title="${esc(m.detalle||'')}"><b style="font-weight:600">Ajuste del cuadre del mes</b> · pagos de la sociedad sin aporte registrado</span>`;
   if(!m.ben && !m.que) return esc(m.detalle||'');
   return `<span title="${esc(m.detalle||'')}">${m.ben?'<b style="font-weight:600">'+esc(m.ben)+'</b>':''}${m.ben&&m.que?' · ':''}${esc(m.que||'')}</span>`;
 }
@@ -1557,11 +1559,45 @@ function apDocClicks(root){
       if(b.dataset.pdf){ w.location = await urlPdf(b.dataset.pdf); }
       else if(b.dataset.ci){ const j = await procesarRecibo(Number(b.dataset.ci), true); w.location = j.url; }
       else if(b.dataset.ce){ const j = await procesarEgreso(Number(b.dataset.ce)); w.location = j.url; }
+      else if(b.dataset.cu){ await apCuadre(Number(b.dataset.cu), w); }
       else { const { data, error } = await sb.rpc('pg_aporte_soporte', { p_id: Number(b.dataset.sop) }); if(error) throw new Error(limpiaErr(error));
         const bin = Uint8Array.from(atob(data.base64), c => c.charCodeAt(0)); w.location = URL.createObjectURL(new Blob([bin], { type: data.mime })); }
     } catch(e){ w.close(); alert(e.message); }
     b.disabled = false;
   });
+}
+// Relación de los pagos que forman un ajuste de cuadre (Luis 2026-12-04): soporte para el acta de reconocimiento de préstamos de socios.
+async function apCuadre(id, w){
+  const { data:r, error } = await sb.rpc('pg_aporte_cuadre_mes', { p_id: id });
+  if(error) throw new Error(limpiaErr(error));
+  const drv = x => 'https://drive.google.com/file/d/'+encodeURIComponent(x)+'/view';
+  for(const p of r.pagos_mes){ if(p.ce_pdf){ try { p.url = await urlPdf(p.ce_pdf); } catch(e){} } else if(p.ce_drive) p.url = drv(p.ce_drive); }
+  const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const [y,mm] = r.mes.split('-'), nomMes = MES[Number(mm)-1] + ' de ' + y;
+  const logo = r.logo ? `<img src="data:${r.logo.mime};base64,${r.logo.b64}" style="height:70px">` : '';
+  const ent = Number(r.aportes) + Number(r.ingresos), tp = r.pagos_mes.reduce((a,x)=>a+Number(x.valor),0);
+  const MED = { efectivo:'Efectivo', transferencia:'Transferencia', tarjeta_credito:'Tarjeta de crédito', tarjeta_debito:'Tarjeta débito', consignacion:'Consignación', no_registrado:'' };
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Relación de pagos ${esc(r.mes)} · ${esc(r.sociedad)}</title><style>
+    body{font-family:Helvetica,Arial,sans-serif;color:#1d2321;margin:28px;font-size:11px} h1{font-size:17px;margin:0} h2{font-size:12px;margin:16px 0 6px;text-transform:uppercase;letter-spacing:.04em} .m{color:#66706c}
+    .hd{display:flex;gap:16px;align-items:center;border-bottom:2px solid #1f6b4f;padding-bottom:10px;margin-bottom:12px}
+    .k{display:flex;gap:10px;margin:10px 0 6px;flex-wrap:wrap} .k div{border:1px solid #c9cfcc;border-left:4px solid #1f6b4f;border-radius:6px;padding:6px 10px;flex:1;min-width:120px} .k b{display:block;font-size:13px}
+    table{width:100%;border-collapse:collapse} th{text-align:left;font-size:9px;text-transform:uppercase;color:#66706c;border-bottom:1px solid #1d2321;padding:4px} td{padding:4px;border-bottom:1px solid #e3e7e5;vertical-align:top}
+    .n{text-align:right;white-space:nowrap} tfoot td{font-weight:700;border-top:1px solid #1d2321} a{color:#1f6b4f}
+    .bt{position:fixed;top:12px;right:12px;background:#1f6b4f;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-size:13px;cursor:pointer} @media print{.bt{display:none}} @page{margin:12mm}</style></head><body>
+    <button class="bt" onclick="window.print()">Imprimir o guardar en PDF</button>
+    <div class="hd">${logo}<div><h1>${esc(r.sociedad)}</h1><div class="m">RELACIÓN DE PAGOS DE LA SOCIEDAD CUBIERTOS POR EL SOCIO · ${esc(nomMes.toUpperCase())}</div></div></div>
+    <p><b>Socio:</b> ${esc(r.socio)} · <b>Valor reconocido como préstamo del socio:</b> ${fmt(r.ajuste)}</p>
+    <p class="m">Cuadre de fuentes y usos del mes: lo que la sociedad tenía al empezar el mes, más los aportes registrados de los socios y los ingresos, menos los pagos que no tienen un aporte individual registrado. Lo que faltó para cubrir esos pagos lo puso el socio con recursos propios.</p>
+    <div class="k"><div>Saldo al empezar el mes<b>${fmt(r.saldo_ini)}</b></div><div>Aportes registrados e ingresos<b>${fmt(ent)}</b></div><div>Pagos del mes sin aporte individual<b>${fmt(r.pagos)}</b></div><div>Cubierto por el socio<b>${fmt(r.ajuste)}</b></div><div>Saldo al cierre del mes<b>${fmt(r.saldo_fin)}</b></div></div>
+    <h2>Pagos del mes (${r.pagos_mes.length})</h2>
+    <table><thead><tr><th>Fecha</th><th>Comprobante</th><th>Pagado a</th><th>Concepto</th><th>Medio</th><th class="n">Valor</th><th>Factura</th></tr></thead><tbody>
+    ${r.pagos_mes.map(p => `<tr><td>${fecha(p.fecha)}</td><td>${p.url ? `<a href="${esc(p.url)}" target="_blank">${esc(p.ce||'Ver')}</a>` : esc(p.ce||'')}</td><td>${esc(p.ben||'')}</td><td>${esc(p.que||'')}</td><td>${esc(MED[p.medio] ?? p.medio ?? '')}</td><td class="n">${fmt(p.valor)}</td><td>${p.fac_drive ? `<a href="${drv(p.fac_drive)}" target="_blank">Ver</a>` : ''}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="5">Total pagos sin aporte individual</td><td class="n">${fmt(tp)}</td><td></td></tr></tfoot></table>
+    ${r.aportes_mes.length ? `<h2>Aportes registrados de los socios en el mes</h2><table><thead><tr><th>Fecha</th><th>Socio</th><th>Detalle</th><th class="n">Valor</th></tr></thead><tbody>${r.aportes_mes.map(x => `<tr><td>${fecha(x.fecha)}</td><td>${esc(x.socio)}</td><td>${esc(x.detalle||'')}</td><td class="n">${fmt(x.valor)}</td></tr>`).join('')}</tbody></table>` : ''}
+    <p class="m" style="margin-top:14px">${esc(r.detalle||'')}</p>
+    <p class="m">Relación generada desde el aplicativo «Administración Constante» el ${fecha(hoyCO())}. Valores en pesos colombianos (COP).</p>
+    </body></html>`);
+  w.document.close();
 }
 async function cargaAportes(d){
   const { data, error } = await sb.rpc('pg_proyecto_aportes', { p_obra: d.obra.id });
