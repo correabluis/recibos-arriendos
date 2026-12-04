@@ -2962,7 +2962,7 @@ async function pvConsulta(){
   $('pvOut').innerHTML = '<p class="muted">Cargando…</p>'; show($('pvOut'), true);
   const { data, error } = await sb.rpc('pg_proveedor_relacion', { p:{ tercero_codigo:PVSEL.codigo, entidad_id:$('pvSoc').value||null, obra_id:$('pvObra').value||null, desde:$('pvDesde').value||null, hasta:$('pvHasta').value||null } });
   if(error){ $('pvOut').innerHTML = ''; return msg($('pvMsg'), limpiaErr(error)); }
-  PVD = data; const r = data.resumen, D = data.docs || [];
+  PVD = data; const r = data.resumen, D = data.docs || [], F = data.facturas || [], C = data.cuadre;
   const k = (l, v, s) => `<div class="pr-kpi"><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
   const pagosH = d => (d.pagos||[]).map(p => p.codigo && p.pdf ? `<button class="link pvCe" data-pdf="${esc(p.pdf)}" style="font-size:12px;white-space:nowrap">${esc(p.codigo)} ↗</button>` : `<span class="muted" style="font-size:12px">${p.codigo ? esc(p.codigo) : 'Pago histórico'}</span>`).join('<br>');
   $('pvOut').innerHTML = `
@@ -2970,8 +2970,20 @@ async function pvConsulta(){
       <div><h2 style="margin:0">${esc(data.proveedor.nombre)}</h2><div class="muted" style="font-size:13px">${esc(docTer({doc:data.proveedor.num_doc, tipo_doc:data.proveedor.tipo_doc, dv:data.proveedor.dv}))} · ${r.n} documentos</div></div>
       <div style="display:flex;gap:8px"><button class="btn2" id="pvCsv" style="padding:8px 12px">Excel</button><button class="btn2" id="pvPdf" style="padding:8px 12px">Imprimir / PDF</button></div>
     </div>
+    ${C ? `<div class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:12px 0">
+      ${k('Facturado por el proveedor', fmt(C.facturado), C.n + (C.n===1?' factura':' facturas') + ' · IVA ' + fmt(C.iva))}${k('Pagado', fmt(C.pagado), r.n + (r.n===1?' pago o cuenta':' pagos o cuentas'))}
+      ${k(Number(C.diferencia) < 0 ? 'Saldo a favor de la sociedad' : Number(C.diferencia) > 0 ? 'Saldo por pagar' : 'Saldo', fmt(Math.abs(Number(C.diferencia))), Number(C.diferencia) < 0 ? 'pagado de más (anticipo sin facturar)' : Number(C.diferencia) > 0 ? 'facturado sin pagar' : 'cuadrado')}
+    </div>
+    <h3 style="margin:14px 0 6px">Facturas del proveedor</h3>
+    <div style="overflow-x:auto"><table class="pr-tab"><thead><tr><th>Fecha</th><th>Factura</th><th>Sociedad · Obra · Capítulo</th><th>Detalle</th><th class="n">Subtotal</th><th class="n">IVA</th><th class="n">Total</th><th></th></tr></thead><tbody>
+    ${F.map(f => { const sg = f.tipo==='nota_credito' ? -1 : 1; return `<tr><td style="white-space:nowrap">${fecha(f.fecha)}</td><td>${f.tipo==='nota_credito'?'Nota crédito':'Factura'} ${esc(f.numero||'')}${f.cufe?`<br><span class="muted" style="font-size:11px" title="${esc(f.cufe)}">CUFE ${esc(f.cufe.slice(0,12))}…</span>`:''}</td>
+      <td style="font-size:12.5px">${esc(f.soc)}${f.obra?' · '+esc(f.obra):''}${f.cap?' · '+esc(f.cap):' · <span style="color:#e0a75e">sin capítulo</span>'}</td><td style="font-size:12.5px;max-width:260px">${esc(f.items||'')}</td>
+      <td class="n">${fmt(sg*f.subtotal)}</td><td class="n">${fmt(sg*f.iva)}</td><td class="n">${fmt(sg*f.total)}</td>
+      <td>${f.drive_id ? `<a href="https://drive.google.com/file/d/${encodeURIComponent(f.drive_id)}/view" target="_blank" rel="noopener" style="font-size:12px;white-space:nowrap">Factura ↗</a>` : ''}</td></tr>`; }).join('')}
+    </tbody><tfoot><tr class="pr-tot"><td colspan="4">Total facturado</td><td class="n">${fmt(Number(C.facturado)-Number(C.iva))}</td><td class="n">${fmt(C.iva)}</td><td class="n">${fmt(C.facturado)}</td><td></td></tr></tfoot></table></div>
+    <h3 style="margin:16px 0 6px">Pagos y cuentas registradas</h3>` : ''}
     <div class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:12px 0">
-      ${k('Total facturado', fmt(r.facturado), r.iva ? 'IVA e impoconsumo: ' + fmt(r.iva) : 'Sin IVA')}${k('Retenciones', fmt(r.retenciones))}${k('Pagado', fmt(r.pagado))}${k('Saldo por pagar', fmt(r.saldo), r.saldo>0 ? 'pendiente' : 'al día')}
+      ${k(C ? 'Registrado en cuentas' : 'Total facturado', fmt(r.facturado), r.iva ? 'IVA e impoconsumo: ' + fmt(r.iva) : 'Sin IVA')}${k('Retenciones', fmt(r.retenciones))}${k('Pagado', fmt(r.pagado))}${k('Saldo por pagar', fmt(r.saldo), r.saldo>0 ? 'pendiente' : 'al día')}
     </div>
     ${(data.por_sociedad||[]).length > 1 ? `<table class="pr-tab" style="margin-bottom:12px"><thead><tr><th>Sociedad</th><th class="n">Documentos</th><th class="n">Facturado</th><th class="n">Pagado</th><th class="n">Saldo</th></tr></thead><tbody>${data.por_sociedad.map(z => `<tr><td>${esc(z.n)}</td><td class="n">${z.docs}</td><td class="n">${fmt(z.facturado)}</td><td class="n">${fmt(z.pagado)}</td><td class="n">${fmt(z.saldo)}</td></tr>`).join('')}</tbody></table>` : ''}
     <div style="overflow-x:auto"><table class="pr-tab"><thead><tr><th>Fecha</th><th>Documento</th><th>Sociedad · Obra · Capítulo</th><th>Descripción</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Pagado</th><th class="n">Saldo</th><th>Pago</th><th></th></tr></thead><tbody>
