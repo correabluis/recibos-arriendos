@@ -612,6 +612,7 @@
         </div>
         <div class="row"><div><label for="trCel">Celular (WhatsApp)</label><input id="trCel" inputmode="tel" placeholder="300 123 4567"></div>
           <div><label for="trCor">Correo</label><input id="trCor" inputmode="email" autocomplete="off"></div></div>
+        <div id="trTelW"><label for="trTel">Teléfono fijo (si no tiene celular ni correo)</label><input id="trTel" inputmode="tel" placeholder="604 444 1234"></div>
         <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="trFe" style="width:auto"> El correo es para factura electrónica</label>
         <details id="trDirW" style="margin-top:8px"><summary>Dirección (opcional)</summary>
           <div class="row"><div><label>Vía</label><select id="trVia"></select></div><div><label>Número</label><input id="trNum" inputmode="numeric"></div></div>
@@ -2481,7 +2482,7 @@ function trDirVer(){
 ['trL1','trL2','trCu','trCo'].forEach(i => $(i).addEventListener('change', trDirVer));
 $('trCrear').onclick = async () => {
   if(!TR_TP) return msg($('trMsg'),'Escoja el tipo de persona.');
-  const p = { tipo_persona:TR_TP, celular:$('trCel').value, correo:$('trCor').value, correo_fe:$('trFe').checked, direccion:leeDir() };
+  const p = { tipo_persona:TR_TP, celular:$('trCel').value, correo:$('trCor').value, telefono:$('trTel').value, correo_fe:$('trFe').checked, direccion:leeDir() };
   if(TR_TP==='natural') Object.assign(p,{ tipo_doc:$('trTd').value, num_doc:$('trDoc').value, primer_nombre:$('trN1').value, otros_nombres:$('trN2').value, primer_apellido:$('trA1').value, segundo_apellido:$('trA2').value });
   else Object.assign(p,{ num_doc:$('trNit').value, razon_social:$('trRs').value });
   if(TR_EDIT) return guardarEdicion(p);
@@ -2503,7 +2504,7 @@ async function editarTercero(cod){
   await cargaTerForm();
   const { data:d, error } = await sb.rpc('pg_tercero_detalle', { p_codigo:cod });
   if(error) return alert(limpiaErr(error));
-  TR_EDIT = cod; TR_ORIG = d; TR_TP = d.tipo_persona;
+  TR_EDIT = cod; TR_ORIG = d; TR_TP = d.tipo_persona; show($('trTelW'),false);
   document.querySelectorAll('.tpB').forEach(x => { x.classList.toggle('on', x.dataset.tp===TR_TP); x.disabled = true; });
   show($('trF'),true); show($('trNat'),TR_TP==='natural'); show($('trJur'),TR_TP==='juridica');
   const v = (i,x) => $(i).value = x==null ? '' : x;
@@ -2520,7 +2521,7 @@ async function editarTercero(cod){
   $('pTer').scrollIntoView({behavior:'smooth'});
 }
 function salirEdicion(){
-  TR_EDIT = null; TR_ORIG = null; TR_TP = null;
+  TR_EDIT = null; TR_ORIG = null; TR_TP = null; show($('trTelW'),true);
   document.querySelectorAll('.tpB').forEach(x => { x.classList.remove('on'); x.disabled = false; });
   $('pTer').querySelectorAll('#trF input').forEach(i => { if(i.type==='checkbox') i.checked=false; else i.value=''; });
   $('trVia').value=''; $('trDirV').textContent=''; show($('trF'),false);
@@ -2721,6 +2722,7 @@ function sFormTer(){
       <div class="row"><div><label>Primer nombre</label><input id="sTrN1"></div><div><label>Otros nombres</label><input id="sTrN2"></div></div>
       <div class="row"><div><label>Primer apellido</label><input id="sTrA1"></div><div><label>Segundo apellido</label><input id="sTrA2"></div></div></div>
     <div class="row"><div><label>Celular (opcional)</label><input id="sTrCel" inputmode="tel"></div><div><label>Correo (opcional)</label><input id="sTrCor" inputmode="email"></div></div>
+    <label>Teléfono fijo (opcional)</label><input id="sTrTel" inputmode="tel" placeholder="604 444 1234">
     <div id="sTrMsg"></div><button type="button" class="btn" id="sTrCrear" style="margin-top:8px">Crear y escogerlo</button></div></div>`;
 }
 function sActivaTer(q){
@@ -2732,7 +2734,7 @@ function sActivaTer(q){
   if(/^[\d.\-]+$/.test(q)){ const n = q.split('-')[0].replace(/\D/g,''); $('sTrNit').value = $('sTrDoc').value = n; $('sTrNit').oninput(); }
   else $('sTrRs').value = $('sProvB').value.trim();
   $('sTrCrear').onclick = async () => {
-    const p = { tipo_persona:tp, origen:'soporte', celular:$('sTrCel').value, correo:$('sTrCor').value, correo_fe:false, direccion:null };
+    const p = { tipo_persona:tp, origen:'soporte', celular:$('sTrCel').value, correo:$('sTrCor').value, telefono:$('sTrTel').value, correo_fe:false, direccion:null };
     if(tp==='natural') Object.assign(p,{ tipo_doc:'CC', num_doc:$('sTrDoc').value, primer_nombre:$('sTrN1').value, otros_nombres:$('sTrN2').value, primer_apellido:$('sTrA1').value, segundo_apellido:$('sTrA2').value });
     else Object.assign(p,{ num_doc:$('sTrNit').value, dv:$('sTrDv').value, razon_social:$('sTrRs').value });
     const nombre = tp==='natural' ? [p.primer_nombre,p.otros_nombres,p.primer_apellido,p.segundo_apellido].map(x=>x.trim()).filter(Boolean).join(' ') : p.razon_social.trim();
