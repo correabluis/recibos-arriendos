@@ -39,6 +39,7 @@
   .tabs button.egr{color:var(--egrtx);border-color:var(--egr)}
   .tabs button.egr.on{background:var(--egr);color:#fff}
   /* Menú por bloques (decisión de Luis 2026-12-03): Ingresos, Egresos, Obras y socios, Informes y consultas, Administración */
+  .sTp2.on,.nkTp.on{background:var(--ing);color:#fff;border-color:var(--ing)}
   .tabs .tgrp{flex:1 1 100%;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);padding:8px 2px 0}
   .tabs .tgrp:first-child{padding-top:0}
   .tabs button{display:flex;align-items:center;gap:8px;justify-content:center}
@@ -2705,9 +2706,46 @@ function sPintaProv(){
   const l = (STER||[]).filter(t => sinTilde([t.nombre,t.codigo,t.doc].join(' ')).includes(q)).slice(0,8);
   $('sProvR').innerHTML = l.map(t => `<div class="rec rec2" style="grid-template-areas:'ben money' 'meta meta'"><div class="ben" style="font-size:14px">${esc(t.nombre)}</div>
     <div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="btn2 sPv" data-c="${esc(t.codigo)}" style="padding:6px 10px">Escoger</button></div>
-    <div class="meta">${esc(docTer(t))}</div></div>`).join('') + '<p class="muted" style="font-size:13px">¿No aparece? <button class="link" id="sIrTer">Crearlo en Terceros</button></p>';
+    <div class="meta">${esc(docTer(t))}</div></div>`).join('') + (l.length ? '<p class="muted" style="font-size:13px">¿No es ninguno? <button class="link" id="sTrAbre">Crear proveedor nuevo</button></p>' : '') + `<div id="sTrW" class="${l.length?'hide':''}">${l.length?'':'<p class="muted" style="margin:8px 0 4px">No aparece. Créelo aquí mismo con los datos de la factura:</p>'}${sFormTer()}</div>`;
   $('sProvR').querySelectorAll('.sPv').forEach(b => b.onclick = () => sEscogeProv(b.dataset.c));
-  $('sIrTer').onclick = () => { STER = null; tab('tTer'); };
+  if($('sTrAbre')) $('sTrAbre').onclick = () => { show($('sTrW'), true); $('sTrAbre').parentElement.remove(); };
+  sActivaTer(q);
+}
+// Proveedor nuevo desde Soportes (Luis 2026-12-04): NIT con DV automático, nombre y, si la factura lo trae, celular o correo.
+function sFormTer(){
+  return `<div class="caja" style="margin-top:4px"><div class="caja-h" style="padding:8px 12px"><b>Proveedor nuevo</b></div><div class="caja-b">
+    <div class="row"><button type="button" class="btn2 sTp2 on" data-tp="juridica" style="padding:8px">Empresa o negocio (NIT)</button><button type="button" class="btn2 sTp2" data-tp="natural" style="padding:8px">Persona natural</button></div>
+    <div id="sTrJur"><div class="row"><div><label>NIT (sin dígito de verificación)</label><input id="sTrNit" inputmode="numeric"></div><div style="max-width:90px"><label>DV</label><input id="sTrDv" readonly tabindex="-1"></div></div>
+      <label>Razón social (como aparece en la factura)</label><input id="sTrRs"></div>
+    <div id="sTrNat" class="hide"><div class="row"><div><label>Cédula</label><input id="sTrDoc" inputmode="numeric"></div><div></div></div>
+      <div class="row"><div><label>Primer nombre</label><input id="sTrN1"></div><div><label>Otros nombres</label><input id="sTrN2"></div></div>
+      <div class="row"><div><label>Primer apellido</label><input id="sTrA1"></div><div><label>Segundo apellido</label><input id="sTrA2"></div></div></div>
+    <div class="row"><div><label>Celular (opcional)</label><input id="sTrCel" inputmode="tel"></div><div><label>Correo (opcional)</label><input id="sTrCor" inputmode="email"></div></div>
+    <div id="sTrMsg"></div><button type="button" class="btn" id="sTrCrear" style="margin-top:8px">Crear y escogerlo</button></div></div>`;
+}
+function sActivaTer(q){
+  if(!$('sTrCrear')) return;
+  let tp = 'juridica';
+  document.querySelectorAll('.sTp2').forEach(b => b.onclick = () => { tp = b.dataset.tp;
+    document.querySelectorAll('.sTp2').forEach(x => x.classList.toggle('on', x===b)); show($('sTrNat'), tp==='natural'); show($('sTrJur'), tp==='juridica'); });
+  $('sTrNit').oninput = () => { $('sTrDv').value = $('sTrNit').value.replace(/\D/g,'') ? dvNit($('sTrNit').value) : ''; };
+  if(/^[\d.\-]+$/.test(q)){ const n = q.split('-')[0].replace(/\D/g,''); $('sTrNit').value = $('sTrDoc').value = n; $('sTrNit').oninput(); }
+  else $('sTrRs').value = $('sProvB').value.trim();
+  $('sTrCrear').onclick = async () => {
+    const p = { tipo_persona:tp, origen:'soporte', celular:$('sTrCel').value, correo:$('sTrCor').value, correo_fe:false, direccion:null };
+    if(tp==='natural') Object.assign(p,{ tipo_doc:'CC', num_doc:$('sTrDoc').value, primer_nombre:$('sTrN1').value, otros_nombres:$('sTrN2').value, primer_apellido:$('sTrA1').value, segundo_apellido:$('sTrA2').value });
+    else Object.assign(p,{ num_doc:$('sTrNit').value, dv:$('sTrDv').value, razon_social:$('sTrRs').value });
+    const nombre = tp==='natural' ? [p.primer_nombre,p.otros_nombres,p.primer_apellido,p.segundo_apellido].map(x=>x.trim()).filter(Boolean).join(' ') : p.razon_social.trim();
+    if(!String(p.num_doc).trim()) return msg($('sTrMsg'), tp==='natural' ? 'Escriba la cédula.' : 'Escriba el NIT.');
+    if(!nombre) return msg($('sTrMsg'), 'Escriba el nombre.');
+    if(!confirm(`¿Crear a «${nombre}», ${tp==='natural'?'C.C.':'NIT'} ${p.num_doc}${tp==='juridica'?'-'+p.dv:''}? Revise que coincida con la factura.`)) return;
+    $('sTrCrear').disabled = true;
+    const { data, error } = await sb.rpc('pg_tercero_crear', { p });
+    if(error){ $('sTrCrear').disabled = false; return msg($('sTrMsg'), limpiaErr(error)); }
+    const r = await sb.rpc('pg_terceros_lista'); if(!r.error) STER = r.data;
+    $('sProvB').value = ''; $('sProvR').innerHTML = '';
+    sEscogeProv(data.codigo);
+  };
 }
 function sEscogeProv(cod){
   SPROV = (STER||[]).find(t => t.codigo===cod) || null;
