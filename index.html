@@ -321,6 +321,8 @@
       </div>
       <div id="cContratos" class="card hide">
         <h2>Contratos de obra</h2>
+        <div class="muted" style="font-size:12.5px">Solo los contratos vigentes salen para elaborar cortes. Termine o reabra un contrato con su motivo; queda anotado en el contrato.</div>
+        <div id="ckMsg"></div><div id="ckLista" style="margin:8px 0 12px;overflow-x:auto"></div>
         <details id="nkW"><summary>Crear contrato nuevo</summary>
           <label for="nkObra">Obra</label><select id="nkObra"></select>
           <label for="nkBusca">Contratista</label>
@@ -661,7 +663,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 2:03 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 2:15 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -3283,8 +3285,31 @@ function elegirTercero(id){
   if(t) $('nkCambiar').onclick = () => { NK_TER = null; show($('nkSel'), false); show($('nkBuscaW'), true); $('nkBusca').focus(); };
 }
 // Contratos nuevos (solo administrador)
+async function ckCarga(){
+  const { data, error } = await sb.rpc('pg_contratos_obra_lista');
+  if(error) return msg($('ckMsg'), limpiaErr(error));
+  const est = { vigente:['ok','Vigente'], terminado:['pend','Terminado'] };
+  $('ckLista').innerHTML = `<table class="pr-tab"><thead><tr><th>Contrato</th><th>Contratista · objeto</th><th>Estado</th><th class="n">Ejecutado</th><th class="n">Saldo</th><th>Cortes</th><th></th></tr></thead><tbody>
+    ${(data||[]).map(c => `<tr><td style="white-space:nowrap"><b>${esc(c.codigo)}</b></td><td style="font-size:12.5px;max-width:320px"><b>${esc(c.contratista)}</b><br><span class="muted">${esc(c.objeto||'')}</span></td>
+      <td><span class="chip ${est[c.estado]?.[0]||''}">${esc(est[c.estado]?.[1]||c.estado)}</span>${c.fecha_fin?`<br><span class="muted" style="font-size:11.5px">fin ${fecha(c.fecha_fin)}</span>`:''}</td>
+      <td class="n">${fmt(c.ejecutado||0)}</td><td class="n" style="${Number(c.saldo)>0?'color:#e0a75e;font-weight:600':''}">${fmt(c.saldo||0)}${Number(c.anticipo_por_amortizar)>0?`<br><span class="muted" style="font-size:11.5px">anticipo por amortizar ${fmt(c.anticipo_por_amortizar)}</span>`:''}</td>
+      <td style="font-size:12.5px;white-space:nowrap">${c.cortes}${c.ultimo_corte?' · último '+fecha(c.ultimo_corte):''}</td>
+      <td><button class="btn2 ckEst" data-id="${c.id}" data-e="${c.estado==='vigente'?'terminado':'vigente'}" data-c="${esc(c.codigo)}" style="padding:6px 10px;width:auto">${c.estado==='vigente'?'Terminar':'Reabrir'}</button></td></tr>`).join('')}
+    </tbody></table>`;
+  $('ckLista').querySelectorAll('.ckEst').forEach(b => b.onclick = async () => {
+    const reabrir = b.dataset.e === 'vigente';
+    const motivo = prompt(`${reabrir ? 'Reabrir' : 'Terminar'} el contrato ${b.dataset.c}.\n\nEscriba el motivo:`);
+    if(!motivo || !motivo.trim()) return;
+    b.disabled = true;
+    const { error } = await sb.rpc('pg_contrato_obra_estado', { p:{ id:Number(b.dataset.id), estado:b.dataset.e, motivo } });
+    if(error){ b.disabled = false; return msg($('ckMsg'), limpiaErr(error)); }
+    msg($('ckMsg'), `Contrato ${b.dataset.c} ${reabrir ? 'reabierto: ya sale para elaborar cortes' : 'terminado'}.`, true);
+    cargaCortes();
+  });
+}
 function pintaContratosAdmin(){
   show($('cContratos'), CCTX?.rol==='admin');
+  if(CCTX?.rol==='admin') ckCarga();
   if(CCTX?.rol!=='admin' || $('nkObra').options.length) return;
   $('nkObra').innerHTML = (OCAT.obras||[]).map(o => `<option value="${o.id}">${esc(o.codigo)} · ${esc(o.nombre)} · ${esc(o.sociedad)}</option>`).join('');
   $('nkBusca').oninput = pintaTerceros; pintaTerceros();
