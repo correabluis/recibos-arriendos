@@ -238,7 +238,7 @@ function calcular(){
   const listo = !!f && faltan === 0 && (f !== 'aiu' || (num($('pU').value) > 0 && num($('pA').value) != null && num($('pI').value) != null));
   $('enviar').disabled = !listo || !$('acepto').checked;
   $('enviar').dataset.listo = listo ? '1' : '';
-  msg($('fMsg'), !f ? 'Escoja arriba cómo maneja sus precios.' : faltan ? `Falta el valor de ${faltan} renglón${faltan>1?'es':''} (o marque «No cotizo»).` : f === 'aiu' && !(num($('pU').value) > 0) ? 'Escriba los porcentajes de AIU (la utilidad debe ser mayor que 0).' : '', 'aviso');
+  msg($('fMsg'), !f ? 'Escoja arriba cómo maneja sus precios.' : faltan ? `Falta el valor de ${faltan>1 ? faltan+' renglones' : '1 renglón'} (o marque «No cotizo»).` : f === 'aiu' && !(num($('pU').value) > 0) ? 'Escriba los porcentajes de AIU (la utilidad debe ser mayor que 0).' : '', 'aviso');
 }
 $('acepto').onchange = () => { $('enviar').disabled = !($('enviar').dataset.listo && $('acepto').checked); };
 
