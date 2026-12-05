@@ -248,7 +248,7 @@
           <select id="cuenta"></select>
           <div id="soporteW" class="hide">
             <label for="soporte">Soporte del banco (obligatorio)</label>
-            <input id="soporte" type="file" accept="image/jpeg,image/png,application/pdf">
+            <input id="soporte" type="file" accept="image/*,application/pdf">
             <div class="muted" style="font-size:12.5px">Foto o captura de la transferencia o consignación, o el PDF del banco. Va en el mismo archivo del recibo.</div>
           </div>
           <label for="ref">Referencia o comprobante del banco (opcional)</label>
@@ -525,7 +525,7 @@
             <div class="row"><div id="apDestW"><label for="apDestino">Cómo se entregó</label><select id="apDestino"></select></div><div><label for="apMedio">Medio</label><select id="apMedio"></select></div></div>
             <div class="row" id="apCtaW"><div><label for="apCuenta" id="apCtaL">Cuenta o caja de la sociedad donde entró el dinero</label><select id="apCuenta"></select></div>
               <div id="apCtaSocW"><label for="apCtaSoc">Cuenta del socio a la que se devolvió</label><select id="apCtaSoc"></select></div></div>
-            <label for="apSoporte" id="apSopL">Soporte (foto o PDF de la transferencia, consignación o recibo)</label><input id="apSoporte" type="file" accept="image/jpeg,image/png,application/pdf">
+            <label for="apSoporte" id="apSopL">Soporte (foto o PDF de la transferencia, consignación o recibo)</label><input id="apSoporte" type="file" accept="image/*,application/pdf">
             <div class="muted" id="apAyuda" style="font-size:12px;margin:4px 0 8px"></div>
             <label for="apDetalle">Detalle (opcional)</label><input id="apDetalle" placeholder="P. ej. pago a Holcim, transferencia desde Bancolombia">
             <div id="apMsg"></div>
@@ -697,7 +697,7 @@
           </div>
           <div id="gSopW">
             <label for="gSop">Soporte de la transferencia (obligatorio)</label>
-            <input id="gSop" type="file" accept="image/jpeg,image/png,application/pdf">
+            <input id="gSop" type="file" accept="image/*,application/pdf">
             <div class="muted" style="font-size:12.5px">Captura o PDF del comprobante del banco. Va en el mismo archivo del comprobante de egreso.</div>
           </div>
           <label for="gRef">Referencia o comprobante del banco (opcional)</label>
@@ -977,18 +977,31 @@ function pintaCuentas(){
 const MEDIOS_BANCO = ['transferencia','consignacion','pse'];
 function pintaSoporte(){ show($('soporteW'), MEDIOS_BANCO.includes($('medio').value)); }
 $('medio').onchange = () => { pintaCuentas(); pintaSoporte(); };
+// Soportes (2026-12-05, pago de John Lopera): el celular puede entregar la foto en WebP o sin tipo; toda imagen se lleva a JPG.
+function tipoSoporte(f){
+  if(f.type) return f.type;
+  const ext = (f.name.split('.').pop()||'').toLowerCase();
+  return { pdf:'application/pdf', jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp', heic:'image/heic', heif:'image/heif' }[ext] || '';
+}
+async function normalizaSoporte(f){
+  const t = tipoSoporte(f);
+  if(t === 'application/pdf'){ if(f.size > 8*1024*1024) throw new Error('El PDF del soporte supera 8 MB.'); return { blob:f, mime:t }; }
+  if(!t.startsWith('image/')) throw new Error('El soporte debe ser una foto o un PDF.');
+  if((t === 'image/jpeg' || t === 'image/png') && f.size <= 2*1024*1024) return { blob:f, mime:t };
+  let img;
+  try { img = await createImageBitmap(f); }
+  catch(e){ throw new Error('Este celular no pudo leer esa foto' + (/hei[cf]/.test(t) ? ' (formato HEIC)' : '') + '. Tómele un pantallazo y suba el pantallazo.'); }
+  const k = Math.min(1, 1600/Math.max(img.width,img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  const blob = await new Promise(r=>c.toBlob(r,'image/jpeg',0.85));
+  if(blob.size > 8*1024*1024) throw new Error('El soporte supera 8 MB.');
+  return { blob, mime:'image/jpeg' };
+}
 async function leerSoporte(inp){
   const f = (inp || $('soporte')).files?.[0];
   if(!f) return null;
-  if(!['image/jpeg','image/png','application/pdf'].includes(f.type)) throw new Error('El soporte debe ser una foto (JPG o PNG) o un PDF.');
-  if(f.size > 8*1024*1024 && f.type==='application/pdf') throw new Error('El PDF del soporte supera 8 MB.');
-  let blob = f, mime = f.type;
-  if(f.type!=='application/pdf' && f.size > 2*1024*1024){ // fotos grandes del celular: se reducen a 1600 px para que suban rápido
-    const img = await createImageBitmap(f); const k = Math.min(1, 1600/Math.max(img.width,img.height));
-    const c = document.createElement('canvas'); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    blob = await new Promise(r=>c.toBlob(r,'image/jpeg',0.85)); mime = 'image/jpeg';
-  }
+  const { blob, mime } = await normalizaSoporte(f); // fotos grandes o en otro formato: JPG de 1600 px
   const b64 = await new Promise((ok,ko)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(',')[1]); r.onerror=ko; r.readAsDataURL(blob); });
   return { mime, base64:b64, origen:'formulario', nombre:f.name };
 }
@@ -2269,7 +2282,7 @@ function pintaPendientes(){
       <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(g.proveedor)}</b><span class="amt">${fmt(g.valor)}</span></div>
       <div class="muted" style="font-size:12.5px">N.º ${Number(g.id)} · ${esc(g.sociedad)} · ${esc((g.facturas||[]).join(', '))} · ${esc(g.cuenta)}${g.es_prueba?' · prueba':''}</div>
       ${(() => { const req = ['ahorros','corriente'].includes(g.tipo_cuenta) || g.destino_tipo==='portal';
-        return `<label style="margin-top:6px">Comprobante del ${g.destino_tipo==='portal'?'portal':'banco'}${req?' (obligatorio)':' (opcional)'}</label><input type="file" class="pSop" data-id="${g.id}" accept="image/jpeg,image/png,application/pdf">
+        return `<label style="margin-top:6px">Comprobante del ${g.destino_tipo==='portal'?'portal':'banco'}${req?' (obligatorio)':' (opcional)'}</label><input type="file" class="pSop" data-id="${g.id}" accept="image/*,application/pdf">
       <div class="row" style="margin-top:6px"><button class="btn2 pConf" data-id="${g.id}" data-b="${req?1:0}" type="button">Emitir comprobante</button>`; })()}<button class="btn2 pCanc" data-id="${g.id}" type="button">Cancelar</button></div>
       <div class="pMsg" data-id="${g.id}"></div></div>`).join('')}</div>`;
   document.querySelectorAll('.pConf').forEach(b => b.onclick = () => confirmarPreparado(Number(b.dataset.id), b.dataset.b==='1', b));
@@ -2300,15 +2313,7 @@ async function confirmarPreparado(id, banco, btn){
 $('gNo').onclick = () => show($('mPag'),false);
 async function leerArchivo(input){
   const f = input.files?.[0]; if(!f) return null;
-  if(!['image/jpeg','image/png','application/pdf'].includes(f.type)) throw new Error('El soporte debe ser una foto (JPG o PNG) o un PDF.');
-  let blob = f, mime = f.type;
-  if(f.type!=='application/pdf' && f.size > 2*1024*1024){
-    const img = await createImageBitmap(f); const k = Math.min(1, 1600/Math.max(img.width,img.height));
-    const c = document.createElement('canvas'); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    blob = await new Promise(r=>c.toBlob(r,'image/jpeg',0.85)); mime = 'image/jpeg';
-  }
-  if(blob.size > 8*1024*1024) throw new Error('El soporte supera 8 MB.');
+  const { blob, mime } = await normalizaSoporte(f);
   const b64 = await new Promise((ok,ko)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(',')[1]); r.onerror=ko; r.readAsDataURL(blob); });
   return { mime, base64:b64, nombre:f.name };
 }
