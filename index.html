@@ -1083,7 +1083,8 @@ $('tDoc').onclick = () => tab('tDoc');
 
 // ---------- Resumen de proyectos (pg_proyecto_resumen / pg_proyecto_detalle; solo admin) ----------
 let PRO = null;
-const pctP = (a,b) => b ? (a*100/b).toLocaleString('es-CO',{maximumFractionDigits:1}) + ' %' : '';
+// Los porcentajes vienen calculados de la base; aquí solo se les da formato.
+const fmtPct = v => v == null ? '' : Number(v).toLocaleString('es-CO',{maximumFractionDigits:1}) + ' %';
 const barra = (a,b) => b ? `<div style="height:6px;background:var(--line);border-radius:3px;margin-top:4px"><div style="height:6px;width:${Math.min(100,a*100/b)}%;background:${a>b?'#b3261e':'var(--brand)'};border-radius:3px"></div></div>` : '';
 async function cargaProyecto(obraId){
   msg($('prMsg'),'');
@@ -1092,37 +1093,37 @@ async function cargaProyecto(obraId){
   PRO = data;
   pintaHero(data); pintaGraficas(data); cargaAportes(data);
   $('prObra').innerHTML = data.obras.map(o => `<option value="${o.id}"${o.id===data.obra.id?' selected':''}>${esc(o.nombre)}</option>`).join('');
-  const T = Number(data.total), P = Number(data.pagado), porPagar = T - P, presu = Number(data.presupuesto), contr = Number(data.contratado);
+  const T = Number(data.total), P = Number(data.pagado), porPagar = Number(data.por_pagar), presu = Number(data.presupuesto), contr = Number(data.contratado);
   const kpi = (t, v, sub, color) => `<div class="pr-kpi"${color?` style="border-left-color:${color}"`:''}><div class="l">${t}</div><div class="v">${fmt(v)}</div><div class="s">${sub||'&nbsp;'}</div></div>`;
-  $('prKpi').innerHTML = kpi('Inversión total', T, `${(data.fases||[]).filter(f=>!f.excluida).length} fases`, '#2f9a6c')
-    + kpi('Pagado', P, `${pctP(P, T)} de la inversión`, '#7fd6ad')
+  $('prKpi').innerHTML = kpi('Inversión total', T, `${data.n_fases} fases`, '#2f9a6c')
+    + kpi('Pagado', P, `${fmtPct(data.pct_pagado)} de la inversión`, '#7fd6ad')
     + kpi('Por pagar', porPagar, porPagar>0 ? 'a proveedores y contratistas' : 'al día', porPagar>0 ? '#f2b65c' : '#7fd6ad')
-    + kpi('Presupuesto de obra', presu, contr ? `contratado ${fmt(contr)} (${pctP(contr, presu)})` : '', '#5b8def');
-  const avance = (t, a, b, color) => b ? `<div style="margin-top:8px"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span class="muted">${t}</span><b>${pctP(a,b)}</b></div>
-      <div class="pr-bar" style="margin-top:4px;height:8px"><i style="height:8px;width:${Math.min(100,a*100/b)}%;background:${color}"></i></div></div>` : '';
-  $('prAvance').innerHTML = avance('Pagado sobre la inversión', P, T, '#7fd6ad') + avance('Contratado sobre el presupuesto de obra', contr, presu, '#5b8def');
+    + kpi('Presupuesto de obra', presu, contr ? `contratado ${fmt(contr)} (${fmtPct(data.pct_contratado)})` : '', '#5b8def');
+  const avance = (t, pct, color) => pct != null ? `<div style="margin-top:8px"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span class="muted">${t}</span><b>${fmtPct(pct)}</b></div>
+      <div class="pr-bar" style="margin-top:4px;height:8px"><i style="height:8px;width:${Math.min(100,Number(pct))}%;background:${color}"></i></div></div>` : '';
+  $('prAvance').innerHTML = avance('Pagado sobre la inversión', data.pct_pagado, '#7fd6ad') + avance('Contratado sobre el presupuesto de obra', data.pct_contratado, '#5b8def');
   // Tabla de costos por fase y capítulo
   const proy = (data.fases||[]).filter(f => !f.excluida);
   const fila = c => {
-    const tot = Number(c.total), pr = Number(c.presupuesto||0), pend = tot - Number(c.pagado);
+    const tot = Number(c.total), pr = Number(c.presupuesto||0), pend = Number(c.por_pagar), ej = c.pct_ejecucion, exc = Number(ej) > 100;
     return `<tr class="pr-cap" data-cap="${esc(c.codigo)}"><td><b>${esc(c.codigo)}</b></td><td>${esc(c.nombre)}</td><td class="n pr-hm">${Number(c.n)}</td>
       <td class="n pr-hm">${pr?fmt(pr):'—'}</td><td class="n"><b>${fmt(tot)}</b></td>
-      <td class="pr-hm" style="min-width:110px">${pr?`<div style="display:flex;align-items:center;gap:6px"><div class="pr-bar" style="flex:1"><i style="width:${Math.min(100,tot*100/pr)}%;background:${tot>pr?'#e07a6e':'var(--brand)'}"></i></div><span style="font-size:12px;${tot>pr?'color:#e07a6e;font-weight:700':''}">${pctP(tot,pr)}</span></div>`:''}</td>
+      <td class="pr-hm" style="min-width:110px">${pr?`<div style="display:flex;align-items:center;gap:6px"><div class="pr-bar" style="flex:1"><i style="width:${Math.min(100,Number(ej))}%;background:${exc?'#e07a6e':'var(--brand)'}"></i></div><span style="font-size:12px;${exc?'color:#e07a6e;font-weight:700':''}">${fmtPct(ej)}</span></div>`:''}</td>
       <td class="n" style="${pend>0?'color:#f2b65c':'color:var(--muted)'}">${pend>0?fmt(pend):'Pagado'}</td></tr>`
       + (c.desglose ? c.desglose.map(d => `<tr class="pr-sub" data-cap="${esc(c.codigo)}" data-tg="${d.tipo_gasto_id??''}"><td></td><td>${esc(d.tipo)}</td><td class="pr-hm"></td><td class="pr-hm"></td><td class="n">${fmt(d.total)}</td><td class="pr-hm"></td><td></td></tr>`).join('') : '');
   };
   $('prFases').innerHTML = `<table class="pr-tab"><thead><tr><th>Cód.</th><th>Capítulo</th><th class="n pr-hm">Docs</th><th class="n pr-hm">Presupuesto</th><th class="n">Real</th><th class="pr-hm">Ejecución</th><th class="n">Por pagar</th></tr></thead><tbody>`
-    + (data.fases||[]).map(f => `<tr class="pr-fase"><td colspan="4">${esc(f.nombre)}${f.excluida?' <span class="muted" style="font-weight:400">(no se suma)</span>':''}</td><td class="n">${fmt(f.total)}</td><td class="pr-hm" colspan="1">${f.excluida?'':pctP(Number(f.total), T)}</td><td></td></tr>` + f.capitulos.map(fila).join('')).join('')
+    + (data.fases||[]).map(f => `<tr class="pr-fase"><td colspan="4">${esc(f.nombre)}${f.excluida?' <span class="muted" style="font-weight:400">(no se suma)</span>':''}</td><td class="n">${fmt(f.total)}</td><td class="pr-hm" colspan="1">${f.excluida?'':fmtPct(f.pct)}</td><td></td></tr>` + f.capitulos.map(fila).join('')).join('')
     + `</tbody><tfoot><tr class="pr-tot"><td colspan="4">Inversión total del proyecto</td><td class="n">${fmt(T)}</td><td class="pr-hm">${presu?'':''}</td><td class="n" style="color:${porPagar>0?'#f2b65c':'inherit'}">${porPagar>0?fmt(porPagar):'—'}</td></tr></tfoot></table>`;
   $('prFases').querySelectorAll('.pr-cap,.pr-sub').forEach(tr => tr.onclick = ev => { if(ev.target.closest('a')) return;
     verDetalle(tr, tr.dataset.cap, tr.classList.contains('pr-sub') ? (tr.dataset.tg ? Number(tr.dataset.tg) : null) : null, tr.classList.contains('pr-sub')); });
   // Contratos
   $('prCon').innerHTML = data.contratos.length ? `<table class="pr-tab"><thead><tr><th>Contrato</th><th>Contratista</th><th class="pr-hm">Objeto</th><th class="n pr-hm">Valor</th><th class="n">Cortado</th><th>Avance</th></tr></thead><tbody>`
-    + data.contratos.map(k => { const v = Number(k.valor), c = Number(k.cortado);
+    + data.contratos.map(k => { const v = Number(k.valor), c = Number(k.cortado), pa = k.pct_avance;
       return `<tr><td><b>${esc(k.codigo)}</b>${k.estado!=='vigente'?` <span class="muted">(${esc(k.estado)})</span>`:''}</td><td>${esc(k.contratista)}</td><td class="pr-hm">${esc(k.objeto||'')}</td>
         <td class="n pr-hm">${fmt(v)}</td><td class="n"><b>${fmt(c)}</b></td>
-        <td style="min-width:110px"><div style="display:flex;align-items:center;gap:6px"><div class="pr-bar" style="flex:1"><i style="width:${v?Math.min(100,c*100/v):0}%;background:${c>v?'#e07a6e':'var(--brand)'}"></i></div><span style="font-size:12px">${pctP(c,v)}</span></div></td></tr>`; }).join('')
-    + `</tbody><tfoot><tr class="pr-tot"><td colspan="3" class="pr-hm">Total contratos</td><td class="n pr-hm">${fmt(data.contratos.reduce((a,k)=>a+Number(k.valor),0))}</td><td class="n">${fmt(data.contratos.reduce((a,k)=>a+Number(k.cortado),0))}</td><td></td></tr></tfoot></table>`
+        <td style="min-width:110px"><div style="display:flex;align-items:center;gap:6px"><div class="pr-bar" style="flex:1"><i style="width:${pa!=null?Math.min(100,Number(pa)):0}%;background:${k.excede?'#e07a6e':'var(--brand)'}"></i></div><span style="font-size:12px">${fmtPct(pa)}</span></div></td></tr>`; }).join('')
+    + `</tbody><tfoot><tr class="pr-tot"><td colspan="3" class="pr-hm">Total contratos</td><td class="n pr-hm">${fmt(data.contratos_total.valor)}</td><td class="n">${fmt(data.contratos_total.cortado)}</td><td></td></tr></tfoot></table>`
     : '<p class="muted">Este proyecto no tiene contratos de obra.</p>';
 }
 
@@ -1141,24 +1142,23 @@ async function pintaGraficas(d){
   Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
   Object.values(GRAF).forEach(g => g.destroy()); GRAF = {};
   const tip = { callbacks:{ label: c => ` ${c.dataset.label ? c.dataset.label + ': ' : ''}${fmt(c.raw)}` } };
-  let acum = 0; const meses = d.por_mes || [];
+  const meses = d.por_mes || [];
   GRAF.mes = new Chart($('gMes'), { data:{ labels: meses.map(m => { const [y,mm] = m.mes.split('-'); return MES_TX[Number(mm)-1] + ' ' + y.slice(2); }),
     datasets:[ { type:'bar', label:'Del mes', data: meses.map(m => Number(m.total)), backgroundColor:'#2f9a6c', yAxisID:'y', order:2 },
-               { type:'line', label:'Acumulado', data: meses.map(m => (acum += Number(m.total))), borderColor:'#f2b65c', backgroundColor:'#f2b65c', pointRadius:2, tension:.25, yAxisID:'y2', order:1 } ] },
+               { type:'line', label:'Acumulado', data: meses.map(m => Number(m.acumulado)), borderColor:'#f2b65c', backgroundColor:'#f2b65c', pointRadius:2, tension:.25, yAxisID:'y2', order:1 } ] },
     options:{ maintainAspectRatio:false, interaction:{ mode:'index', intersect:false }, plugins:{ tooltip:tip, legend:{ position:'bottom' } },
       scales:{ y:{ beginAtZero:true, ticks:{ callback:fmtM } }, y2:{ position:'right', beginAtZero:true, grid:{ drawOnChartArea:false }, ticks:{ callback:fmtM } } } } });
   const fases = (d.fases||[]).filter(f => !f.excluida);
-  const totF = fases.reduce((a,f) => a + Number(f.total), 0);
-  const pctTxt = v => totF ? (v*100/totF).toLocaleString('es-CO',{maximumFractionDigits:1}) + ' %' : '';
+  const pctF = i => fases[i]?.pct; // porcentaje de cada fase, calculado en la base
   // Porcentaje sobre cada porción (si es de al menos 3 %) y en la leyenda
   const rotulos = { id:'rotulos', afterDatasetsDraw(ch){ const { ctx } = ch; ch.getDatasetMeta(0).data.forEach((arc, i) => {
-      const v = Number(ch.data.datasets[0].data[i]); if(!totF || v/totF < .03) return;
+      if(pctF(i) == null || Number(pctF(i)) < 3) return;
       const p = arc.tooltipPosition(); ctx.save(); ctx.fillStyle = '#fff'; ctx.font = '600 13px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4; ctx.fillText(pctTxt(v), p.x, p.y); ctx.restore(); }); } };
+      ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4; ctx.fillText(fmtPct(pctF(i)), p.x, p.y); ctx.restore(); }); } };
   GRAF.fase = new Chart($('gFase'), { type:'doughnut', plugins:[rotulos], data:{ labels: fases.map(f => f.nombre), datasets:[{ data: fases.map(f => Number(f.total)), backgroundColor: COLG, borderColor: css.getPropertyValue('--card').trim(), borderWidth:2 }] },
     options:{ maintainAspectRatio:false, cutout:'52%', plugins:{
-      legend:{ position:'bottom', labels:{ generateLabels: ch => Chart.overrides.doughnut.plugins.legend.labels.generateLabels(ch).map(l => ({ ...l, text: `${l.text} · ${pctTxt(Number(ch.data.datasets[0].data[l.index]))}` })) } },
-      tooltip:{ callbacks:{ label: c => ` ${fmt(c.raw)} · ${pctTxt(Number(c.raw))}` } } } } });
+      legend:{ position:'bottom', labels:{ generateLabels: ch => Chart.overrides.doughnut.plugins.legend.labels.generateLabels(ch).map(l => ({ ...l, text: `${l.text} · ${fmtPct(pctF(l.index))}` })) } },
+      tooltip:{ callbacks:{ label: c => ` ${fmt(c.raw)} · ${fmtPct(pctF(c.dataIndex))}` } } } } });
   const pvr = d.presu_vs_real || [];
   $('gPvrW').style.height = Math.max(180, 34 * pvr.length + 60) + 'px';
   GRAF.pvr = new Chart($('gPvr'), { type:'bar', data:{ labels: pvr.map(c => c.codigo + ' ' + (c.nombre||'')), datasets:[
@@ -1168,7 +1168,7 @@ async function pintaGraficas(d){
   const tipos = d.por_tipo || [];
   $('gTipoW').style.height = Math.max(180, 30 * tipos.length + 40) + 'px';
   GRAF.tipo = new Chart($('gTipo'), { type:'bar', data:{ labels: tipos.map(t => t.tipo), datasets:[{ data: tipos.map(t => Number(t.total)), backgroundColor: COLG }] },
-    options:{ indexAxis:'y', maintainAspectRatio:false, plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: c => ` ${fmt(c.raw)} · ${pctP(c.raw, tipos.reduce((a,t)=>a+Number(t.total),0))}` } } }, scales:{ x:{ ticks:{ callback:fmtM } } } } });
+    options:{ indexAxis:'y', maintainAspectRatio:false, plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: c => ` ${fmt(c.raw)} · ${fmtPct(tipos[c.dataIndex]?.pct)}` } } }, scales:{ x:{ ticks:{ callback:fmtM } } } } });
 }
 const FOTOS = {};
 async function pintaHero(d){
@@ -1601,21 +1601,22 @@ async function cargaAportes(d){
   const { data, error } = await sb.rpc('pg_proyecto_aportes', { p_obra: d.obra.id });
   if(error || (!data.socios.length && !data.movimientos.length)){ show($('apSec'), false); return; }
   show($('apSec'), true);
-  const S = data.socios, tot = S.reduce((a,x)=>a+Number(x.aportado),0), dev = S.reduce((a,x)=>a+Number(x.devuelto),0), T = Number(d.pagado);
+  // Totales, porcentajes, diferencias y saldos vienen calculados de la base (pg_proyecto_aportes).
+  const S = data.socios, TT = data.totales, tot = Number(TT.aportado), dev = Number(TT.devuelto);
   const kpi = (t, v, sub, color) => `<div class="pr-kpi"${color?` style="border-left-color:${color}"`:''}><div class="l">${t}</div><div class="v">${fmt(v)}</div><div class="s">${sub||'&nbsp;'}</div></div>`;
   const falt = Number(data.faltante||0), cubre = data.cubre_faltante;
-  $('apKpi').innerHTML = kpi('Aportado por los socios', tot, `${S.filter(x=>Number(x.aportado)>0).length} socios · ${pctP(tot, T)} de lo pagado`, '#2f9a6c')
+  $('apKpi').innerHTML = kpi('Aportado por los socios', tot, `${TT.socios_con_aporte} socios · ${fmtPct(TT.pct_de_lo_pagado)} de lo pagado`, '#2f9a6c')
     + kpi('Consignado o entregado', Number(data.aportes_registrados), 'movimientos registrados', '#5b8def')
     + (cubre ? kpi(`Pagado por ${cubre.split(' ')[0]} con recursos propios`, falt, 'lo pagado que no cubrieron los aportes', '#f2b65c')
-             : kpi(T >= tot ? 'Financiado con otras fuentes' : 'Aportes sin invertir', Math.abs(T - tot), '', '#f2b65c'))
-    + kpi('Saldo por devolver a socios', tot - dev, dev ? `devuelto ${fmt(dev)}` : 'aún no hay devoluciones', '#e07a6e');
+             : kpi(TT.otras_fuentes.etiqueta, TT.otras_fuentes.valor, '', '#f2b65c'))
+    + kpi('Saldo por devolver a socios', TT.por_devolver, dev ? `devuelto ${fmt(dev)}` : 'aún no hay devoluciones', '#e07a6e');
   $('apTab').innerHTML = `<table class="pr-tab"><thead><tr><th>Socio</th><th class="n">Participación</th><th class="n">Aportado</th><th class="n pr-hm">Según participación</th><th class="n">Diferencia</th>${dev?'<th class="n pr-hm">Devuelto</th>':''}<th class="n">Por devolver</th></tr></thead><tbody>`
-    + S.map(x => { const a = Number(x.aportado), p = Number(x.participacion||0), deb = tot * p / 100, dif = a - deb;
+    + S.map(x => { const a = Number(x.aportado), p = Number(x.participacion||0), dif = Number(x.diferencia);
       return `<tr class="pr-cap apSoc" data-n="${esc(x.nombre)}" title="Ver los movimientos de este socio"><td style="min-width:170px"><b>${esc(x.nombre)}</b><div class="muted" style="font-size:11px;white-space:nowrap"><span class="apVer" style="color:var(--brand);text-decoration:underline">▸ ${Number(x.movimientos)} movimientos</span>${x.ultimo?' · último '+esc(x.ultimo):''}</div></td>
-        <td class="n">${p ? p.toLocaleString('es-CO',{maximumFractionDigits:2})+' %' : '<span class="muted">sin dato</span>'}</td><td class="n"><b>${fmt(a)}</b><div class="muted ap-des">${pctP(a, tot)} del total${Number(x.faltante)?`<br>Registrado: <span style="white-space:nowrap">${fmt(x.registrado)}</span><br>Pagado de su dinero: <span style="white-space:nowrap">${fmt(x.faltante)}</span>`:''}</div></td><td class="n pr-hm">${p?fmt(Math.round(deb)):'—'}</td>
-        <td class="n" style="color:${!p?'inherit':dif>=0?'#7fd6ad':'#e07a6e'}">${p?(dif>=0?'+':'−')+fmt(Math.abs(Math.round(dif))):'—'}</td>
-        ${dev?`<td class="n pr-hm">${fmt(x.devuelto)}</td>`:''}<td class="n"><b>${fmt(a - Number(x.devuelto))}</b></td></tr>`; }).join('')
-    + `</tbody><tfoot><tr class="pr-tot"><td colspan="2">Total</td><td class="n">${fmt(tot)}</td><td class="pr-hm"></td><td></td>${dev?`<td class="n pr-hm">${fmt(dev)}</td>`:''}<td class="n">${fmt(tot-dev)}</td></tr></tfoot></table>
+        <td class="n">${p ? p.toLocaleString('es-CO',{maximumFractionDigits:2})+' %' : '<span class="muted">sin dato</span>'}</td><td class="n"><b>${fmt(a)}</b><div class="muted ap-des">${fmtPct(x.pct_del_total)} del total${Number(x.faltante)?`<br>Registrado: <span style="white-space:nowrap">${fmt(x.registrado)}</span><br>Pagado de su dinero: <span style="white-space:nowrap">${fmt(x.faltante)}</span>`:''}</div></td><td class="n pr-hm">${x.segun_participacion!=null?fmt(x.segun_participacion):'—'}</td>
+        <td class="n" style="color:${!p?'inherit':dif>=0?'#7fd6ad':'#e07a6e'}">${x.diferencia!=null?(dif>=0?'+':'−')+fmt(Math.abs(dif)):'—'}</td>
+        ${dev?`<td class="n pr-hm">${fmt(x.devuelto)}</td>`:''}<td class="n"><b>${fmt(x.por_devolver)}</b></td></tr>`; }).join('')
+    + `</tbody><tfoot><tr class="pr-tot"><td colspan="2">Total</td><td class="n">${fmt(tot)}</td><td class="pr-hm"></td><td></td>${dev?`<td class="n pr-hm">${fmt(dev)}</td>`:''}<td class="n">${fmt(TT.por_devolver)}</td></tr></tfoot></table>
       <div class="muted" style="font-size:11.5px;margin-top:6px">«Diferencia»: lo que cada socio ha puesto por encima (+) o por debajo (−) de lo que le corresponde según su participación.</div>`;
   const DEST = { cuenta_sociedad:'Consignado a la sociedad', pago_directo:'Pagó directamente', entregado_a_tercero:'Entregado a un tercero' };
   const nCol = dev ? 7 : 6;
@@ -1645,9 +1646,9 @@ async function cargaAportes(d){
     data.cubre_faltante ? `Lo pagado del proyecto que no cubren los aportes registrados lo puso ${data.cubre_faltante} de su propio dinero; se calcula solo y crece a medida que se paga lo pendiente.` : ''].filter(Boolean).join(' ');
   try { await cargaChart(); } catch { return; }
   GRAF.apo?.destroy();
-  const meses = [...new Set(data.por_mes.map(x => x.mes))].sort(), socios = [...new Set(data.por_mes.map(x => x.socio))];
+  const SA = data.serie_acumulada, meses = SA.meses;
   GRAF.apo = new Chart($('gApo'), { type:'line', data:{ labels: meses.map(m => { const [y,mm] = m.split('-'); return MES_TX[Number(mm)-1]+' '+y.slice(2); }),
-    datasets: socios.map((so, i) => { let ac = 0; return { label: so, data: meses.map(m => (ac += Number(data.por_mes.find(x => x.mes===m && x.socio===so)?.valor || 0))),
+    datasets: SA.socios.map((so, i) => { return { label: so.socio, data: so.acumulado.map(Number),
       borderColor: COLG[i], backgroundColor: COLG[i], stepped:true, pointRadius:2 }; }) },
     options:{ maintainAspectRatio:false, interaction:{ mode:'index', intersect:false }, plugins:{ legend:{ position:'bottom' }, tooltip:{ callbacks:{ label: c => ` ${c.dataset.label}: ${fmt(c.raw)}` } } },
       scales:{ y:{ beginAtZero:true, ticks:{ callback:fmtM } } } } });
@@ -3396,7 +3397,7 @@ async function soConsulta(){
 }
 function soPinta(){
   const S = SOD.socios||[], M = SOD.movimientos||[], R = SOD.resumen||{};
-  const tot = S.reduce((a,x)=>a+Number(x.neto),0);
+  const tot = Number(R.total_neto||0); // calculado en la base
   const pctTxt = p => (Math.round(Number(p)*100)/100).toLocaleString('es-CO') + ' %';
   $('soCards').innerHTML = S.map(x => { const d = Number(x.diferencia);
     return `<div class="pr-kpi" style="border-left-color:${d>0?'var(--brand)':d<0?'#e0a75e':'var(--line)'}"><div class="l">${esc(x.nombre)} · ${pctTxt(x.pct)}${x.bloque?' · bloque familiar':''}</div>
@@ -3438,7 +3439,7 @@ function soCsv(){
 function soPdf(){
   const S = SOD.socios||[], M = SOD.movimientos||[], soc = $('soSoc').selectedOptions[0].text;
   const logo = SOD.logo ? `<img src="data:${SOD.logo.mime};base64,${SOD.logo.b64}" style="height:70px">` : '';
-  const tot = S.reduce((a,x)=>a+Number(x.neto),0), pct = p => (Math.round(Number(p)*100)/100).toLocaleString('es-CO') + ' %';
+  const tot = Number(SOD.resumen?.total_neto||0), pct = p => (Math.round(Number(p)*100)/100).toLocaleString('es-CO') + ' %';
   const fil = [$('soObra').value ? $('soObra').selectedOptions[0].text : 'Toda la sociedad', $('soDesde').value ? 'desde ' + fecha($('soDesde').value) : 'desde la constitución', $('soHasta').value ? 'hasta ' + fecha($('soHasta').value) : 'hasta hoy'].join(' · ');
   const w = window.open('', '_blank');
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Aportes de socios ${esc(soc)}</title><style>
