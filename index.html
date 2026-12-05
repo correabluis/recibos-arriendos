@@ -547,7 +547,7 @@
       <div id="sRevW" class="card hide"><h2 id="sRevT">Soportes por revisar</h2><div id="sRevL" class="muted"></div></div>
       <div class="card">
         <h2>Subir soporte</h2>
-        <div class="muted" style="font-size:12.5px">Factura, cuenta de cobro o recibo de un gasto. El administrador lo revisa y con eso nacen la cuenta por pagar y, si ya se pagó, el comprobante de egreso.</div>
+        <div class="muted" style="font-size:12.5px">Factura, cuenta de cobro o recibo de un gasto. Los recibos pequeños se aprueban solos; lo demás lo revisa el administrador y con eso nacen la cuenta por pagar y, si ya se pagó, el comprobante de egreso.</div>
         <label>Qué documento es</label><div id="sTipo" class="row"></div>
         <label for="sArch">Foto o PDF del documento</label><input id="sArch" type="file" accept="image/*,application/pdf">
         <label for="sObra">Obra</label><select id="sObra"></select>
@@ -557,6 +557,9 @@
         <div id="sProvW"><input id="sProvB" placeholder="Escriba nombre, cédula o NIT" autocomplete="off"><div id="sProvR"></div></div>
         <div class="row"><div><label for="sValor">Valor total (COP)</label><input id="sValor" inputmode="numeric" placeholder="0"></div>
           <div><label for="sFecha">Fecha del documento</label><input id="sFecha" type="date"></div></div>
+        <div id="sCapW" class="hide">
+          <div class="row"><div><label for="sCap">Capítulo</label><select id="sCap"></select></div><div><label for="sTg">Tipo de gasto</label><select id="sTg"></select></div></div>
+          <div class="muted" id="sAutoTx" style="font-size:12.5px"></div></div>
         <label for="sMedio">¿Cómo se pagó?</label><select id="sMedio"></select>
         <label for="sDesc">Qué se compró o qué se cobra</label><input id="sDesc" maxlength="200">
         <div id="sMsg"></div>
@@ -2713,9 +2716,10 @@ async function cargaSoportes(){
       + (SCTX.rol==='admin' ? '<option value="">Sin obra: gasto de una sociedad</option>' : '');
     $('sSoc').innerHTML = (SCTX.sociedades||[]).map(e => `<option value="${e.id}">${esc(e.nombre)}</option>`).join('');
     $('sTipo').innerHTML = (SCTX.tipos||[]).map(t => `<button class="btn2 sTp" data-c="${esc(t.c)}" type="button">${esc(t.n)}</button>`).join('');
-    $('sTipo').querySelectorAll('.sTp').forEach(b => b.onclick = () => { STIPO = b.dataset.c; $('sTipo').querySelectorAll('.sTp').forEach(x => x.classList.toggle('on', x===b)); });
+    $('sTipo').querySelectorAll('.sTp').forEach(b => b.onclick = () => { STIPO = b.dataset.c; $('sTipo').querySelectorAll('.sTp').forEach(x => x.classList.toggle('on', x===b)); sCaps(); });
+    $('sTg').innerHTML = '<option value="">— Escoja —</option>' + (SCTX.tipos_gasto||[]).map(t => `<option value="${t.id}">${esc(t.n)}</option>`).join('');
     $('sFecha').value = hoyCO();
-    $('sObra').onchange = sMedios; $('sSoc').onchange = sMedios;
+    $('sObra').onchange = () => { sMedios(); sCaps(); }; $('sSoc').onchange = sMedios;
     $('sValor').addEventListener('input', e => { const n=num(e.target.value); e.target.value = n? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
     $('sProvB').oninput = sPintaProv;
     sMedios();
@@ -2725,7 +2729,7 @@ async function cargaSoportes(){
   const et = { por_revisar:['pend','Por revisar'], aprobado:['ok','Aprobado'], rechazado:['mal','Rechazado'] };
   $('sMios').innerHTML = (SCTX.mios||[]).map(d => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(d.proveedor)}</div>
     <div class="money">${fmt(d.valor)}</div>
-    <div class="meta"><span class="chip ${et[d.estado][0]}">${et[d.estado][1]}</span> ${fecha(d.fecha)}${d.obra?' · '+esc(d.obra):''}${d.comprobante?' · '+esc(d.comprobante):''}${d.motivo?'<br>Motivo: '+esc(d.motivo):''}
+    <div class="meta"><span class="chip ${et[d.estado][0]}">${et[d.estado][1]}</span> ${fecha(d.fecha)}${d.obra?' · '+esc(d.obra):''}${d.comprobante?' · '+esc(d.comprobante):''}${d.motivo?'<br>Motivo: '+esc(d.motivo):''}${d.nota?'<br>'+esc(d.nota):''}
       <br><button class="link sVerDoc" data-id="${d.id}" style="font-size:13px">Ver documento ↗</button>${d.comprobante_id && SCTX.rol==='admin' ? ` · <button class="link sVerCe" data-id="${d.comprobante_id}" style="font-size:13px">Ver comprobante ${esc(d.comprobante)} ↗</button>` : ''}</div></div>`).join('')
     || '<p class="muted">Todavía no ha subido soportes.</p>';
   $('sMios').querySelectorAll('.sVerDoc').forEach(b => b.onclick = () => verSoporte(Number(b.dataset.id)));
@@ -2739,6 +2743,15 @@ async function cargaSoportes(){
   cargaFacturasClasificar();
   cargaItems();
   cargaReclasifObras();
+}
+// Recibos / consumidor final (Luis 2026-12-05): quien sube escoge capítulo y tipo de gasto; hasta el tope se aprueba solo (gasto no deducible)
+function sCaps(){
+  const rec = STIPO === 'recibo'; show($('sCapW'), rec); if(!rec) return;
+  const conObra = !!(SCTX?.obras||[]).find(x => String(x.id)===$('sObra').value), prev = $('sCap').value;
+  $('sCap').innerHTML = '<option value="">— Escoja —</option>' + (SCTX.capitulos||[]).filter(c => conObra ? c.fase!=='fuera_obra' : c.fase==='fuera_obra')
+    .map(c => `<option value="${c.id}">${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('');
+  $('sCap').value = prev; if($('sCap').selectedIndex < 0) $('sCap').value = '';
+  $('sAutoTx').textContent = SCTX.tope_auto ? `Hasta ${fmt(SCTX.tope_auto)} se aprueba solo y queda como gasto no deducible. Si puede, pida la factura electrónica a nombre de la sociedad.` : '';
 }
 function sEntidad(){ const o = (SCTX?.obras||[]).find(x => String(x.id)===$('sObra').value); show($('sSocW'), !o); return o ? o.entidad_id : Number($('sSoc').value); }
 function sMedios(){
@@ -2810,18 +2823,20 @@ $('sSubir').onclick = async () => {
   if(!SPROV) return msg($('sMsg'),'Escoja el proveedor.');
   if(!STIPO) return msg($('sMsg'),'Escoja qué documento es.');
   if(!m) return msg($('sMsg'),'Escoja cómo se pagó.');
+  if(STIPO==='recibo' && (!$('sCap').value || !$('sTg').value)) return msg($('sMsg'),'Escoja el capítulo y el tipo de gasto.');
   const id = (SCTX.obras||[]).find(x => String(x.id)===$('sObra').value)?.id;
   $('sSubir').disabled = true;
   try {
     const archivo = await leerArchivo($('sArch'));
     const p = { obra_id:id||null, entidad_id: id ? null : Number($('sSoc').value), tipo:STIPO, tercero_codigo:SPROV.codigo, valor:num($('sValor').value), fecha:$('sFecha').value,
-      medio: m.startsWith('c') ? 'cuenta' : m, cuenta_id: m.startsWith('c') ? Number(m.slice(1)) : null, descripcion:$('sDesc').value, archivo };
+      medio: m.startsWith('c') ? 'cuenta' : m, cuenta_id: m.startsWith('c') ? Number(m.slice(1)) : null, descripcion:$('sDesc').value, archivo,
+      capitulo_id: STIPO==='recibo' ? Number($('sCap').value) : null, tipo_gasto_id: STIPO==='recibo' ? Number($('sTg').value) : null };
     const { data, error } = await sb.rpc('pg_soporte_subir', { p });
     if(error) throw new Error(limpiaErr(error));
-    $('sMsg').innerHTML = `<div class="msg ok">Soporte N.º ${data.id} subido. Queda por revisar. <button class="link" id="sVerUlt">Ver documento ↗</button></div>`;
+    $('sMsg').innerHTML = `<div class="msg ok">Soporte N.º ${data.id} subido. ${data.auto ? 'Aprobado automáticamente' + (data.codigo ? ': comprobante ' + esc(data.codigo) + ' emitido.' : '; queda por pagar.') : 'Queda por revisar' + (data.motivo ? ' (' + esc(data.motivo) + ').' : '.')} <button class="link" id="sVerUlt">Ver documento ↗</button></div>`;
     $('sVerUlt').onclick = () => verSoporte(data.id);
     $('sArch').value=''; $('sValor').value=''; $('sDesc').value=''; $('sMedio').value=''; SPROV=null; show($('sProvSel'),false); show($('sProvW'),true); $('sProvB').value=''; sPintaProv();
-    STIPO=null; $('sTipo').querySelectorAll('.sTp').forEach(x => x.classList.remove('on'));
+    STIPO=null; $('sTipo').querySelectorAll('.sTp').forEach(x => x.classList.remove('on')); $('sCap').value=''; $('sTg').value=''; sCaps();
     await cargaSoportes();
   } catch(e){ msg($('sMsg'), e.message); }
   $('sSubir').disabled = false;
@@ -2841,21 +2856,21 @@ async function cargaRevision(){
   SREV = data;
   const l = data.soportes || [];
   $('sRevT').textContent = `Soportes por revisar (${l.length})`;
-  const tipoCxp = { factura:'factura', cuenta_cobro:'cuenta_cobro', recibo:'documento_soporte' };
+  const tipoCxp = { factura:'factura', cuenta_cobro:'cuenta_cobro', recibo:'consumidor_final' };
   const medioTxt = d => d.medio==='cuenta' ? `Pagado con ${d.cuenta}` : d.medio==='bolsillo' ? `Pagado de su bolsillo por ${d.subio}` : 'Sin pagar';
   $('sRevL').innerHTML = l.map(d => `<div class="caja" style="margin-top:8px" data-id="${d.id}">
     <div class="caja-h" style="padding:8px 12px"><b>N.º ${d.id} · ${esc(d.proveedor)}</b> · ${fmt(d.valor)}</div>
     <div class="caja-b" style="padding:6px 12px 10px;font-size:14px">
       <div class="muted" style="font-size:13px">${esc(d.proveedor_doc)}${d.proveedor_pendiente?' · <b>tercero por verificar</b> (queda verificado al aprobar)':''}<br>
-        ${esc(d.tipo_nombre)} del ${fecha(d.fecha)} · ${esc(d.sociedad)}${d.obra?' · '+esc(d.obra):' · sin obra'} · ${esc(medioTxt(d))}<br>«${esc(d.descripcion)}» · subió ${esc(d.subio)}</div>
+        ${esc(d.tipo_nombre)} del ${fecha(d.fecha)} · ${esc(d.sociedad)}${d.obra?' · '+esc(d.obra):' · sin obra'} · ${esc(medioTxt(d))}<br>«${esc(d.descripcion)}» · subió ${esc(d.subio)}${d.nota?'<br><b>'+esc(d.nota)+'</b>':''}</div>
       <button class="btn2 rvVer" type="button" style="margin-top:6px">Ver documento</button>
       <div class="row"><div><label>Tipo</label><select class="rvTipo">${(SREV.tipos_cxp||[]).map(t => `<option value="${t.c}" ${t.c===tipoCxp[d.tipo]?'selected':''}>${esc(t.n)}</option>`).join('')}</select></div>
         <div><label>Número</label><input class="rvNum"></div></div>
       <div class="row"><div><label>Base antes de impuestos</label><input class="rvBase" inputmode="numeric"></div>
         <div><label>Impuesto</label><select class="rvImp">${(SREV.impuestos||[]).map(t => `<option value="${t.impuesto}|${t.tarifa}">${esc(t.n)}</option>`).join('')}</select></div></div>
       <div class="muted rvTot" style="font-size:13px"></div>
-      <div class="row"><div><label>Tipo de gasto</label><select class="rvTg"><option value="">— Escoja —</option>${(SREV.tipos_gasto||[]).map(t => `<option value="${t.id}">${esc(t.n)}</option>`).join('')}</select></div>
-        <div><label>Capítulo</label><select class="rvCap"><option value="">— Escoja —</option>${(SREV.capitulos||[]).filter(c => d.obra_id ? c.fase!=='fuera_obra' : c.fase==='fuera_obra').map(c => `<option value="${c.id}">${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('')}</select></div></div>
+      <div class="row"><div><label>Tipo de gasto</label><select class="rvTg"><option value="">— Escoja —</option>${(SREV.tipos_gasto||[]).map(t => `<option value="${t.id}" ${t.id===d.tipo_gasto_id?'selected':''}>${esc(t.n)}</option>`).join('')}</select></div>
+        <div><label>Capítulo</label><select class="rvCap"><option value="">— Escoja —</option>${(SREV.capitulos||[]).filter(c => d.obra_id ? c.fase!=='fuera_obra' : c.fase==='fuera_obra').map(c => `<option value="${c.id}" ${c.id===d.capitulo_id?'selected':''}>${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('')}</select></div></div>
       <label>Descripción</label><input class="rvDesc" value="${esc(d.descripcion)}">
       ${d.medio!=='por_pagar' ? `<div class="rvRetW"><label>Retención en la fuente</label><select class="rvRet"><option value="">Escoja tipo de gasto y base</option></select>
         <input class="rvRetV" inputmode="numeric" placeholder="Valor retenido (COP)" style="margin-top:6px"><div class="muted rvRetM" style="font-size:12.5px"></div></div>` : ''}
