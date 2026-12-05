@@ -715,7 +715,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-05 · 1:30 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-05 · 1:40 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -2479,8 +2479,14 @@ $('cGuardar').onclick = async () => {
   const vt = fmt(data.total ?? data.valor);
   msg($('cMsg2'), `Corte guardado por ${vt}. Generando el PDF…`, true);
   const listo = await generaPdfCorte(data.version_id);
-  msg($('cMsg2'), listo ? `Corte guardado por ${vt}. El PDF ya está listo: revíselo con «Ver PDF» y fírmelo como elaborado.`
-                        : `Corte guardado por ${vt}. El PDF se está demorando: ábralo con «Ver PDF» en un momento y luego fírmelo.`, true);
+  // Luis 2026-12-05: un corte guardado sin firmar no le llega a aprobar; se ofrece firmarlo de una vez.
+  if(listo && confirm(`Corte guardado por ${vt}.\n\n¿Lo firma ya como elaborado para que pase a aprobación?\n(Si prefiere revisar antes el PDF, toque «Cancelar», ábralo con «Ver PDF» y luego «Firmar como elaborado».)`)){
+    const r = await sb.rpc('pg_corte_firmar', { p_version:data.version_id, p_papel:'elaboro' });
+    msg($('cMsg2'), r.error ? `Corte guardado por ${vt}, pero no se pudo firmar: ${limpiaErr(r.error)}` : `Corte guardado por ${vt} y firmado como elaborado. Ya está en «Cortes por aprobar».`, !r.error);
+    return cargaCortes();
+  }
+  msg($('cMsg2'), listo ? `Corte guardado por ${vt}, SIN FIRMAR: no le llega a aprobación hasta que lo firme con «Firmar como elaborado».`
+                        : `Corte guardado por ${vt}. El PDF se está demorando: ábralo con «Ver PDF» en un momento y luego fírmelo con «Firmar como elaborado».`, !listo);
   cargaCortes();
 };
 // Genera el PDF en segundo plano al guardar (antes solo se generaba al oprimir «Ver PDF» y la firma fallaba)
@@ -2514,7 +2520,7 @@ async function cargaPorAprobar(){
       <div class="money">${fmt(c.total ?? c.valor)}</div>
       <div class="meta">${esc(c.contratista)} · ${esc(c.obra)} · ${fecha(c.fecha_corte)}${Number(c.retencion_garantia)?' · garantía '+fmt(c.retencion_garantia):''}
         ${Number(c.total ?? c.valor)!==Number(c.valor)?'<br>Costo directo '+fmt(c.valor)+(c.forma_precio==='aiu'?' · antes de IVA '+fmt(c.subtotal):'')+' · IVA '+fmt(c.iva):''}<br>
-        ${esc(ESTADO_CORTE[c.estado]||c.estado)}${c.elaboro?' · elaboró '+esc(c.elaboro):''}
+        ${c.estado==='borrador' ? '<span class="chip pend">Borrador: falta la firma del encargado («Firmar como elaborado»)</span>' : esc(ESTADO_CORTE[c.estado]||c.estado)}${c.elaboro?' · elaboró '+esc(c.elaboro):''}
         ${c.contratista_pendiente?'<br><span class="chip pend">Contratista pendiente de verificación: revise RUT, cédula y cuenta antes de pagar</span>':''}</div>
       <div class="chips"><button class="cvP" data-v="${c.version_id}">Ver PDF</button>${c.estado==='por_aprobar'?`<button class="cvA" data-v="${c.version_id}">Aprobar y enviar</button>`:''}</div>
     </div>`).join('') || 'No hay cortes pendientes.';
