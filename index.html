@@ -1941,7 +1941,10 @@ const TIPOS_CTA = { ahorros:'Ahorros', corriente:'Corriente', tarjeta_credito:'T
 async function cargaPagos(suave){
   const { data, error } = await sb.rpc('pg_contexto');
   if(error){ $('gLista').innerHTML = `<div class="msg err">${esc(limpiaErr(error))}</div>`; return; }
-  GCTX = data; show($('gBanner'), !!GCTX.es_prueba); pintaPendientes(); pintaRevisar(); pdfLector();
+  // Refresco suave: «Pagos por confirmar» solo se vuelve a pintar si cambió la lista; si no, se borraría el comprobante ya escogido
+  const idsPend = l => (l||[]).map(g => g.id).join(',');
+  const cambio = idsPend(data.preparados) !== idsPend(GCTX?.preparados);
+  GCTX = data; show($('gBanner'), !!GCTX.es_prueba); if(!suave || cambio) pintaPendientes(); pintaRevisar(); pdfLector();
   // Al volver al aplicativo (p. ej. del selector de archivos o de la app del banco) el refresco es «suave»: no se vuelve a pintar
   // el formulario abierto, porque eso borraba el soporte ya escogido y lo demás que se había digitado (2026-12-05).
   if(GP && !suave){ const p = GCTX.proveedores.find(x=>x.tercero_id===GP.tercero_id && x.sociedad===GP.sociedad); if(p){ GP = p; pintaProveedor(); } else volverPagos(); }
