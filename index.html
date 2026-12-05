@@ -694,6 +694,15 @@
             <label for="gDest">Cuenta del proveedor</label>
             <select id="gDest"></select>
             <div id="gDestMsg"></div>
+            <details id="gNCta" style="margin-top:6px"><summary style="cursor:pointer;color:var(--brandtx);font-size:13.5px">+ Registrar una cuenta del proveedor</summary>
+              <div class="muted" style="font-size:12px;margin:4px 0">Cópiela de la certificación bancaria o de la factura. Queda a nombre del proveedor.</div>
+              <div class="row"><div><label for="gNBan">Banco</label><select id="gNBan"></select></div>
+                <div><label for="gNTip">Tipo</label><select id="gNTip"><option value="ahorros">Ahorros</option><option value="corriente">Corriente</option><option value="deposito_electronico">Depósito electrónico</option></select></div></div>
+              <label for="gNNum">Número de cuenta</label><input id="gNNum" inputmode="numeric" autocomplete="off" placeholder="Solo números">
+              <label for="gNNum2">Repita el número</label><input id="gNNum2" inputmode="numeric" autocomplete="off">
+              <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-top:8px"><input type="checkbox" id="gNVer" style="width:18px;height:18px;flex:none;margin-top:1px"> La verifico yo: tengo la certificación bancaria o la confirmé directamente con el proveedor</label>
+              <button class="btn2" id="gNOk" type="button" style="margin-top:8px">Guardar la cuenta</button><div id="gNMsg"></div>
+            </details>
           </div>
           <div id="gSopW">
             <label for="gSop">Soporte de la transferencia (obligatorio)</label>
@@ -2087,6 +2096,27 @@ function pintaMedioPago(){
   pintaModoAnticipo();
 }
 $('gCuenta').onchange = pintaMedioPago; $('gDest').onchange = pintaMedioPago;
+// Registrar la cuenta del proveedor aquí mismo (2026-12-05): la digita el administrador, dos veces para evitar errores
+let BANCOS = null;
+$('gNCta').addEventListener('toggle', async () => {
+  if(!$('gNCta').open || BANCOS) return;
+  const { data, error } = await sb.rpc('pg_bancos_lista'); if(error) return msg($('gNMsg'), limpiaErr(error));
+  BANCOS = data; $('gNBan').innerHTML = '<option value="">Escoja…</option>' + BANCOS.map(b => `<option value="${b.id}">${esc(b.nombre)}</option>`).join('');
+});
+$('gNOk').onclick = async () => {
+  const n1 = $('gNNum').value.replace(/\D/g,''), n2 = $('gNNum2').value.replace(/\D/g,'');
+  if(!$('gNBan').value) return msg($('gNMsg'), 'Escoja el banco. Si no está en la lista, créelo primero en «Terceros».');
+  if(n1.length < 4) return msg($('gNMsg'), 'Escriba el número de cuenta.');
+  if(n1 !== n2) return msg($('gNMsg'), 'Los dos números no coinciden.');
+  if(!confirm(`¿Registrar la cuenta ${$('gNTip').selectedOptions[0].textContent.toLowerCase()} ${$('gNBan').selectedOptions[0].textContent} terminada en ${n1.slice(-4)} a nombre de ${GP.nombre}?${$('gNVer').checked ? ' Queda verificada a su nombre.' : ''}`)) return;
+  $('gNOk').disabled = true;
+  const { data, error } = await sb.rpc('pg_tercero_cuenta_agregar', { p:{ tercero_id:GP.tercero_id, banco_tercero_id:Number($('gNBan').value), tipo:$('gNTip').value, numero:n1, verificada:$('gNVer').checked } });
+  $('gNOk').disabled = false;
+  if(error) return msg($('gNMsg'), limpiaErr(error));
+  $('gNNum').value = ''; $('gNNum2').value = ''; $('gNVer').checked = false; $('gNCta').open = false; msg($('gNMsg'), '');
+  await cargaPagos(); if([...$('gDest').options].some(o => o.value === String(data.id))) $('gDest').value = String(data.id); pintaMedioPago();
+  msg($('gMsg'), `Cuenta terminada en ${data.ultimos4} registrada.`, true);
+};
 async function verificarCuenta(){
   const o = $('gDest').selectedOptions[0];
   if(!confirm(`¿Confirma que la cuenta ${o.textContent.replace(' · SIN VERIFICAR','')} es de ${GP.nombre}? Queda verificada a su nombre.`)) return;
