@@ -677,8 +677,9 @@
           <div class="muted">Marque una o varias. Al marcarla verá la retención sugerida; puede cambiar el concepto o el valor. El valor pagado debe ser el neto.</div>
           <div id="gAvisoDia"></div>
           <div id="gFacts"></div>
-          <div style="display:flex;justify-content:space-between;margin-top:8px"><span class="muted">Saldo de las facturas marcadas</span><span class="amt" id="gTotal">0 COP</span></div>
+          <div style="display:flex;justify-content:space-between;margin-top:8px"><span class="muted">Valor de las facturas marcadas (con IVA)</span><span class="amt" id="gTotal">0 COP</span></div>
           <div style="display:flex;justify-content:space-between"><span class="muted">Menos retención en la fuente</span><span class="amt" id="gRetT">0 COP</span></div>
+          <div class="muted" id="gRetDet" style="font-size:12.5px;text-align:right"></div>
           <div style="display:flex;justify-content:space-between;font-weight:700"><span>Neto a pagar</span><span class="amt" id="gNeto">0 COP</span></div>
           <label for="gValor">Valor pagado (COP)</label>
           <input id="gValor" inputmode="numeric" placeholder="0">
@@ -1945,7 +1946,10 @@ const pct = t => (Math.round(Number(t)*1000)/10).toString().replace('.',',') + '
 function retHtml(f){
   const r = f.ret; if(!r) return '';
   if(r.confirmada) return `<div class="gR hide" data-id="${f.id}" data-c="1" style="margin:-4px 0 12px 32px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--field);font-size:13px">
-    <div><b>Retención ya confirmada:</b> ${esc(r.no_aplica ? 'no aplica (0 COP)' : (r.concepto||'retención') + ' · ' + fmt(r.valor))} · ya descontada del saldo${r.confirmada_por ? ' · confirmó ' + esc(r.confirmada_por) : ''}${r.confirmada_en ? ' el ' + esc(new Date(r.confirmada_en).toLocaleString('es-CO',{timeZone:'America/Bogota',dateStyle:'short',timeStyle:'short'})) : ''}.</div>
+    <div style="display:flex;justify-content:space-between;gap:8px"><span>Valor de la factura${Number(f.saldo)<Number(f.neto)?' (saldo)':''}</span><b>${fmt(Number(f.saldo)+Number(r.valor||0))}</b></div>
+    <div style="display:flex;justify-content:space-between;gap:8px"><span>Menos retención en la fuente${r.no_aplica?'':' ('+esc(r.concepto||'')+')'}</span><b>${fmt(r.valor||0)}</b></div>
+    <div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);margin:2px 0 6px;padding-top:2px"><span>Neto a pagar</span><b>${fmt(f.saldo)}</b></div>
+    <div><b>Retención ya confirmada:</b> ${esc(r.no_aplica ? 'no aplica (0 COP)' : (r.concepto||'retención') + ' · ' + fmt(r.valor))} · ya descontada del saldo${r.confirmada_por ? ' · confirmó ' + esc(r.confirmada_por) : ''}${r.confirmada_en ? ' el ' + esc(new Date(r.confirmada_en).toLocaleString('es-CO',{timeZone:'America/Bogota',dateStyle:'short',timeStyle:'short'})) : ''}</div>
     ${r.explicacion ? `<div class="muted" style="margin-top:4px">${esc(r.explicacion)}</div>` : ''}</div>`;
   const sug = (r.opciones||[]).find(o=>o.codigo===r.sugerido);
   return `<div class="gR hide" data-id="${f.id}" style="margin:-4px 0 12px 32px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--field)">
@@ -1989,7 +1993,10 @@ function sumaFacturas(){
   const marc = [...document.querySelectorAll('.gF:checked')];
   const t = marc.reduce((a,x)=>a+Number(x.dataset.s),0);
   const r = marc.reduce((a,x)=>a+(retDe(x.dataset.id)?.valor||0),0);
-  $('gTotal').textContent = fmt(t); $('gRetT').textContent = fmt(r); $('gNeto').textContent = fmt(t-r);
+  // La retención ya confirmada está descontada del saldo: se muestra discriminada para que se vea que sí se aplica.
+  const rc = marc.reduce((a,x)=>{ const f = GP.facturas.find(f=>f.id===Number(x.dataset.id)); return a + (f?.ret?.confirmada ? Number(f.ret.valor||0) : 0); },0);
+  $('gTotal').textContent = fmt(t + rc); $('gRetT').textContent = fmt(r + rc); $('gNeto').textContent = fmt(t-r);
+  $('gRetDet').textContent = rc ? `Incluye ${fmt(rc)} de retención ya confirmada${r ? ' y ' + fmt(r) + ' que se confirma con este pago' : ''}.` : '';
   $('gValor').value = t ? (t-r).toLocaleString('es-CO').replace(/,/g,'.') : '';
 }
 $('gValor').addEventListener('input', e => { const n=num(e.target.value); e.target.value = n? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
