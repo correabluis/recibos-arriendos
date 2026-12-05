@@ -4008,8 +4008,19 @@ async function cargaAlertas(){
       <div class="ben">${esc(a.regla)} · ${esc(a.referencia||'')}</div>
       <div class="money"><span class="chip ${cls[a.severidad]||'pend'}">${esc(a.severidad)}</span></div>
       <div class="meta">${esc(a.detalle)}<br><b>Qué hacer:</b> ${esc(a.accion||'')}</div>
-      <div class="chips"><button class="aD" data-c="${esc(a.clave)}">Descartar</button></div>
+      <div class="chips">${String(a.clave).startsWith('tarjeta_reemplazo:')
+        ? `<button class="aR" data-c="${esc(a.clave)}" data-s="1">Sí, es el reemplazo</button><button class="aR" data-c="${esc(a.clave)}" data-s="0">No es</button>`
+        : `<button class="aD" data-c="${esc(a.clave)}">Descartar</button>`}</div>
     </div>`).join('') || 'Sin alertas abiertas.';
+  // Reemplazo de tarjeta (Luis 2026-12-05): un toque confirma o rechaza; al confirmar, el plástico anterior se cierra y el extracto en espera se carga
+  $('aLista').querySelectorAll('.aR').forEach(b => b.onclick = async () => {
+    const si = b.dataset.s === '1';
+    if(!confirm(si ? '¿Confirma que esta tarjeta reemplaza a la anterior?' : '¿Confirma que esta tarjeta NO es un reemplazo?')) return;
+    b.disabled = true;
+    const { error } = await sb.rpc('pg_tarjeta_reemplazo_resolver', { p_id:Number(b.dataset.c.split(':')[1]), p_acepta:si });
+    if(error){ b.disabled = false; return alert(limpiaErr(error)); }
+    cargaAlertas();
+  });
   $('aLista').querySelectorAll('.aD').forEach(b => b.onclick = async () => {
     const m = prompt('¿Por qué no aplica esta alerta? (queda registrado)');
     if(!m || !m.trim()) return;
