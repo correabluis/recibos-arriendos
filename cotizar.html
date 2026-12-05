@@ -203,7 +203,7 @@ function pintar(){
     alc.onchange = () => { r.cambia_alcance = alc.checked; programar(); };
   });
   // Proponer actividad (solo mano de obra)
-  show($('propW'), D.solicitud.tipo === 'mano_obra' && !bloqueado);
+  show($('propW'), D.solicitud.tipo === 'mano_obra' && !bloqueado && !o.recibida_en);
   $('ppU').innerHTML = (D.unidades||[]).map(u => `<option value="${esc(u.codigo)}">${esc(u.nombre)}</option>`).join('');
   $('ppL').innerHTML = (D.propuestas||[]).map(p => `• ${esc(p.descripcion)} (${esc(p.unidad)}) · ${cop(p.valor_unitario)} · <b>${p.estado === 'por_aprobar' ? 'por aprobar' : p.estado}</b>`).join('<br>');
   show($('secFirma'), !cerrada && !fir);
