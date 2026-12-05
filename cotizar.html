@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Cotización · Administración Constante</title>
+<link rel="icon" type="image/png" href="app/icono-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#16382b">
+<style>
+  :root{--bg:#f3f6f4;--card:#fff;--ink:#1d2321;--muted:#66706c;--line:#d5ddd9;--brand:#1f6b4f;--brand2:#e3f1ea;--head:#16382b;--warn:#8a5a00;--warnbg:#fff4dc;--bad:#b3261e;--badbg:#fde8e6}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.45;padding-bottom:120px}
+  header{background:var(--head);color:#fff;padding:14px 16px}
+  header .t{font-size:12px;opacity:.8;letter-spacing:.04em;text-transform:uppercase}
+  header .soc{font-size:19px;font-weight:700;margin-top:2px}
+  header .erp{font-size:11px;opacity:.75;margin-top:2px}
+  main{max-width:720px;margin:0 auto;padding:12px}
+  .caja{background:var(--card);border:2px solid var(--brand);border-radius:12px;margin-bottom:12px;overflow:hidden}
+  .caja-h{background:var(--brand2);padding:10px 14px;font-weight:700;color:var(--brand);font-size:15px}
+  .caja-b{padding:12px 14px}
+  .muted{color:var(--muted);font-size:13.5px}
+  .kv{display:grid;grid-template-columns:120px 1fr;gap:4px 10px;font-size:14px}
+  .kv b{color:var(--muted);font-weight:600}
+  label{display:block;font-size:13.5px;color:var(--muted);margin:10px 0 4px}
+  input,select,textarea{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+  input:focus,textarea:focus{outline:2px solid var(--brand);border-color:transparent}
+  .opc{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin:8px 0;cursor:pointer}
+  .opc input{width:20px;height:20px;flex:none;margin:2px 0 0}
+  .opc.on{border-color:var(--brand);background:var(--brand2)}
+  .cap{font-size:12.5px;font-weight:700;color:var(--brand);text-transform:uppercase;letter-spacing:.03em;margin:14px 0 6px}
+  .ren{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fff}
+  .ren .d{font-weight:600;font-size:15px}
+  .ren .q{font-size:13px;color:var(--muted);margin-top:2px}
+  .ren .fila{display:flex;gap:10px;align-items:flex-end;margin-top:8px}
+  .ren .fila>div{flex:1}
+  .ren .tot{font-weight:700;text-align:right;min-width:110px;padding-bottom:10px}
+  .ren .nc{display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--muted);margin-top:6px}
+  .ren .nc input{width:18px;height:18px}
+  .ren.no{opacity:.6}
+  .ren.fir{background:#f7faf8}
+  details summary{cursor:pointer;color:var(--brand);font-weight:600;font-size:14px;margin-top:6px}
+  .btn{display:block;width:100%;padding:14px;border:0;border-radius:12px;background:var(--brand);color:#fff;font:inherit;font-weight:700;font-size:16px;cursor:pointer}
+  .btn:disabled{opacity:.5}
+  .btn2{padding:10px 14px;border:1px solid var(--brand);border-radius:10px;background:#fff;color:var(--brand);font:inherit;font-weight:600;cursor:pointer}
+  .barra{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid var(--brand);padding:10px 14px;box-shadow:0 -4px 14px rgba(0,0,0,.08)}
+  .barra .in{max-width:720px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .barra .v{font-size:20px;font-weight:700;color:var(--brand)}
+  .barra .s{font-size:12px;color:var(--muted)}
+  .aviso{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:14px;margin:8px 0}
+  .error{background:var(--badbg);color:var(--bad);border-radius:10px;padding:10px 12px;font-size:14px;margin:8px 0}
+  .ok{background:var(--brand2);color:var(--brand);border-radius:10px;padding:12px;font-size:15px;margin:8px 0}
+  .tabla{width:100%;border-collapse:collapse;font-size:14px}
+  .tabla td{padding:4px 0}.tabla td:last-child{text-align:right;font-weight:600}
+  .hide{display:none!important}
+  .guardado{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header><div class="t">Solicitud de cotización</div><div class="soc" id="hSoc">Cargando…</div><div class="erp">Administración Constante · ERP multiempresa</div></header>
+<main>
+  <div id="msg"></div>
+  <div id="app" class="hide">
+    <section class="caja"><div class="caja-h" id="sCod"></div><div class="caja-b">
+      <div class="kv" id="sKv"></div>
+      <div id="sCond" class="muted" style="margin-top:8px"></div>
+      <div id="sEst"></div>
+    </div></section>
+
+    <section class="caja" id="secForma"><div class="caja-h">1. ¿Cómo maneja usted sus precios?</div><div class="caja-b">
+      <label class="opc" data-f="todo_incluido"><input type="radio" name="forma" value="todo_incluido"><div><b>Mis precios ya incluyen todo</b><div class="muted">No cobro IVA aparte (por ejemplo, no soy responsable de IVA).</div></div></label>
+      <label class="opc" data-f="mas_iva"><input type="radio" name="forma" value="mas_iva"><div><b>A mis precios les sumo el IVA</b><div class="muted" id="ivaTx">El sistema suma el IVA al total.</div></div></label>
+      <label class="opc" data-f="aiu"><input type="radio" name="forma" value="aiu"><div><b>Trabajo con AIU</b><div class="muted">Mis precios son costo directo y aparte cobro Administración, Imprevistos y Utilidad; el IVA va sobre la utilidad.</div></div></label>
+      <div id="aiuW" class="hide">
+        <div style="display:flex;gap:10px">
+          <div style="flex:1"><label for="pA">Administración %</label><input id="pA" inputmode="decimal" placeholder="10"></div>
+          <div style="flex:1"><label for="pI">Imprevistos %</label><input id="pI" inputmode="decimal" placeholder="5"></div>
+          <div style="flex:1"><label for="pU">Utilidad %</label><input id="pU" inputmode="decimal" placeholder="5"></div>
+        </div>
+        <div class="muted" style="margin-top:6px">Administración: sus gastos generales. Imprevistos: lo que reserva por riesgos. Utilidad: su ganancia.</div>
+      </div>
+    </div></section>
+
+    <section class="caja"><div class="caja-h">2. Valor unitario de cada renglón</div><div class="caja-b">
+      <div class="muted">Escriba solo el valor unitario. El total de cada renglón y de la oferta se calcula solo. Todo se guarda automáticamente.</div>
+      <div id="renglones"></div>
+    </div></section>
+
+    <section class="caja"><div class="caja-h">3. Información adicional (opcional)</div><div class="caja-b">
+      <details><summary>Plazo, validez, forma de pago y observaciones</summary>
+        <div style="display:flex;gap:10px"><div style="flex:1"><label for="oPlazo">Plazo de ejecución (días)</label><input id="oPlazo" inputmode="numeric"></div>
+        <div style="flex:1"><label for="oVal">Validez de la oferta (días)</label><input id="oVal" inputmode="numeric"></div></div>
+        <label for="oPago">Forma de pago propuesta</label><input id="oPago" maxlength="300" placeholder="Por cortes quincenales…">
+        <label for="oObs">Observaciones generales</label><textarea id="oObs" rows="3" maxlength="1500"></textarea>
+      </details>
+      <details><summary>Adjuntar mi cotización en PDF</summary>
+        <div class="muted" style="margin:6px 0">Es solo un anexo: prevalece lo que diligencie en este formulario.</div>
+        <input type="file" id="oDoc" accept="application/pdf,image/jpeg,image/png"><div id="oDocMsg" class="muted"></div>
+      </details>
+      <details id="propW"><summary>¿Falta alguna actividad?</summary>
+        <div class="muted" style="margin:6px 0">Propóngala con su precio. Si se aprueba, se pedirá precio a todos los proponentes.</div>
+        <label for="ppD">Descripción</label><input id="ppD" maxlength="300">
+        <div style="display:flex;gap:10px"><div style="flex:1"><label for="ppU">Unidad</label><select id="ppU"></select></div>
+        <div style="flex:1"><label for="ppC">Cantidad</label><input id="ppC" inputmode="decimal"></div>
+        <div style="flex:1"><label for="ppV">Valor unitario</label><input id="ppV" inputmode="numeric"></div></div>
+        <button class="btn2" id="ppB" style="margin-top:8px">Proponer actividad</button><div id="ppMsg"></div>
+        <div id="ppL" class="muted" style="margin-top:6px"></div>
+      </details>
+    </div></section>
+
+    <section class="caja" id="secFirma"><div class="caja-h">4. Enviar la oferta</div><div class="caja-b">
+      <table class="tabla" id="resumen"></table>
+      <label class="opc" style="margin-top:12px"><input type="checkbox" id="acepto"><div style="font-size:14px">Al tocar <b>ACEPTO</b>, firmo electrónicamente esta oferta (Ley 527 de 1999) a nombre de <b id="fNom"></b>. La oferta es irrevocable durante su validez y no obliga a contratar.</div></label>
+      <button class="btn" id="enviar" disabled>ACEPTO y enviar la oferta</button>
+      <div id="fMsg"></div>
+    </div></section>
+    <p class="muted" style="text-align:center;font-size:12px">Sus datos se tratan según la Ley 1581 de 2012 para gestionar esta cotización.</p>
+  </div>
+</main>
+<div class="barra hide" id="barra"><div class="in"><div><div class="s">Total de su oferta</div><div class="v" id="bTot">0 COP</div></div><div class="guardado" id="gEst"></div></div></div>
+<script>
+const FN = 'https://bnsaibvisauzweopepnp.supabase.co/functions/v1/cotizaciones';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const puntos = n => Math.round(Number(n||0)).toLocaleString('en-US').replace(/,/g,'.');
+const cop = n => puntos(n) + ' COP';
+const num = s => { const t = String(s ?? '').replace(/\s|COP|\$/g,''); if(t==='') return null; const v = Number(t.includes(',') ? t.replace(/\./g,'').replace(',','.') : t.replace(/\.(?=\d{3}(\D|$))/g,'')); return isFinite(v) ? v : null; };
+const cant = n => { const v = Number(n||0); return Number.isInteger(v) ? puntos(v) : v.toLocaleString('es-CO',{maximumFractionDigits:3}); };
+const fechaHora = s => { const d = new Date(s); return d.toLocaleString('es-CO',{timeZone:'America/Bogota',day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit'}); };
+
+// La clave llega en ?t= y se quita de la barra de direcciones para que no quede a la vista
+const params = new URLSearchParams(location.search);
+let T = params.get('t') || sessionStorage.getItem('cot_t') || '';
+if(params.get('t')){ try{ sessionStorage.setItem('cot_t', T); }catch(e){} history.replaceState(null, '', location.pathname); }
+
+let D = null, cerrada = false, timer = null;
+async function api(accion, extra){
+  const r = await fetch(FN, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ accion, t:T, ...extra }) });
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok || j.error) throw new Error(j.error === 'enlace_invalido' ? 'Este enlace no es válido o la solicitud ya no está vigente. Pida uno nuevo a quien se lo envió.' : (j.error || 'No se pudo conectar'));
+  return j;
+}
+const msg = (el, tx, cl='error') => { el.innerHTML = tx ? `<div class="${cl}">${tx}</div>` : ''; };
+
+async function cargar(){
+  if(!T){ $('hSoc').textContent = 'Enlace incompleto'; return msg($('msg'), 'Abra el enlace completo que le llegó por WhatsApp.'); }
+  try{ D = await api('ver'); }catch(e){ $('hSoc').textContent = 'Enlace no válido'; return msg($('msg'), esc(e.message)); }
+  pintar();
+}
+function firmada(){ return !!D.oferta.recibida_en && D.renglones.every(r => r.firmado); }
+function pintar(){
+  const s = D.solicitud, o = D.oferta;
+  cerrada = s.cerrada;
+  $('hSoc').textContent = s.sociedad;
+  $('sCod').textContent = `${s.codigo} · ${s.tipo === 'materiales' ? 'Materiales' : 'Mano de obra'}`;
+  $('sKv').innerHTML = `<b>Para</b><div>${esc(D.proponente.nombre)}</div><b>Objeto</b><div>${esc(s.objeto)}</div>`
+    + (s.direccion ? `<b>Obra</b><div>${esc(s.direccion)}, Medellín</div>` : '')
+    + `<b>Fecha límite</b><div><b style="color:var(--ink)">${esc(fechaHora(s.fecha_limite))}</b></div>`
+    + (s.modalidad ? `<b>Modalidad</b><div>${s.modalidad === 'suma_global' ? 'Suma global por actividad' : 'Precios unitarios'}</div>` : '');
+  $('sCond').innerHTML = s.condiciones ? '<b>Condiciones:</b> ' + esc(s.condiciones) : '';
+  $('fNom').textContent = D.proponente.nombre;
+  $('ivaTx').textContent = `El sistema suma el IVA del ${D.iva} % al total.`;
+  const fir = firmada();
+  $('sEst').innerHTML = cerrada ? '<div class="aviso">La fecha límite ya pasó: la solicitud está cerrada.</div>'
+    : fir ? `<div class="ok">✔ Su oferta <b>${esc(o.codigo)}</b> fue enviada el ${esc(fechaHora(o.recibida_en))}. <button class="btn2" id="verPdf" style="margin-top:8px">Descargar el PDF de mi oferta</button></div>`
+    : o.recibida_en ? '<div class="aviso">Se agregaron renglones nuevos después de su envío: cotícelos y vuelva a tocar ACEPTO.</div>' : '';
+  if($('verPdf')) $('verPdf').onclick = async () => { try{ const j = await api('pdf'); location.href = j.pdf; }catch(e){ alert(e.message); } };
+  const bloqueado = cerrada || fir;
+  // Forma de precio
+  document.querySelectorAll('input[name=forma]').forEach(r => { r.checked = r.value === o.forma_precio; r.disabled = bloqueado || !!o.recibida_en; });
+  $('pA').value = o.pct_administracion ?? ''; $('pI').value = o.pct_imprevistos ?? ''; $('pU').value = o.pct_utilidad ?? '';
+  ['pA','pI','pU'].forEach(i => $(i).disabled = bloqueado || !!o.recibida_en);
+  $('oPlazo').value = o.plazo_dias ?? ''; $('oVal').value = o.validez_dias ?? ''; $('oPago').value = o.forma_pago ?? ''; $('oObs').value = o.observacion ?? '';
+  ['oPlazo','oVal','oPago','oObs','oDoc'].forEach(i => $(i).disabled = bloqueado || !!o.recibida_en);
+  $('oDocMsg').textContent = o.documento_path ? 'Ya adjuntó un documento.' : '';
+  marcaForma();
+  // Renglones por capítulo
+  let cap = '', h = '';
+  D.renglones.forEach((r, i) => {
+    if(r.capitulo !== cap){ cap = r.capitulo; h += `<div class="cap">${esc(cap)}</div>`; }
+    const dis = bloqueado || r.firmado ? ' disabled' : '';
+    h += `<div class="ren${r.no_cotiza?' no':''}${r.firmado?' fir':''}" data-i="${i}">
+      <div class="d">${esc(r.descripcion)}${r.ubicacion ? ` <span class="muted">· ${esc(r.ubicacion)}</span>` : ''}</div>
+      <div class="q">${esc(r.codigo)} · Cantidad: <b>${cant(r.cantidad)} ${esc(r.unidad)}</b>${r.observacion ? ' · ' + esc(r.observacion) : ''}</div>
+      ${r.especificacion ? `<div class="q">${esc(r.especificacion)}</div>` : ''}
+      <div class="fila"><div><label>Valor unitario (COP por ${esc(r.unidad)})</label><input class="vu" inputmode="numeric" value="${r.valor_unitario != null ? puntos(r.valor_unitario) : ''}"${dis}${r.no_cotiza?' disabled':''}></div><div class="tot" id="t${i}"></div></div>
+      <label class="nc"><input type="checkbox" class="noc"${r.no_cotiza?' checked':''}${dis}> No cotizo este renglón</label>
+      <details><summary>Observación de este renglón</summary><input class="obs" maxlength="300" placeholder="Incluye material, no incluye andamio…" value="${esc(r.obs_proponente||'')}"${dis}>
+        <label class="nc"><input type="checkbox" class="alc"${r.cambia_alcance?' checked':''}${dis}> Mi precio cambia el alcance pedido</label></details>
+    </div>`;
+  });
+  $('renglones').innerHTML = h;
+  document.querySelectorAll('.ren').forEach(div => {
+    const i = Number(div.dataset.i), r = D.renglones[i];
+    const vu = div.querySelector('.vu'), noc = div.querySelector('.noc'), obs = div.querySelector('.obs'), alc = div.querySelector('.alc');
+    vu.oninput = () => { r.valor_unitario = num(vu.value); calcular(); programar(); };
+    vu.onblur = () => { if(r.valor_unitario != null) vu.value = puntos(r.valor_unitario); };
+    noc.onchange = () => { r.no_cotiza = noc.checked; vu.disabled = noc.checked; div.classList.toggle('no', noc.checked); if(noc.checked){ r.valor_unitario = null; vu.value = ''; } calcular(); programar(); };
+    obs.oninput = () => { r.obs_proponente = obs.value; programar(); };
+    alc.onchange = () => { r.cambia_alcance = alc.checked; programar(); };
+  });
+  // Proponer actividad (solo mano de obra)
+  show($('propW'), D.solicitud.tipo === 'mano_obra' && !bloqueado);
+  $('ppU').innerHTML = (D.unidades||[]).map(u => `<option value="${esc(u.codigo)}">${esc(u.nombre)}</option>`).join('');
+  $('ppL').innerHTML = (D.propuestas||[]).map(p => `• ${esc(p.descripcion)} (${esc(p.unidad)}) · ${cop(p.valor_unitario)} · <b>${p.estado === 'por_aprobar' ? 'por aprobar' : p.estado}</b>`).join('<br>');
+  show($('secFirma'), !cerrada && !fir);
+  show($('app'), true); show($('barra'), true);
+  calcular();
+}
+function show(el, v){ el.classList.toggle('hide', !v); }
+function forma(){ const r = document.querySelector('input[name=forma]:checked'); return r ? r.value : null; }
+function marcaForma(){ document.querySelectorAll('.opc[data-f]').forEach(l => l.classList.toggle('on', l.dataset.f === forma())); show($('aiuW'), forma() === 'aiu'); }
+document.querySelectorAll('input[name=forma]').forEach(r => r.onchange = () => { marcaForma(); calcular(); programar(); });
+['pA','pI','pU'].forEach(i => $(i).oninput = () => { calcular(); programar(); });
+['oPlazo','oVal','oPago','oObs'].forEach(i => $(i).oninput = programar);
+
+function calcular(){
+  if(!D) return;
+  let directo = 0, faltan = 0;
+  D.renglones.forEach((r, i) => {
+    const v = r.no_cotiza || r.valor_unitario == null ? null : Math.round(Number(r.cantidad) * r.valor_unitario);
+    if(v != null) directo += v; else if(!r.no_cotiza) faltan++;
+    const el = $('t' + i); if(el) el.textContent = r.no_cotiza ? 'No cotiza' : v != null ? cop(v) : '';
+  });
+  const f = forma(), iva = Number(D.iva) / 100;
+  const a = f === 'aiu' ? Math.round(directo * (num($('pA').value)||0) / 100) : 0;
+  const im = f === 'aiu' ? Math.round(directo * (num($('pI').value)||0) / 100) : 0;
+  const u = f === 'aiu' ? Math.round(directo * (num($('pU').value)||0) / 100) : 0;
+  const vIva = f === 'mas_iva' ? Math.round(directo * iva) : f === 'aiu' ? Math.round(u * iva) : 0;
+  const total = directo + a + im + u + vIva;
+  $('bTot').textContent = cop(total);
+  const fila = (t, v, b) => `<tr><td>${b?'<b>'+t+'</b>':t}</td><td>${b?'<b>'+cop(v)+'</b>':cop(v)}</td></tr>`;
+  $('resumen').innerHTML = (f === 'aiu' ? fila('Costo directo', directo) + fila(`Administración (${num($('pA').value)||0} %)`, a) + fila(`Imprevistos (${num($('pI').value)||0} %)`, im) + fila(`Utilidad (${num($('pU').value)||0} %)`, u) + fila(`IVA (${D.iva} %) sobre la utilidad`, vIva)
+    : f === 'mas_iva' ? fila('Subtotal', directo) + fila(`IVA (${D.iva} %)`, vIva) : '') + fila('Total de la oferta', total, true);
+  const listo = !!f && faltan === 0 && (f !== 'aiu' || (num($('pU').value) > 0 && num($('pA').value) != null && num($('pI').value) != null));
+  $('enviar').disabled = !listo || !$('acepto').checked;
+  $('enviar').dataset.listo = listo ? '1' : '';
+  msg($('fMsg'), !f ? 'Escoja arriba cómo maneja sus precios.' : faltan ? `Falta el valor de ${faltan} renglón${faltan>1?'es':''} (o marque «No cotizo»).` : f === 'aiu' && !(num($('pU').value) > 0) ? 'Escriba los porcentajes de AIU (la utilidad debe ser mayor que 0).' : '', 'aviso');
+}
+$('acepto').onchange = () => { $('enviar').disabled = !($('enviar').dataset.listo && $('acepto').checked); };
+
+function datos(){
+  return { forma_precio: forma(), pct_administracion: num($('pA').value), pct_imprevistos: num($('pI').value), pct_utilidad: num($('pU').value),
+    plazo_dias: num($('oPlazo').value), validez_dias: num($('oVal').value), forma_pago: $('oPago').value, observacion: $('oObs').value,
+    precios: D.renglones.filter(r => !r.firmado).map(r => ({ renglon_id: r.id, valor_unitario: r.valor_unitario, no_cotiza: !!r.no_cotiza, observacion: r.obs_proponente || null, cambia_alcance: !!r.cambia_alcance })) };
+}
+function programar(){ $('gEst').textContent = 'Guardando…'; clearTimeout(timer); timer = setTimeout(guardar, 900); }
+async function guardar(){
+  if(cerrada || firmada()) return;
+  try{ await api('guardar', { datos: datos() }); $('gEst').textContent = '✔ Guardado'; }
+  catch(e){ $('gEst').textContent = 'No se guardó: ' + e.message; }
+}
+$('oDoc').onchange = async () => {
+  const f = $('oDoc').files[0]; if(!f) return;
+  if(f.size > 10*1024*1024) return $('oDocMsg').textContent = 'El archivo supera 10 MB.';
+  $('oDocMsg').textContent = 'Subiendo…';
+  const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
+  try{ await api('adjunto', { tipo: f.type, base64: b64, datos: datos() }); $('oDocMsg').textContent = '✔ Documento adjunto.'; }
+  catch(e){ $('oDocMsg').textContent = e.message; }
+};
+$('ppB').onclick = async () => {
+  try{
+    const r = await api('proponer', { datos: { descripcion: $('ppD').value.trim(), unidad: $('ppU').value, cantidad: num($('ppC').value), valor_unitario: num($('ppV').value) } });
+    msg($('ppMsg'), esc(r.mensaje), 'ok'); $('ppD').value = $('ppC').value = $('ppV').value = '';
+    D = await api('ver'); pintar();
+  }catch(e){ msg($('ppMsg'), esc(e.message)); }
+};
+$('enviar').onclick = async () => {
+  $('enviar').disabled = true; $('enviar').textContent = 'Enviando…';
+  try{
+    clearTimeout(timer); await api('guardar', { datos: datos() });
+    const r = await api('firmar');
+    msg($('fMsg'), `✔ Oferta <b>${esc(r.codigo)}</b> enviada y firmada. ${r.pdf ? `<a href="${esc(r.pdf)}">Descargar el PDF</a>` : ''}`, 'ok');
+    D = await api('ver'); pintar(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  }catch(e){ msg($('fMsg'), esc(e.message)); $('enviar').disabled = false; $('enviar').textContent = 'ACEPTO y enviar la oferta'; }
+};
+cargar();
+</script>
+</body>
+</html>
