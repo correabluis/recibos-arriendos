@@ -185,7 +185,8 @@
 <body>
 <header>
   <div><h1>Administración Constante<span class="erp">ERP multiempresa</span></h1><small id="quien"></small></div>
-  <button class="ghost hide" id="salir">Salir</button>
+  <div style="display:flex;gap:8px;align-items:center"><button class="ghost hide" id="voz" title="Preguntarle al sistema" aria-label="Preguntarle al sistema"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-3px"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg> Preguntar</button>
+  <button class="ghost hide" id="salir">Salir</button></div>
 </header>
 <main>
   <!-- Entrada -->
@@ -888,6 +889,7 @@ async function iniciar(){
   show($('tPro'), CTX.rol==='admin');
   show($('tPre'), CTX.rol==='admin');
   show($('tCot'), CTX.rol==='admin');
+  show($('voz'), CTX.rol==='admin');
   show($('tCxp'), CTX.rol==='admin');
   show($('tSoc'), CTX.rol==='admin');
   show($('tPrv'), CTX.rol==='admin');
@@ -4164,6 +4166,80 @@ sb.auth.onAuthStateChange((ev, ses) => { if(ev==='SIGNED_IN' && ses && !CTX) ini
 })();
 
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+
+<!-- Consultas por voz (muestra, 2026-12-05): solo lectura, preguntas fijas; responde con pg_voz_consulta -->
+<div id="vozW" class="hide" style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;align-items:flex-end;justify-content:center">
+  <div class="card" style="width:min(640px,100%);max-height:85vh;overflow:auto;margin:0;border-radius:16px 16px 0 0;border:2px solid var(--brand)">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">Preguntarle al sistema <span class="chip pend" style="font-size:11px">prueba</span></b><button class="btn2" id="vozX" style="padding:4px 10px;width:auto">Cerrar</button></div>
+    <div class="muted" style="font-size:12.5px;margin:4px 0 8px">Por ahora entiende: «¿qué arrendatarios están atrasados?», «¿cuánto efectivo tiene Antonio en su poder?» y «¿cuál es el saldo de Pedro Valderrama?». Solo consulta: no registra nada.</div>
+    <div style="display:flex;gap:8px"><input id="vozQ" placeholder="Escriba o dicte la pregunta" style="flex:1"><button class="btn" id="vozMic" style="width:auto;padding:0 14px" aria-label="Dictar">🎤</button><button class="btn2" id="vozOk" style="width:auto;padding:0 14px">Preguntar</button></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px"><input type="checkbox" id="vozHabla" style="width:18px;height:18px" checked> Responder en voz alta</label>
+    <div id="vozR" style="margin-top:10px"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const REC = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const fechaVoz = f => { const [a,m,d] = String(f).slice(0,10).split('-').map(Number); return `${d} de ${MES[m-1]}${a !== new Date().getFullYear() ? ' de ' + a : ''}`; };
+  // Cifras dichas como las diría una persona: «4 millones 831 mil 200 pesos»
+  const pesosVoz = v => { let n = Math.round(Math.abs(Number(v)||0)); if(!n) return 'cero pesos';
+    const mm = Math.floor(n/1e6), mil = Math.floor((n%1e6)/1000), u = n%1000, p = [];
+    if(mm) p.push(mm === 1 ? 'un millón' : mm + ' millones'); if(mil) p.push(mil === 1 ? 'mil' : mil + ' mil'); if(u) p.push(String(u));
+    return p.join(' ') + (!mil && !u && mm ? ' de pesos' : ' pesos'); };
+  const habla = t => { try{ if(!$('vozHabla').checked || !window.speechSynthesis) return; speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(t); u.lang = 'es-CO'; const v = speechSynthesis.getVoices().find(x => /^es/i.test(x.lang)); if(v) u.voice = v; u.rate = 1.02; speechSynthesis.speak(u); }catch(_){} };
+  const intencion = q => { const t = q.toLowerCase();
+    if(/atrasad|en mora|moros|cartera|nos deben|est[aá]n debiendo/.test(t)) return 'atrasados';
+    if(/caja|efectivo|en su poder|en poder|plata.*tiene|tiene.*(plata|dinero)|dinero.*tiene/.test(t)) return 'caja';
+    if(/saldo|debemos|le debo|pendiente|factura|[uú]ltimo pago|le pagamos|cuentas? de/.test(t)) return 'saldo_tercero';
+    return null; };
+  const pinta = (voz, html) => { $('vozR').innerHTML = `<div class="msg ok" style="margin:0 0 8px">${esc(voz)}</div>${html||''}`; habla(voz); };
+  async function preguntar(){
+    const q = $('vozQ').value.trim(); if(!q) return;
+    const it = intencion(q);
+    if(!it) return pinta('No entendí la pregunta. Pruebe con arrendatarios atrasados, efectivo en poder de una persona o saldo de un contratista.');
+    $('vozR').innerHTML = '<p class="muted">Consultando…</p>';
+    const { data:d, error } = await sb.rpc('pg_voz_consulta', { p:{ intencion:it, texto:q } });
+    if(error) return pinta(limpiaErr(error));
+    if(d.ambiguo) return pinta(`Encontré varias personas: ${d.opciones.join(', ')}. Dígame el nombre completo.`);
+    if(d.sin_nombre) return pinta('No reconocí el nombre de la persona. Dígalo con nombre y apellido.' + (d.opciones ? ' Tienen caja: ' + d.opciones.join(', ') + '.' : ''));
+    if(it === 'atrasados'){
+      const f = d.filas, vig = f.filter(x => x.estado === 'vigente'), totV = vig.reduce((a,x) => a + Number(x.pendiente), 0), term = f.length - vig.length;
+      if(!f.length) return pinta('Ningún arrendatario está atrasado hoy.');
+      const top = vig.slice(0,3).map(x => `${x.arrendatario}, ${pesosVoz(x.pendiente)}, ${x.dias} días`).join('; ');
+      return pinta(`Hay ${vig.length} contratos vigentes atrasados por ${pesosVoz(totV)}${term ? `, y ${term} contratos terminados en cobro` : ''}. Los mayores vigentes: ${top}.`,
+        `<table class="pr-tab" style="width:100%"><thead><tr><th>Arrendatario</th><th class="n">Debe</th><th class="n">Días</th></tr></thead><tbody>${f.map(x => `<tr><td>${esc(x.contrato)} · ${esc(x.arrendatario||'')}<div class="muted" style="font-size:11.5px">${esc(x.inmueble||'')}${x.estado!=='vigente'?' · contrato terminado':''}${x.situacion && x.situacion!=='ordinaria'?' · '+esc(x.situacion.replace('_',' ')):''}</div></td><td class="n">${fmt(x.pendiente)}</td><td class="n">${x.dias}</td></tr>`).join('')}</tbody></table>`);
+    }
+    if(it === 'caja'){
+      const con = d.cajas.filter(c => Number(c.saldo) > 0), tot = con.reduce((a,c) => a + Number(c.saldo), 0);
+      return pinta(tot ? `${d.tercero} tiene en su poder ${pesosVoz(tot)}: ${con.map(c => `${pesosVoz(c.saldo)} de ${c.sociedad}`).join('; ')}.` : `${d.tercero} no tiene efectivo en su poder.`,
+        `<table class="pr-tab" style="width:100%"><tbody>${d.cajas.map(c => `<tr><td>${esc(c.caja)} · ${esc(c.sociedad)}</td><td class="n">${fmt(c.saldo)}</td></tr>`).join('')}</tbody></table>`);
+    }
+    if(it === 'saldo_tercero'){
+      const tot = d.docs.reduce((a,x) => a + Number(x.saldo), 0), g = Number(d.garantia||0), up = d.ultimo_pago;
+      let v = tot ? `A ${d.tercero} le debemos ${pesosVoz(tot)} en ${d.docs.length} ${d.docs.length===1?'cuenta':'cuentas'}; la más antigua vence el ${fechaVoz(d.docs[0].vence)}.` : `A ${d.tercero} no le debemos nada por ahora.`;
+      if(g) v += ` Además tiene ${pesosVoz(g)} de garantía retenida por devolver.`;
+      if(up) v += ` Su último pago fue el ${fechaVoz(up.fecha)} por ${pesosVoz(up.valor)}.`;
+      return pinta(v, d.docs.length ? `<table class="pr-tab" style="width:100%"><tbody>${d.docs.map(x => `<tr><td>${esc(x.numero||x.tipo)} · ${esc(x.sociedad)}<div class="muted" style="font-size:11.5px">${esc(x.descripcion||'')} · vence ${esc(x.vence)}</div></td><td class="n">${fmt(x.saldo)}</td></tr>`).join('')}</tbody></table>` : '');
+    }
+  }
+  const abrir = on => { $('vozW').style.display = on ? 'flex' : 'none'; show($('vozW'), on); };
+  $('voz').onclick = () => { abrir(true); $('vozQ').focus(); };
+  $('vozX').onclick = () => { try{ speechSynthesis.cancel(); }catch(_){} abrir(false); };
+  $('vozOk').onclick = preguntar;
+  $('vozQ').onkeydown = ev => { if(ev.key === 'Enter') preguntar(); };
+  if(!REC) $('vozMic').classList.add('hide');
+  else $('vozMic').onclick = () => {
+    const r = new REC(); r.lang = 'es-CO'; r.interimResults = false; r.maxAlternatives = 1;
+    $('vozMic').textContent = '…'; $('vozMic').disabled = true;
+    r.onresult = ev => { $('vozQ').value = ev.results[0][0].transcript; preguntar(); };
+    r.onerror = ev => { $('vozR').innerHTML = `<p class="muted">No pude escuchar (${esc(ev.error)}). Escriba la pregunta.</p>`; };
+    r.onend = () => { $('vozMic').textContent = '🎤'; $('vozMic').disabled = false; };
+    r.start();
+  };
+})();
 </script>
 </body>
 </html>
