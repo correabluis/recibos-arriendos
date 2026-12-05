@@ -1929,8 +1929,8 @@ function pintaProveedor(){
       <span class="muted" style="font-size:12.5px">${esc(String(f.descripcion||'').slice(0,140))}</span></span>
       <span class="amt">${fmt(f.saldo)}</span></label>${retHtml(f)}`).join('');
   document.querySelectorAll('.gF').forEach(x => x.onchange = sumaFacturas);
-  document.querySelectorAll('.gRC').forEach(x => x.onchange = () => { const o = x.selectedOptions[0]; const i = x.parentElement.querySelector('.gRV'); i.value = Number(o.dataset.v).toLocaleString('es-CO').replace(/,/g,'.'); sumaFacturas(); });
-  document.querySelectorAll('.gRV').forEach(x => x.oninput = sumaFacturas);
+  document.querySelectorAll('.gRC').forEach(x => x.onchange = () => { const o = x.selectedOptions[0]; const i = x.parentElement.querySelector('.gRV'); i.value = Number(o.dataset.v).toLocaleString('es-CO').replace(/,/g,'.'); sumaFacturas(); explicaRet(x.closest('.gR')); });
+  document.querySelectorAll('.gRV').forEach(x => x.oninput = () => { sumaFacturas(); clearTimeout(x._t); x._t = setTimeout(() => explicaRet(x.closest('.gR')), 600); });
   avisoMismoDia();
   $('gFecha').value = GCTX.hoy; $('gFecha').max = GCTX.hoy;
   const cs = (GCTX.cuentas||[]).filter(c => c.sociedad===GP.sociedad || c.de_luis);
@@ -1944,14 +1944,17 @@ function pintaProveedor(){
 const pct = t => (Math.round(Number(t)*1000)/10).toString().replace('.',',') + ' %';
 function retHtml(f){
   const r = f.ret; if(!r) return '';
-  if(r.confirmada) return `<div class="gR hide muted" data-id="${f.id}" data-c="1" style="margin:-4px 0 10px 32px;font-size:13px">Retención ya confirmada: ${esc(r.no_aplica ? 'no aplica' : (r.concepto||'retención') + ' · ' + fmt(r.valor))} (ya descontada del saldo).</div>`;
+  if(r.confirmada) return `<div class="gR hide" data-id="${f.id}" data-c="1" style="margin:-4px 0 12px 32px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--field);font-size:13px">
+    <div><b>Retención ya confirmada:</b> ${esc(r.no_aplica ? 'no aplica (0 COP)' : (r.concepto||'retención') + ' · ' + fmt(r.valor))} · ya descontada del saldo${r.confirmada_por ? ' · confirmó ' + esc(r.confirmada_por) : ''}${r.confirmada_en ? ' el ' + esc(new Date(r.confirmada_en).toLocaleString('es-CO',{timeZone:'America/Bogota',dateStyle:'short',timeStyle:'short'})) : ''}.</div>
+    ${r.explicacion ? `<div class="muted" style="margin-top:4px">${esc(r.explicacion)}</div>` : ''}</div>`;
   const sug = (r.opciones||[]).find(o=>o.codigo===r.sugerido);
   return `<div class="gR hide" data-id="${f.id}" style="margin:-4px 0 12px 32px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--field)">
     <div class="muted" style="font-size:12.5px">Retención en la fuente · base ${fmt(r.base)} (antes de IVA)</div>
     <select class="gRC" style="margin-top:6px">${(r.opciones||[]).map(o=>`<option value="${esc(o.codigo)}" data-v="${Number(o.valor)}"${o.codigo===r.sugerido?' selected':''}>${esc(o.nombre)}${Number(o.tarifa)>0?' '+pct(o.tarifa):''}${o.bajo_base?' · bajo la base mínima ('+fmt(o.base_min)+')':''}${o.codigo===r.sugerido?' · sugerido':''}</option>`).join('')}</select>
     <label style="margin-top:6px">Valor retenido (COP)</label>
     <input class="gRV" inputmode="numeric" value="${Number(sug?.valor||0).toLocaleString('es-CO').replace(/,/g,'.')}">
-    <div class="muted" style="font-size:12px;margin-top:4px">${esc(r.motivo||'')}${r.autorretenedor?'':' Tarifas pendientes de confirmar con la contadora.'}</div></div>`;
+    <div class="muted" style="font-size:12px;margin-top:4px">${esc(r.motivo||'')}</div>
+    <div class="muted gRX" style="font-size:12.5px;margin-top:4px">${esc(r.explicacion||'')}</div></div>`;
 }
 // Aviso (decisión de Luis 2026-11-28): facturas del mismo proveedor y la misma fecha que solas no llegan a la base
 // pero juntas sí. La DIAN (Oficio 839 de 2016) dice que en renta se suman; no es pacífico: decide Luis o la contadora.
@@ -1969,6 +1972,12 @@ function avisoMismoDia(){
     av.push(`<b>Aviso:</b> ${fs.map(f=>esc(f.fp||f.numero)).join(', ')} son de la misma fecha (${fecha(fec)}). Sus bases suman ${fmt(suma)}, que pasa el tope de ${fmt(tope)} para ${esc(op.nombre.toLowerCase())}, aunque ${bajo.length===1?esc(bajo[0].fp||bajo[0].numero)+' sola no llega':'una por una no llegan'}. La DIAN (Oficio 839 de 2016) dice que en renta las compras del mismo día al mismo proveedor se suman; hay quien lo discute. Decida usted o la contadora: si se suman, escriba a mano la retención de ${bajo.length===1?'esa factura':'esas facturas'} (${pct(op.tarifa)} de su base).`);
   }
   $('gAvisoDia').innerHTML = av.map(t=>`<div class="banner" style="margin-top:8px">${t}</div>`).join('');
+}
+// Explicación de la retención desde la base (base, concepto, base mínima, tarifa y por qué). Luis 2026-12-05.
+async function explicaRet(w){
+  if(!w || w.dataset.c) return;
+  const { data, error } = await sb.rpc('pg_retencion_explicar', { p:{ cxp:Number(w.dataset.id), concepto:w.querySelector('.gRC').value, valor:num(w.querySelector('.gRV').value) } });
+  const x = w.querySelector('.gRX'); if(x) x.textContent = error ? '' : (data || '');
 }
 function retDe(id){
   const w = document.querySelector(`.gR[data-id="${id}"]`);
