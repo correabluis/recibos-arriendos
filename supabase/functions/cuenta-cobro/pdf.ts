@@ -2,6 +2,7 @@
 // (Elaborado por / Aprobado por / Aceptado por el contratista), sello verde y negrilla (normas de Luis).
 // 2026-12-03: los cortes históricos (cargados del libro) llevan la marca «HISTÓRICO» y la nota de firma por fuera del aplicativo.
 // 2026-12-05: contratos con AIU o «más IVA»: los totales muestran A, I, U e IVA (privado.fn_total_version); la garantía va sobre el valor antes de IVA.
+// 2026-12-05: anticipos de obra: anticipo pendiente, descuento de este corte y neto a girar.
 import { PDFDocument, StandardFonts, rgb, PDFFont, PDFPage } from "npm:pdf-lib@1.17.1";
 
 const MM = 72 / 25.4;
@@ -136,8 +137,21 @@ export async function generarCuentaCobro(d: J, logo: { bytes: Uint8Array; mime: 
     tot(`Retención de garantía (${pct(d.pct_garantia)} %${t.iva ? " sobre el valor antes de IVA" : ""})`, cop(-garantia));
     tot("Valor a pagar", cop(Number(t.total) - garantia), true);
   }
+  // Anticipo (2026-12-05): el pendiente se descuenta de cada corte hasta agotarlo, después de las retenciones de ley.
+  const pendiente = d.historico ? 0 : Number(d.anticipo_pendiente || 0);
+  if (pendiente > 0) {
+    const aPagar = Number(t.total) - garantia, desc = Math.min(pendiente, aPagar);
+    y -= 1 * MM;
+    tot("Anticipo pendiente del contrato", cop(pendiente));
+    tot("Menos descuento de anticipo en este corte", cop(-desc));
+    tot("Neto a girar (antes de retenciones)", cop(aPagar - desc), true);
+    if (pendiente > desc) tot("Anticipo que queda por descontar", cop(pendiente - desc));
+  }
   y -= 1 * MM;
-  for (const f of partir("Las retenciones de ley (retención en la fuente, ICA) se liquidan en el comprobante de egreso al momento del pago.", R, 7.5, W - 2 * M)) { txt(f, M, y, R, 7.5, GRIS); y -= 3.5 * MM; }
+  const notaRet = pendiente > 0
+    ? "Las retenciones de ley (retención en la fuente, ICA) se liquidan al momento del pago y se restan antes del descuento del anticipo; si el anticipo cubre todo el corte, no hay giro y queda un comprobante de ajuste."
+    : "Las retenciones de ley (retención en la fuente, ICA) se liquidan en el comprobante de egreso al momento del pago.";
+  for (const f of partir(notaRet, R, 7.5, W - 2 * M)) { txt(f, M, y, R, 7.5, GRIS); y -= 3.5 * MM; }
   y -= 5 * MM;
 
   if (y < 60 * MM) { page = pdf.addPage([W, H]); y = H - M; }

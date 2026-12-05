@@ -5,6 +5,7 @@
 //  - enviar:  PDF con «Aprobado por» lleno; se envía al contratista por WhatsApp (botones ACEPTO / NO ESTOY DE ACUERDO).
 //  - aceptar: PDF con las tres firmas; se archiva en Drive y queda como soporte de la cuenta por pagar.
 // 2026-12-05: contratos con AIU o «más IVA» (nacen de cotizaciones): la liquidación sale de privado.fn_total_version.
+// 2026-12-05: anticipos de obra: la cuenta de cobro muestra el anticipo pendiente y lo que se descontará de este corte.
 // Solo código: los datos (incluido el texto del medio de firma) salen de la base.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import postgres from "npm:postgres@3.4.4";
@@ -51,6 +52,9 @@ async function datos(versionId: number): Promise<any> {
   v.telefono_contratista = e?.telefono ?? null;
   const [m] = await sql`select valor from maestros.parametro_texto where clave = 'medio_firma_cortes'`;
   v.medio_formulario = m?.valor ?? null;
+  // 2026-12-05: anticipo pendiente del contrato (se descuenta al pagar el corte, después de las retenciones)
+  const [a] = await sql`select privado.fn_anticipo_disponible(${v.contrato_id}) as disponible`;
+  v.anticipo_pendiente = Number(a?.disponible ?? 0);
   return v;
 }
 

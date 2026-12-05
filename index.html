@@ -680,12 +680,14 @@
           <div style="display:flex;justify-content:space-between;margin-top:8px"><span class="muted">Valor de las facturas marcadas (con IVA)</span><span class="amt" id="gTotal">0 COP</span></div>
           <div style="display:flex;justify-content:space-between"><span class="muted">Menos retención en la fuente</span><span class="amt" id="gRetT">0 COP</span></div>
           <div class="muted" id="gRetDet" style="font-size:12.5px;text-align:right"></div>
+          <div id="gAntW" class="hide"><div style="display:flex;justify-content:space-between"><span class="muted">Menos descuento de anticipo</span><span class="amt" id="gAntT">0 COP</span></div>
+            <div class="muted" id="gAntDet" style="font-size:12.5px;text-align:right"></div></div>
           <div style="display:flex;justify-content:space-between;font-weight:700"><span>Neto a pagar</span><span class="amt" id="gNeto">0 COP</span></div>
           <label for="gValor">Valor pagado (COP)</label>
           <input id="gValor" inputmode="numeric" placeholder="0">
           <div class="row">
             <div><label for="gFecha">Fecha del pago</label><input id="gFecha" type="date"></div>
-            <div><label for="gCuenta">Pagó con</label><select id="gCuenta"></select></div>
+            <div id="gCuentaW"><label for="gCuenta">Pagó con</label><select id="gCuenta"></select></div>
           </div>
           <div id="gDestW">
             <label for="gDest">Cuenta del proveedor</label>
@@ -708,12 +710,12 @@
           <div style="height:12px"></div>
           <button class="btn" type="button" id="gPagar">Pagar en el banco</button>
           <div class="muted" id="gPagarAyuda" style="font-size:12.5px;margin:6px 0 10px">Deja el pago listo, copia la cuenta del proveedor y abre la app del banco. Después guarde el comprobante en Drive, carpeta «0. Documentos entrantes/Pagos» (se lee solo en unos 5 minutos), o súbalo arriba en «Pagos por confirmar».</div>
-          <button class="btn2" type="submit" style="width:100%">Ya pagué: registrar con el soporte</button>
+          <button class="btn2" type="submit" id="gReg" style="width:100%">Ya pagué: registrar con el soporte</button>
         </form>
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-04 · 3:35 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-05 · 1:30 p. m.</p>
 </main>
 
 <div class="modal hide" id="mConf"><div class="card">
@@ -722,6 +724,21 @@
   <div id="confMsg"></div>
   <div style="height:12px"></div>
   <div class="row"><button class="btn2" id="cNo">Corregir</button><button class="btn" id="cSi">Emitir recibo</button></div>
+</div></div>
+
+<div class="modal hide" id="mAnt"><div class="card">
+  <h2>Dar anticipo</h2>
+  <div class="muted" id="antInfo" style="font-size:13px"></div>
+  <label for="antValor">Valor del anticipo (COP)</label>
+  <input id="antValor" inputmode="numeric" placeholder="0">
+  <label for="antFecha">Fecha</label>
+  <input id="antFecha" type="date">
+  <label for="antObs">Observación (opcional)</label>
+  <input id="antObs" maxlength="200" placeholder="Ej.: anticipo para compra de material">
+  <div class="muted" style="font-size:12.5px;margin-top:6px">Queda en Pagos como «Anticipo de obra» para pagarlo con comprobante de egreso. No es costo de la obra: se descuenta solo en los cortes siguientes, hasta agotarlo.</div>
+  <div id="antMsg"></div>
+  <div style="height:12px"></div>
+  <div class="row"><button class="btn2" id="antNo" type="button">Cancelar</button><button class="btn" id="antSi" type="button">Crear anticipo</button></div>
 </div></div>
 
 <div class="modal hide" id="mPag"><div class="card">
@@ -1895,7 +1912,7 @@ $('aSi').onclick = async () => {
 
 // ---------- Pagos a proveedores (comprobante de egreso al instante) ----------
 let GCTX = null, GP = null, GPEND = null;
-const TIPOS_CXP = { factura:'Factura', cuenta_cobro:'Cuenta de cobro', documento_soporte:'Documento soporte', corte_obra:'Corte de obra' };
+const TIPOS_CXP = { factura:'Factura', cuenta_cobro:'Cuenta de cobro', documento_soporte:'Documento soporte', corte_obra:'Corte de obra', anticipo_obra:'Anticipo de obra' };
 const TIPOS_CTA = { ahorros:'Ahorros', corriente:'Corriente', tarjeta_credito:'Tarjeta de crédito', tarjeta_debito:'Tarjeta débito', caja:'Efectivo' };
 async function cargaPagos(){
   const { data, error } = await sb.rpc('pg_contexto');
@@ -1927,7 +1944,7 @@ function pintaProveedor(){
       <input type="checkbox" class="gF" data-id="${f.id}" data-s="${Number(f.saldo)}"${f.preparado?' disabled':''} style="width:22px;height:22px;flex:none;margin-top:2px">
       <span style="flex:1;min-width:0"><b>${esc(TIPOS_CXP[f.tipo]||f.tipo)} ${esc(f.numero||'')}</b>${f.fp?` <span class="muted">(${esc(f.fp)})</span>`:''}${f.preparado?` <span class="muted">· pago n.º ${Number(f.preparado)} por confirmar</span>`:''}${f.soporte?` · <a href="https://drive.google.com/file/d/${encodeURIComponent(f.soporte)}/view" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:var(--brand);font-weight:600;white-space:nowrap">Ver factura ↗</a>`:' · <span class="muted">sin archivo</span>'}<br>
       <span class="muted">${fecha(f.fecha)}${f.vence?' · vence '+fecha(f.vence):''}${Number(f.saldo)<Number(f.neto)?' · abonada, total '+fmt(f.neto):''}</span><br>
-      <span class="muted" style="font-size:12.5px">${esc(String(f.descripcion||'').slice(0,140))}</span></span>
+      <span class="muted" style="font-size:12.5px">${esc(String(f.descripcion||'').slice(0,140))}</span>${f.anticipo && Number(f.anticipo.disponible)>0 ? `<br><span style="font-size:12.5px;color:var(--brand);font-weight:600">Anticipo pendiente del contrato ${esc(f.anticipo.contrato)}: ${fmt(f.anticipo.disponible)} · se descuenta de este corte</span>` : ''}</span>
       <span class="amt">${fmt(f.saldo)}</span></label>${retHtml(f)}`).join('');
   document.querySelectorAll('.gF').forEach(x => x.onchange = sumaFacturas);
   document.querySelectorAll('.gRC').forEach(x => x.onchange = () => { const o = x.selectedOptions[0]; const i = x.parentElement.querySelector('.gRV'); i.value = Number(o.dataset.v).toLocaleString('es-CO').replace(/,/g,'.'); sumaFacturas(); explicaRet(x.closest('.gR')); });
@@ -1988,6 +2005,30 @@ function retDe(id){
   if(!w || w.dataset.c) return null;
   const c = w.querySelector('.gRC'); return { concepto:c.value, valor:num(w.querySelector('.gRV').value), sugerido:Number(c.selectedOptions[0].dataset.v), nombre:c.selectedOptions[0].textContent };
 }
+// Anticipo de obra (Luis 2026-12-05): al pagar un corte se descuenta todo el anticipo pendiente del contrato que alcance,
+// después de la retención. Mismo cálculo y orden (fecha, id) que la base (privado.fn_amortizacion_sugerida).
+function amortDe(){
+  const marc = new Set([...document.querySelectorAll('.gF:checked')].map(x=>Number(x.dataset.id)));
+  const usado = {}, res = {}; let tot = 0;
+  for(const f of (GP?.facturas||[])){
+    if(!marc.has(f.id) || !f.anticipo) continue;
+    const k = f.anticipo.contrato_id, disp = Number(f.anticipo.disponible||0) - (usado[k]||0);
+    if(disp <= 0) continue;
+    const a = Math.max(0, Math.min(disp, Number(f.saldo) - (retDe(f.id)?.valor||0)));
+    if(!a) continue;
+    usado[k] = (usado[k]||0) + a; res[f.id] = a; tot += a;
+  }
+  return { res, tot };
+}
+let GSOLOANT = false;
+function pintaModoAnticipo(){
+  const marc = [...document.querySelectorAll('.gF:checked')];
+  const t = marc.reduce((a,x)=>a+Number(x.dataset.s),0), r = marc.reduce((a,x)=>a+(retDe(x.dataset.id)?.valor||0),0), am = amortDe();
+  GSOLOANT = marc.length > 0 && am.tot > 0 && t - r - am.tot === 0;
+  if(GSOLOANT){ ['gCuentaW','gDestW','gSopW','gPagar','gPagarAyuda'].forEach(id => show($(id), false)); }
+  else show($('gCuentaW'), true);
+  $('gReg').textContent = GSOLOANT ? 'Descontar del anticipo (sin giro al banco)' : 'Ya pagué: registrar con el soporte';
+}
 function sumaFacturas(){
   document.querySelectorAll('.gF').forEach(x => { const w = document.querySelector(`.gR[data-id="${x.dataset.id}"]`); if(w) show(w, x.checked); });
   const marc = [...document.querySelectorAll('.gF:checked')];
@@ -1995,9 +2036,13 @@ function sumaFacturas(){
   const r = marc.reduce((a,x)=>a+(retDe(x.dataset.id)?.valor||0),0);
   // La retención ya confirmada está descontada del saldo: se muestra discriminada para que se vea que sí se aplica.
   const rc = marc.reduce((a,x)=>{ const f = GP.facturas.find(f=>f.id===Number(x.dataset.id)); return a + (f?.ret?.confirmada ? Number(f.ret.valor||0) : 0); },0);
-  $('gTotal').textContent = fmt(t + rc); $('gRetT').textContent = fmt(r + rc); $('gNeto').textContent = fmt(t-r);
+  const am = amortDe();
+  $('gTotal').textContent = fmt(t + rc); $('gRetT').textContent = fmt(r + rc); $('gNeto').textContent = fmt(t-r-am.tot);
   $('gRetDet').textContent = rc ? `Incluye ${fmt(rc)} de retención ya confirmada${r ? ' y ' + fmt(r) + ' que se confirma con este pago' : ''}.` : '';
-  $('gValor').value = t ? (t-r).toLocaleString('es-CO').replace(/,/g,'.') : '';
+  show($('gAntW'), am.tot > 0); $('gAntT').textContent = fmt(am.tot);
+  $('gAntDet').textContent = am.tot ? (t-r-am.tot === 0 ? 'El anticipo cubre todo: no hay giro al banco; queda un comprobante de ajuste.' : 'El resto se gira al contratista.') : '';
+  $('gValor').value = t ? (t-r-am.tot).toLocaleString('es-CO').replace(/,/g,'.') : '';
+  pintaMedioPago();
 }
 $('gValor').addEventListener('input', e => { const n=num(e.target.value); e.target.value = n? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
 function porBanco(){ return ['ahorros','corriente'].includes($('gCuenta').selectedOptions[0]?.dataset.t); }
@@ -2024,6 +2069,7 @@ function pintaMedioPago(){
   } else if(b && (!o || !o.value)) {
     $('gDestMsg').innerHTML = '<div class="msg err">El proveedor no tiene cuenta registrada: pídale la certificación bancaria antes de pagar por banco.</div>';
   } else $('gDestMsg').innerHTML = '';
+  pintaModoAnticipo();
 }
 $('gCuenta').onchange = pintaMedioPago; $('gDest').onchange = pintaMedioPago;
 async function verificarCuenta(){
@@ -2048,25 +2094,29 @@ function validaPago(conSoporte){
     if(r.valor !== r.sugerido || r.concepto !== f.ret?.sugerido) ajustada = true;
     const sg = (f.ret?.opciones||[]).find(o=>o.codigo===f.ret.sugerido); if(sg && Number(sg.valor) > r.valor) faltante += Number(sg.valor) - r.valor;
     rets[id] = { concepto:r.concepto, valor:r.valor }; if($('gMot').value.trim()) rets[id].motivo = $('gMot').value.trim(); retTot += r.valor; }
-  if(valor !== total - retTot) return msg($('gMsg'),`El valor pagado (${fmt(valor)}) no es igual al neto de las facturas marcadas (${fmt(total-retTot)}: saldo ${fmt(total)} menos retención ${fmt(retTot)}). Si pagó otro valor, revise la retención; los abonos parciales todavía no se registran aquí.`);
+  const am = amortDe();
+  if(valor !== total - retTot - am.tot) return msg($('gMsg'),`El valor pagado (${fmt(valor)}) no es igual al neto de las facturas marcadas (${fmt(total-retTot-am.tot)}: saldo ${fmt(total)} menos retención ${fmt(retTot)}${am.tot?' menos descuento de anticipo '+fmt(am.tot):''}). Si pagó otro valor, revise la retención; los abonos parciales todavía no se registran aquí.`);
+  const soloAnt = am.tot > 0 && valor === 0;
+  if(soloAnt && !conSoporte) return msg($('gMsg'),'El anticipo cubre todo: no hay nada que girar. Use «Descontar del anticipo».');
   if(conSoporte && (!$('gFecha').value || $('gFecha').value > GCTX.hoy)) return msg($('gMsg'),'Revise la fecha del pago.');
-  const b = porBanco(), t = porTarjeta();
+  const b = !soloAnt && porBanco(), t = !soloAnt && porTarjeta();
   if(!conSoporte && !b && !t) return msg($('gMsg'),'«Pagar en el banco» es para pagos por banco o con tarjeta de crédito.');
   if(b && !$('gDest').value) return msg($('gMsg'),'Falta la cuenta del proveedor.');
   if(b && $('gDest').selectedOptions[0].dataset.v!=='1') return msg($('gMsg'),'La cuenta del proveedor no está verificada.');
   if(conSoporte && b && !$('gSop').files?.length) return msg($('gMsg'),'Adjunte el soporte de la transferencia.');
   const destino = (b || (t && !conSoporte)) && $('gDest').value ? Number($('gDest').value) : null;
-  const pago = { facturas:ids, valor, fecha_pago:$('gFecha').value, cuenta_id:Number($('gCuenta').value), cuenta_destino_id: destino,
+  const pago = { facturas:ids, valor, fecha_pago:$('gFecha').value, cuenta_id: soloAnt ? null : Number($('gCuenta').value), cuenta_destino_id: destino,
     referencia:$('gRef').value.trim(), observacion:$('gObs').value.trim(), retenciones:rets, _soporte:b };
   const filas = [['Proveedor',GP.nombre],['Paga',GP.sociedad],
     ['Facturas',[...document.querySelectorAll('.gF:checked')].map(x=>{ const f=GP.facturas.find(f=>f.id===Number(x.dataset.id)); return (f.numero||'')+(f.fp?' ('+f.fp+')':''); }).join(', ')]];
   if(conSoporte) filas.push(['Fecha',fecha(pago.fecha_pago)]);
-  filas.push([conSoporte?'Pagó con':'Paga con',$('gCuenta').selectedOptions[0].textContent]);
+  filas.push([conSoporte?'Pagó con':'Paga con', soloAnt ? 'Descuento del anticipo (sin giro)' : $('gCuenta').selectedOptions[0].textContent]);
   if(destino) filas.push([t?'Portal del proveedor':'Cuenta del proveedor',$('gDest').selectedOptions[0].textContent]);
   if(conSoporte && b) filas.push(['Soporte',$('gSop').files[0].name]);
   if(pago.referencia) filas.push(['Referencia',pago.referencia]);
   filas.push(['Saldo de las facturas',fmt(total)]);
   filas.push(['Retención en la fuente', retTot ? fmt(retTot) + (ajustada?' (ajustada a mano)':'') : 'Sin retención' + (ajustada?' (ajustada a mano)':'')]);
+  if(am.tot) filas.push(['Descuento de anticipo', fmt(am.tot) + ' · ' + [...new Set(GP.facturas.filter(f=>am.res[f.id]).map(f=>f.anticipo.contrato))].join(', ')]);
   filas.push([conSoporte?'Valor pagado':'Valor a pagar',fmt(valor)]);
   if(faltante) filas.push(['Retención no practicada', fmt(faltante) + ' · queda en la lista de retenciones pendientes']);
   return { pago, filas };
@@ -2279,7 +2329,12 @@ $('gSi').onclick = async () => {
   if(error){ if(pideMotivoRet(error, $('gMotW'), $('gMotAv'), $('gMot'))){ show($('mPag'),false); return msg($('gMsg'),''); } return msg($('gConfMsg'), limpiaErr(error)); }
   show($('mPag'),false);
   const prov = GP;
-  msg($('gMsg'), `Comprobante ${data.codigo} emitido${data.es_prueba?' (prueba)':''}. Generando el PDF…`, true);
+  if(data.cruzado_total){
+    await cargaPagos();
+    if(!GP) { show($('gSel'),false); show($('gDet'),true); $('gFacts').innerHTML=''; $('gTit').textContent = prov.nombre; $('gSub').textContent = 'Cortes descontados del anticipo'; $('gForm').querySelectorAll('input,select,button').forEach(x=>x.disabled=false); }
+    return msg($('gMsg'), `Descontado del anticipo: ${fmt(data.amortizado)}. No hubo giro ni comprobante de egreso: queda un comprobante de ajuste y la retención confirmada en el corte.`, true);
+  }
+  msg($('gMsg'), `Comprobante ${data.codigo} emitido${data.es_prueba?' (prueba)':''}${Number(data.amortizado)?' · descontado del anticipo '+fmt(data.amortizado):''}. Generando el PDF…`, true);
   let res = null;
   try { res = await procesarEgreso(data.id); } catch(e){ return msg($('gMsg'), `Comprobante ${data.codigo} emitido, pero el PDF falló: ${e.message}.`); }
   await cargaPagos();
@@ -3632,10 +3687,11 @@ async function ckCarga(){
   $('ckLista').innerHTML = `<table class="pr-tab"><thead><tr><th>Contrato</th><th>Contratista · objeto</th><th>Estado</th><th class="n">Ejecutado</th><th class="n">Saldo</th><th>Cortes</th><th></th></tr></thead><tbody>
     ${(data||[]).map(c => `<tr><td style="white-space:nowrap"><b>${esc(c.codigo)}</b></td><td style="font-size:12.5px;max-width:320px"><b>${esc(c.contratista)}</b><br><span class="muted">${esc(c.objeto||'')}</span></td>
       <td><span class="chip ${est[c.estado]?.[0]||''}">${esc(est[c.estado]?.[1]||c.estado)}</span>${c.fecha_fin?`<br><span class="muted" style="font-size:11.5px">fin ${fecha(c.fecha_fin)}</span>`:''}</td>
-      <td class="n">${fmt(c.ejecutado||0)}</td><td class="n" style="${Number(c.saldo)>0?'color:#e0a75e;font-weight:600':''}">${fmt(c.saldo||0)}${Number(c.anticipo_por_amortizar)>0?`<br><span class="muted" style="font-size:11.5px">anticipo por amortizar ${fmt(c.anticipo_por_amortizar)}</span>`:''}</td>
+      <td class="n">${fmt(c.ejecutado||0)}</td><td class="n" style="${Number(c.saldo)>0?'color:#e0a75e;font-weight:600':''}">${fmt(c.saldo||0)}${Number(c.anticipo_por_amortizar)>0?`<br><span class="muted" style="font-size:11.5px">anticipo pendiente por descontar ${fmt(c.anticipo_por_amortizar)}</span>`:''}</td>
       <td style="font-size:12.5px;white-space:nowrap">${c.cortes}${c.ultimo_corte?' · último '+fecha(c.ultimo_corte):''}</td>
-      <td><button class="btn2 ckEst" data-id="${c.id}" data-e="${c.estado==='vigente'?'terminado':'vigente'}" data-c="${esc(c.codigo)}" style="padding:6px 10px;width:auto">${c.estado==='vigente'?'Terminar':'Reabrir'}</button></td></tr>`).join('')}
+      <td style="white-space:nowrap">${c.estado==='vigente'?`<button class="btn2 ckAnt" data-id="${c.id}" data-c="${esc(c.codigo)}" data-n="${esc(c.contratista)}" data-p="${Number(c.anticipo_por_amortizar)||0}" style="padding:6px 10px;width:auto;margin-right:4px">Dar anticipo</button>`:''}<button class="btn2 ckEst" data-id="${c.id}" data-e="${c.estado==='vigente'?'terminado':'vigente'}" data-c="${esc(c.codigo)}" style="padding:6px 10px;width:auto">${c.estado==='vigente'?'Terminar':'Reabrir'}</button></td></tr>`).join('')}
     </tbody></table>`;
+  $('ckLista').querySelectorAll('.ckAnt').forEach(b => b.onclick = () => abrirAnticipo(b.dataset));
   $('ckLista').querySelectorAll('.ckEst').forEach(b => b.onclick = async () => {
     const reabrir = b.dataset.e === 'vigente';
     const motivo = prompt(`${reabrir ? 'Reabrir' : 'Terminar'} el contrato ${b.dataset.c}.\n\nEscriba el motivo:`);
@@ -3647,6 +3703,28 @@ async function ckCarga(){
     cargaCortes();
   });
 }
+// Anticipos de obra (Luis 2026-12-05): un contrato puede tener varios; el saldo pendiente se descuenta solo en los cortes al pagarlos.
+let ANT_K = null;
+function abrirAnticipo(d){
+  ANT_K = d;
+  $('antInfo').innerHTML = `<b>${esc(d.c)}</b> · ${esc(d.n)}<br>Anticipo pendiente por descontar hoy: <b>${fmt(d.p)}</b>`;
+  $('antValor').value = ''; $('antObs').value = ''; $('antFecha').value = hoyCO(); msg($('antMsg'), '');
+  show($('mAnt'), true); $('antValor').focus();
+}
+$('antValor').addEventListener('input', e => { const n = num(e.target.value); e.target.value = n ? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
+$('antNo').onclick = () => show($('mAnt'), false);
+$('antSi').onclick = async () => {
+  const v = num($('antValor').value);
+  if(!v) return msg($('antMsg'), 'Escriba el valor del anticipo.');
+  if(!confirm(`¿Crear un anticipo de ${fmt(v)} para ${ANT_K.c} (${ANT_K.n})?`)) return;
+  $('antSi').disabled = true;
+  const { data, error } = await sb.rpc('pg_anticipo_obra_dar', { p:{ contrato_obra_id:Number(ANT_K.id), valor:v, fecha:$('antFecha').value, observacion:$('antObs').value.trim() } });
+  $('antSi').disabled = false;
+  if(error) return msg($('antMsg'), limpiaErr(error));
+  show($('mAnt'), false);
+  msg($('ckMsg'), `Anticipo ${data.numero} por ${fmt(data.valor)} creado. Queda en Pagos para pagarlo; cuando se pague, se descuenta en los cortes siguientes.`, true);
+  ckCarga();
+};
 function pintaContratosAdmin(){
   // Contratos de obra: el administrador y quien tenga el formulario «contratos_obra» (Luis 2026-12-04)
   const puede = CCTX?.rol==='admin' || !!(MIS_FORMS && (MIS_FORMS.has('*') || MIS_FORMS.has('contratos_obra')));
