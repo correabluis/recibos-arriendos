@@ -2306,15 +2306,15 @@ async function cargaAnteriores(contratoId){
   const vig = data.filter(c => c.estado!=='anulado'), lleva = vig.reduce((a,c)=>a+Number(c.valor||0),0);
   const k = CCTX.contratos.find(x => x.id===contratoId), tope = Number(k?.valor_vigente||0);
   $('cAntTot').innerHTML = vig.length ? `<div class="rec rec2" style="grid-template-areas:'ben money' 'meta meta';border-color:var(--brand)">
-      <div class="ben" style="font-size:14px">Lleva cortado (${vig.length} ${vig.length===1?'corte':'cortes'})</div>
+      <div class="ben" style="font-size:14px">Lleva cortado${k?.forma_precio && k.forma_precio!=='todo_incluido'?' en costo directo':''} (${vig.length} ${vig.length===1?'corte':'cortes'})</div>
       <div class="money"><b style="font-size:17px">${fmt(lleva)}</b></div>
       ${tope ? `<div class="meta">Contrato por ${fmt(tope)} · ejecutado ${(lleva*100/tope).toLocaleString('es-CO',{maximumFractionDigits:1})} % · falta ${fmt(tope-lleva)}</div>` : ''}
     </div>` : '';
   $('cAnt').innerHTML = data.length ? data.map(c => `
     <div class="rec rec2" style="grid-template-areas:'ben money' 'meta meta'">
       <div class="ben" style="font-size:14px">Corte N.º ${Number(c.numero)}${c.version>1?' · versión '+Number(c.version):''} · ${esc(c.fecha_corte)}</div>
-      <div class="money"><b>${fmt(c.valor)}</b></div>
-      <div class="meta">${esc(ESTADO_ANT[c.estado]||c.estado)} · <a href="#" class="cAntV" data-v="${Number(c.version_id)}" style="color:var(--brand);font-weight:600">Ver PDF ↗</a></div>
+      <div class="money"><b>${fmt(c.total ?? c.valor)}</b></div>
+      <div class="meta">${esc(ESTADO_ANT[c.estado]||c.estado)}${Number(c.total ?? c.valor)!==Number(c.valor)?' · costo directo '+fmt(c.valor):''} · <a href="#" class="cAntV" data-v="${Number(c.version_id)}" style="color:var(--brand);font-weight:600">Ver PDF ↗</a></div>
     </div>`).join('')
     : '<p class="muted">Este contrato todavía no tiene cortes.</p>';
   $('cAnt').querySelectorAll('.cAntV').forEach(a => a.onclick = ev => { ev.preventDefault(); verPdfCorte(Number(a.dataset.v), null); });
@@ -2352,7 +2352,7 @@ function pintaCorte(){
   const cant = Object.fromEntries((ec?.lineas||[]).map(l => [l.contrato_item_id, l.cantidad]));
   const editable = !ec || ec.estado==='borrador' || ec.estado==='en_revision';
   $('cEstado').innerHTML = ec
-    ? `<b>Corte N.º ${ec.numero}${ec.version>1?' · versión '+ec.version:''}</b> · ${fmt(ec.valor)}<div class="muted">${esc(ESTADO_CORTE[ec.estado]||ec.estado)}</div>`
+    ? `<b>Corte N.º ${ec.numero}${ec.version>1?' · versión '+ec.version:''}</b> · ${fmt(ec.total ?? ec.valor)}<div class="muted">${esc(ESTADO_CORTE[ec.estado]||ec.estado)}</div>`
     : `<b>Corte nuevo</b> · ${esc(k.obra)} · ${esc(k.sociedad)}`;
   $('cFecha').value = ec?.fecha_corte || hoyCO(); $('cFecha').max = hoyCO(); $('cFecha').disabled = !editable;
   $('cItems').innerHTML = k.items.map(i => `
@@ -2376,7 +2376,16 @@ function pintaCorte(){
 function totalCorte(){
   let t = 0, malo = false;
   $('cItems').querySelectorAll('.cQ').forEach(x => { const q = cantNum(x.value); if(isNaN(q) || q < 0) malo = true; else t += Math.round(q * Number(x.dataset.vu)); });
-  $('cTotal').textContent = malo ? 'Revise las cantidades' : fmt(t);
+  if(malo) return $('cTotal').textContent = 'Revise las cantidades';
+  // Con AIU o «más IVA» se muestra el desglose; el valor exacto lo liquida la base (privado.fn_total_version) al guardar
+  const k = CCTX?.contratos.find(x => x.id===CSEL), iva = Number(CCTX?.tarifa_iva||0)/100;
+  if(k?.forma_precio==='aiu'){
+    const a = Math.round(t*Number(k.pct_administracion||0)/100), i = Math.round(t*Number(k.pct_imprevistos||0)/100), u = Math.round(t*Number(k.pct_utilidad||0)/100), v = Math.round(u*iva);
+    $('cTotal').innerHTML = `${fmt(t+a+i+u+v)}<div class="muted" style="font-size:12px;font-weight:400">Costo directo ${fmt(t)} · AIU ${fmt(a+i+u)} · IVA sobre la utilidad ${fmt(v)}</div>`;
+  } else if(k?.forma_precio==='mas_iva'){
+    const v = Math.round(t*iva);
+    $('cTotal').innerHTML = `${fmt(t+v)}<div class="muted" style="font-size:12px;font-weight:400">Valor ${fmt(t)} · IVA ${fmt(v)}</div>`;
+  } else $('cTotal').textContent = fmt(t);
 }
 $('cGuardar').onclick = async () => {
   const lineas = [...$('cItems').querySelectorAll('.cQ')].map(x => ({ contrato_item_id:Number(x.dataset.id), cantidad:cantNum(x.value) })).filter(l => l.cantidad > 0);
@@ -2386,10 +2395,11 @@ $('cGuardar').onclick = async () => {
   const { data, error } = await sb.rpc('pg_corte_guardar', { p:{ contrato_obra_id:CSEL, fecha_corte:$('cFecha').value, lineas } });
   $('cGuardar').disabled = false;
   if(error) return msg($('cMsg2'), limpiaErr(error));
-  msg($('cMsg2'), `Corte guardado por ${fmt(data.valor)}. Generando el PDF…`, true);
+  const vt = fmt(data.total ?? data.valor);
+  msg($('cMsg2'), `Corte guardado por ${vt}. Generando el PDF…`, true);
   const listo = await generaPdfCorte(data.version_id);
-  msg($('cMsg2'), listo ? `Corte guardado por ${fmt(data.valor)}. El PDF ya está listo: revíselo con «Ver PDF» y fírmelo como elaborado.`
-                        : `Corte guardado por ${fmt(data.valor)}. El PDF se está demorando: ábralo con «Ver PDF» en un momento y luego fírmelo.`, true);
+  msg($('cMsg2'), listo ? `Corte guardado por ${vt}. El PDF ya está listo: revíselo con «Ver PDF» y fírmelo como elaborado.`
+                        : `Corte guardado por ${vt}. El PDF se está demorando: ábralo con «Ver PDF» en un momento y luego fírmelo.`, true);
   cargaCortes();
 };
 // Genera el PDF en segundo plano al guardar (antes solo se generaba al oprimir «Ver PDF» y la firma fallaba)
@@ -2420,8 +2430,9 @@ async function cargaPorAprobar(){
   $('cAprobL').innerHTML = (data||[]).map(c => `
     <div class="rec rec2">
       <div class="ben">${esc(c.contrato)} · corte N.º ${c.numero}${c.version>1?' (v'+c.version+')':''}</div>
-      <div class="money">${fmt(c.valor)}</div>
-      <div class="meta">${esc(c.contratista)} · ${esc(c.obra)} · ${fecha(c.fecha_corte)}${Number(c.retencion_garantia)?' · garantía '+fmt(c.retencion_garantia):''}<br>
+      <div class="money">${fmt(c.total ?? c.valor)}</div>
+      <div class="meta">${esc(c.contratista)} · ${esc(c.obra)} · ${fecha(c.fecha_corte)}${Number(c.retencion_garantia)?' · garantía '+fmt(c.retencion_garantia):''}
+        ${Number(c.total ?? c.valor)!==Number(c.valor)?'<br>Costo directo '+fmt(c.valor)+(c.forma_precio==='aiu'?' · antes de IVA '+fmt(c.subtotal):'')+' · IVA '+fmt(c.iva):''}<br>
         ${esc(ESTADO_CORTE[c.estado]||c.estado)}${c.elaboro?' · elaboró '+esc(c.elaboro):''}
         ${c.contratista_pendiente?'<br><span class="chip pend">Contratista pendiente de verificación: revise RUT, cédula y cuenta antes de pagar</span>':''}</div>
       <div class="chips"><button class="cvP" data-v="${c.version_id}">Ver PDF</button>${c.estado==='por_aprobar'?`<button class="cvA" data-v="${c.version_id}">Aprobar y enviar</button>`:''}</div>
