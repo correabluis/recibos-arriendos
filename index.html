@@ -3745,7 +3745,11 @@ function coPintaEditor(){
     <h3 style="margin:16px 0 4px;font-size:15px">Renglones (${e.renglones.length})</h3>
     <div id="coERen"></div>
     <div class="card" style="margin-top:8px">
-      ${e.tipo==='mano_obra' && tienePres ? '<button class="btn2" id="coEPres" style="padding:7px 12px;margin-bottom:8px">Traer actividades del presupuesto</button>' : ''}
+      ${e.tipo==='mano_obra' ? `<label for="coECap">Traer un capítulo completo del catálogo</label>
+        <div class="row" style="margin-bottom:8px"><select id="coECap"><option value="">Escoja el capítulo…</option>${c.capitulos.filter(k => c.actividades.some(a => a.capitulo_id === k.id)).map(k => `<option value="${k.id}">${esc(k.codigo)} · ${esc(k.nombre)} (${c.actividades.filter(a => a.capitulo_id === k.id).length})</option>`).join('')}</select>
+        <button class="btn2" id="coECapB">Traer</button></div>
+        <div class="muted" style="font-size:12px;margin:-4px 0 8px">Llegan todas sus actividades: quite las que no van y escriba las cantidades.</div>` : ''}
+      ${e.tipo==='mano_obra' && tienePres ? '<button class="btn2" id="coEPres" style="padding:7px 12px;margin-bottom:8px">Traer actividades del presupuesto de la obra (con sus cantidades)</button>' : ''}
       <label for="coEBus">${e.tipo==='mano_obra'?'Buscar actividad del catálogo':'Buscar insumo del catálogo'}</label>
       <input id="coEBus" placeholder="${e.tipo==='mano_obra'?'pañete, C12, mampostería…':'cemento, varilla, tubo…'}" autocomplete="off">
       <div id="coERes"></div>
@@ -3771,6 +3775,16 @@ function coPintaEditor(){
   $('coEObra').onchange = () => { coLee(); e.obra_id = Number($('coEObra').value); e.renglones = e.renglones.filter(r => !r.obra_item_id); coPintaEditor(); };
   $('coETipo').onchange = () => { coLee(); e.tipo = $('coETipo').value; e.renglones = []; coPintaEditor(); };
   $('coEBus').oninput = coBuscar;
+  if($('coECapB')) $('coECapB').onclick = () => {
+    const cap = Number($('coECap').value); if(!cap) return;
+    coLee();
+    c.actividades.filter(a => a.capitulo_id === cap).forEach(a => {
+      if(e.renglones.some(r => r.actividad_id === a.id && !r.ubicacion)) return;
+      const p = (c.presupuesto||[]).find(x => x.obra_id === e.obra_id && x.actividad_id === a.id && !x.ubicacion);
+      e.renglones.push({ obra_item_id:p?.obra_item_id || null, actividad_id:a.id, ubicacion:'', cantidad:p?.cantidad ?? null, observacion:'', codigo:a.codigo, descripcion:a.descripcion, unidad:a.unidad });
+    });
+    coPintaEditor();
+  };
   if($('coEPres')) $('coEPres').onclick = () => {
     coLee();
     (c.presupuesto||[]).filter(p => p.obra_id === e.obra_id).forEach(p => {
@@ -3880,7 +3894,7 @@ function coDetalle(){
     ${d.renglones.map(r => `<tr><td>${esc(r.codigo)} · ${esc(r.descripcion)}${r.ubicacion?' · '+esc(r.ubicacion):''}</td><td class="n">${coCant(r.cantidad)} ${esc(r.unidad)}</td>${rec.map(o => { const c = cel(r.id, o.id);
       if(c.no_cotiza || c.valor_unitario == null) return '<td class="n muted">No cotiza</td>';
       const dv = c.desviacion_presupuesto;
-      return `<td class="n" style="${c.es_menor?'background:rgba(47,154,108,.22);':''}">${fmt(c.vu_final).replace(' COP','')}${c.cambia_alcance?' ⚠':''}<div class="muted" style="font-size:11.5px">${fmt(c.total_final).replace(' COP','')}${dv!=null?` · ${dv>0?'+':''}${Math.round(dv*100)} % vs. ppto.`:''}</div></td>`; }).join('')}</tr>`).join('')}
+      return `<td class="n" style="${c.es_menor?'background:rgba(47,154,108,.22);':''}">${fmt(c.vu_final).replace(' COP','')}${c.cambia_alcance?' ⚠':''}<div class="muted" style="font-size:11.5px">${fmt(c.total_final).replace(' COP','')}${dv!=null?` · ${dv>0?'+':''}${Math.round(dv*100)} % vs. ppto. (antes de IVA)`:''}</div></td>`; }).join('')}</tr>`).join('')}
     <tr><td><b>Total (lo que pagaría la sociedad)</b></td><td></td>${rec.map(o => `<td class="n"><b>${fmt(o.total).replace(' COP','')}</b></td>`).join('')}</tr></tbody></table></div>
     <div class="muted" style="font-size:12px;margin-top:6px">Valores unitarios llevados a lo que pagaría la sociedad (incluyen AIU e IVA de cada oferta), en COP. En verde, el menor de cada renglón. ⚠ = el proponente indica que cambia el alcance.</div>`;
   const ofHtml = ofs.map(o => `<div class="card" style="margin:8px 0" data-of="${o.id}">
@@ -3894,6 +3908,7 @@ function coDetalle(){
       ${o.estado==='vigente' && o.canal==='formulario' && ab ? '<button data-nuevo="1">Nuevo enlace y reenviar</button>' : ''}
       ${o.estado==='vigente' && o.canal==='documento' && !o.recibida_en ? '<button data-dig="1">Digitar su cotización</button>' : ''}
       ${adm && s.tipo==='mano_obra' && o.estado_flujo==='recibida' && s.estado_flujo!=='adjudicada' ? '<button data-adj="1" style="background:var(--brand);color:#fff">Adjudicar</button>' : ''}
+      ${adm && s.tipo==='mano_obra' && o.estado==='vigente' && o.estado_flujo==='recibida' ? '<button data-pre="1">Llevar al presupuesto</button>' : ''}
       ${o.estado==='vigente' && s.estado_flujo!=='adjudicada' ? '<button data-anu="1">Anular oferta</button>' : ''}
     </div><div class="dig"></div></div>`).join('');
   const props = (d.propuestas||[]).filter(p => p.estado === 'por_aprobar');
@@ -3927,6 +3942,9 @@ function coDetalle(){
     const ad = card.querySelector('[data-adj]'); if(ad) ad.onclick = async () => {
       if(!confirm(`¿Adjudicar a ${o.proponente} por ${fmt(o.total)}? Nace el contrato de obra con sus precios (${o.forma_precio==='aiu'?'con AIU':'sin AIU'}).`)) return;
       try{ const r = await coRpc('pg_cotizacion_adjudicar', { oferta_id:o.id }); await recarga(r.mensaje); }catch(e){ msg($('coDMsg'), e.message); } };
+    const pr = card.querySelector('[data-pre]'); if(pr) pr.onclick = async () => {
+      if(!confirm(`¿Llevar las cantidades y precios de ${o.codigo} al presupuesto de la obra? Quedan en una versión en borrador${o.forma_precio==='aiu'?' (precios antes de IVA, con el AIU incluido en cada actividad)':''}; usted la aprueba en «Presupuestos».`)) return;
+      try{ const r = await coRpc('pg_cotizacion_al_presupuesto', { oferta_id:o.id }); await recarga(r.mensaje); }catch(e){ msg($('coDMsg'), e.message); } };
     const an = card.querySelector('[data-anu]'); if(an) an.onclick = async () => {
       const m = prompt('Motivo de la anulación de la oferta:'); if(!m) return;
       try{ await coRpc('pg_cotizacion_anular', { oferta_id:o.id, motivo:m }); await recarga('Oferta anulada.'); }catch(e){ msg($('coDMsg'), e.message); } };
