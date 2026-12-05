@@ -3171,9 +3171,16 @@ async function cmConsulta(){
     ${F.map(f => `<tr${f.estado==='anulado'?' style="opacity:.55"':''}><td style="white-space:nowrap">${fecha(f.fecha)}</td><td style="white-space:nowrap"><b style="color:${f.tipo==='CI'?'var(--ing)':'var(--egr)'}">${esc(f.codigo)}</b>${f.estado==='anulado'?'<br><span class="chip mal">Anulado</span>':''}</td>
       <td>${esc(f.tercero||'')}</td><td style="font-size:12.5px;max-width:300px">${esc(f.detalle||'')}${f.motivo?'<br><span class="muted">Motivo: '+esc(f.motivo)+'</span>':''}</td>
       <td class="n">${fmt(f.valor)}</td><td class="n">${Number(f.retencion)?fmt(f.retencion):''}</td><td style="font-size:12.5px">${esc(MEDIOS_TX[f.medio]||f.medio||'')}</td>
-      <td>${f.pdf?`<button class="link cmPdf" data-pdf="${esc(f.pdf)}" style="font-size:12.5px;white-space:nowrap">PDF ↗</button>`:f.drive?`<a class="link" href="${esc(f.drive)}" target="_blank" rel="noopener" style="font-size:12.5px;white-space:nowrap">PDF ↗</a>`:f.tipo==='CE'&&f.id?`<button class="link cmGen" data-id="${Number(f.id)}" style="font-size:12.5px;white-space:nowrap">Generar PDF</button>`:''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No hay comprobantes con esos filtros.</td></tr>'}
+      <td>${f.pdf?`<button class="link cmPdf" data-pdf="${esc(f.pdf)}" style="font-size:12.5px;white-space:nowrap">PDF ↗</button>`:f.drive?`<a class="link" href="${esc(f.drive)}" target="_blank" rel="noopener" style="font-size:12.5px;white-space:nowrap">PDF ↗</a>`:f.tipo==='CE'&&f.id?`<button class="link cmGen" data-id="${Number(f.id)}" style="font-size:12.5px;white-space:nowrap">Generar PDF</button>`:''}${f.tipo==='CE'&&f.id&&f.estado!=='anulado'?`<br><button class="link cmEnv" data-id="${Number(f.id)}" style="font-size:12.5px;white-space:nowrap">Enviar por WhatsApp</button>`:''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No hay comprobantes con esos filtros.</td></tr>'}
     </tbody></table></div>`;
   $('cmOut').querySelectorAll('.cmPdf').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); try { w.location = await urlPdf(b.dataset.pdf); } catch(e){ w.close(); alert(e.message); } });
+  // Enviar el comprobante de egreso al proveedor desde la consulta (2026-12-05); si ya se envió, no se repite
+  $('cmOut').querySelectorAll('.cmEnv').forEach(b => b.onclick = async () => {
+    if(!confirm('¿Enviar este comprobante de egreso al proveedor por WhatsApp?')) return;
+    b.disabled = true;
+    try { const r = await procesarEgreso(Number(b.dataset.id), { enviarProveedor:true });
+      b.outerHTML = `<span style="font-size:12.5px">${esc(r.envio?.estado==='enviado' ? '✔ Enviado' : r.envio?.estado==='ya_enviado' ? 'Ya se había enviado' : 'No enviado: ' + (r.envio?.error||''))}</span>`; }
+    catch(e){ b.disabled = false; alert(e.message); } });
   // Comprobante de egreso cuyo PDF falló al emitir (2026-12-05): se genera aquí mismo
   $('cmOut').querySelectorAll('.cmGen').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); b.disabled = true;
     try { const j = await procesarEgreso(Number(b.dataset.id)); w.location = j.url; cargaComprobantes(); } catch(e){ w.close(); b.disabled = false; alert(e.message); } });
