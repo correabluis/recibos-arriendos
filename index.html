@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Administración Constante</title>
+<title>Administración Constante · ERP multiempresa</title>
 <meta name="apple-mobile-web-app-title" content="Constante">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -20,6 +20,8 @@
   header{background:var(--head);color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;z-index:5}
   header h1{font-size:17px;margin:0;font-weight:600}
   header small{opacity:.85;font-size:12px}
+  header h1 .erp{display:inline-block;margin-left:8px;padding:2px 8px;border:1px solid rgba(255,255,255,.55);border-radius:999px;font-size:10.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;vertical-align:2px;opacity:.95}
+  @media (max-width:480px){header h1 .erp{display:table;margin:4px 0 0}}
   main{max-width:640px;margin:0 auto;padding:12px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
   .banner{background:var(--warnbg);color:var(--warn);border:1px solid var(--warnline);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
@@ -182,7 +184,7 @@
 </head>
 <body>
 <header>
-  <div><h1>Administración Constante</h1><small id="quien"></small></div>
+  <div><h1>Administración Constante<span class="erp">ERP multiempresa</span></h1><small id="quien"></small></div>
   <button class="ghost hide" id="salir">Salir</button>
 </header>
 <main>
@@ -1596,7 +1598,7 @@ async function apCuadre(id, w){
     </tbody><tfoot><tr><td colspan="5">Total pagos sin aporte individual</td><td class="n">${fmt(tp)}</td><td></td></tr></tfoot></table>
     ${r.aportes_mes.length ? `<h2>Aportes registrados de los socios en el mes</h2><table><thead><tr><th>Fecha</th><th>Socio</th><th>Detalle</th><th class="n">Valor</th></tr></thead><tbody>${r.aportes_mes.map(x => `<tr><td>${fecha(x.fecha)}</td><td>${esc(x.socio)}</td><td>${esc(x.detalle||'')}</td><td class="n">${fmt(x.valor)}</td></tr>`).join('')}</tbody></table>` : ''}
     <p class="m" style="margin-top:14px">${esc(r.detalle||'')}</p>
-    <p class="m">Relación generada desde el aplicativo «Administración Constante» el ${fecha(hoyCO())}. Valores en pesos colombianos (COP).</p>
+    <p class="m">Relación generada desde «Administración Constante · ERP multiempresa» el ${fecha(hoyCO())}. Valores en pesos colombianos (COP).</p>
     </body></html>`);
   w.document.close();
 }
@@ -3506,7 +3508,7 @@ function pvPdf(){
     <table><thead><tr><th>Fecha</th><th>Documento</th><th>Sociedad</th><th>Obra · Capítulo</th><th>Descripción</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Pagado</th><th class="n">Saldo</th><th>Comprobantes</th></tr></thead><tbody>
     ${f.map(x => `<tr><td>${fecha(x.Fecha)}</td><td>${esc(x.Documento)}${x.Numero?' '+esc(x.Numero):''}</td><td>${esc(x.Sociedad)}</td><td>${esc(x.Obra)}${x.Capitulo?' · '+esc(x.Capitulo):''}</td><td>${esc(x.Descripcion)}</td><td class="n">${fmt(x.Valor)}</td><td class="n">${x.Retencion?fmt(x.Retencion):''}</td><td class="n">${fmt(x.Pagado)}</td><td class="n">${fmt(x.Saldo)}</td><td>${esc(x.Comprobantes)}</td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="5">Total (${r.n} documentos)</td><td class="n">${fmt(r.facturado)}</td><td class="n">${fmt(r.retenciones)}</td><td class="n">${fmt(r.pagado)}</td><td class="n">${fmt(r.saldo)}</td><td></td></tr></tfoot></table>
-    <p class="m" style="margin-top:14px">Relación generada desde el aplicativo «Administración Constante». Valores en pesos colombianos (COP).</p>
+    <p class="m" style="margin-top:14px">Relación generada desde «Administración Constante · ERP multiempresa». Valores en pesos colombianos (COP).</p>
     <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
   w.document.close();
 }
