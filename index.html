@@ -700,6 +700,9 @@
           <input id="gRef" maxlength="120" placeholder="Ej.: Comprobante Bancolombia 0000001342">
           <label for="gObs">Observaciones (opcional; salen en el comprobante)</label>
           <input id="gObs" maxlength="200">
+          <div id="gMotW" class="hide"><div class="banner" id="gMotAv"></div>
+            <label for="gMot">Motivo de la retención (obligatorio)</label>
+            <textarea id="gMot" rows="2" maxlength="300" placeholder="Ej.: El proveedor es autorretenedor según su RUT; la contadora indicó otra tarifa…"></textarea></div>
           <div id="gMsg"></div>
           <div style="height:12px"></div>
           <button class="btn" type="button" id="gPagar">Pagar en el banco</button>
@@ -768,6 +771,13 @@ const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>'
 let MEDIOS = {};
 function show(el,on){ el.classList.toggle('hide',!on); }
 function msg(el,txt,ok){ el.innerHTML = txt ? `<div class="msg ${ok?'ok':'err'}">${esc(txt)}</div>` : ''; }
+// Retención fuera de las bases de la base de datos (Luis 2026-12-05): la base devuelve MOTIVO_RETENCION y aquí se pide el motivo.
+function pideMotivoRet(err, wrap, aviso, campo){
+  const m = limpiaErr(err); if(!m.startsWith('MOTIVO_RETENCION:')) return false;
+  aviso.innerHTML = '<b>Revise la retención.</b> ' + m.replace('MOTIVO_RETENCION:','').split(' || ').map(t=>esc(t.trim())).join('<br>')
+    + '<br>Si está bien así, escriba el motivo y vuelva a intentarlo: queda registrado y en «Alertas» hasta resolverlo.';
+  show(wrap, true); campo.focus(); return true;
+}
 function limpiaErr(e){ let m = (e && (e.message||e.error_description)) || String(e); return m.replace(/^.*?ERROR:\s*/,''); }
 
 let CTX = null, K = null, DET = null;
@@ -1928,7 +1938,7 @@ function pintaProveedor(){
   const banco = c => String(c.banco||'').replace(/^Banco\s+/i,'').replace(/\s+S\.?A\.?$/i,'').trim();
   const fin = c => c.ultimos4 || (String(c.codigo).match(/(\d{4})$/)||[])[1];
   $('gCuenta').innerHTML = cs.map(c=>`<option value="${c.id}" data-t="${c.tipo}">${c.de_luis && c.sociedad!==GP.sociedad ? 'Luis · ' : ''}${c.banco ? esc(banco(c))+' · ' : ''}${esc(TIPOS_CTA[c.tipo]||c.tipo)} ${esc(fin(c) ? '****'+fin(c) : c.codigo)}</option>`).join('');
-  ['gValor','gRef','gObs'].forEach(id=>$(id).value=''); $('gSop').value=''; $('gTotal').textContent = fmt(0); $('gRetT').textContent = fmt(0); $('gNeto').textContent = fmt(0); msg($('gMsg'),'');
+  ['gValor','gRef','gObs','gMot'].forEach(id=>$(id).value=''); show($('gMotW'), false); $('gSop').value=''; $('gTotal').textContent = fmt(0); $('gRetT').textContent = fmt(0); $('gNeto').textContent = fmt(0); msg($('gMsg'),'');
   pintaMedioPago();
 }
 const pct = t => (Math.round(Number(t)*1000)/10).toString().replace('.',',') + ' %';
@@ -2021,7 +2031,7 @@ function validaPago(conSoporte){
     if(r.valor >= Number(f.saldo)) return msg($('gMsg'),`La retención de ${f.fp||f.numero} no puede ser igual o mayor que su saldo.`);
     if(r.valor !== r.sugerido || r.concepto !== f.ret?.sugerido) ajustada = true;
     const sg = (f.ret?.opciones||[]).find(o=>o.codigo===f.ret.sugerido); if(sg && Number(sg.valor) > r.valor) faltante += Number(sg.valor) - r.valor;
-    rets[id] = { concepto:r.concepto, valor:r.valor }; retTot += r.valor; }
+    rets[id] = { concepto:r.concepto, valor:r.valor }; if($('gMot').value.trim()) rets[id].motivo = $('gMot').value.trim(); retTot += r.valor; }
   if(valor !== total - retTot) return msg($('gMsg'),`El valor pagado (${fmt(valor)}) no es igual al neto de las facturas marcadas (${fmt(total-retTot)}: saldo ${fmt(total)} menos retención ${fmt(retTot)}). Si pagó otro valor, revise la retención; los abonos parciales todavía no se registran aquí.`);
   if(conSoporte && (!$('gFecha').value || $('gFecha').value > GCTX.hoy)) return msg($('gMsg'),'Revise la fecha del pago.');
   const b = porBanco(), t = porTarjeta();
@@ -2064,7 +2074,7 @@ $('gPagar').onclick = async () => {
   $('gPagar').disabled = true;
   const { data, error } = await sb.rpc('pg_preparar', { p });
   $('gPagar').disabled = false;
-  if(error) return msg($('gMsg'), limpiaErr(error));
+  if(error) return pideMotivoRet(error, $('gMotW'), $('gMotAv'), $('gMot')) ? msg($('gMsg'),'') : msg($('gMsg'), limpiaErr(error));
   const cta = (GCTX.cuentas||[]).find(c=>c.id===p.cuenta_id);
   GPREP = { ...data, canal: data.canal || cta?.canal || null };
   abrirPreparado();
@@ -2250,7 +2260,7 @@ $('gSi').onclick = async () => {
   catch(e){ $('gSi').disabled = false; return msg($('gConfMsg'), e.message); }
   const { data, error } = await sb.rpc('pg_emitir', { p });
   $('gSi').disabled = false;
-  if(error) return msg($('gConfMsg'), limpiaErr(error));
+  if(error){ if(pideMotivoRet(error, $('gMotW'), $('gMotAv'), $('gMot'))){ show($('mPag'),false); return msg($('gMsg'),''); } return msg($('gConfMsg'), limpiaErr(error)); }
   show($('mPag'),false);
   const prov = GP;
   msg($('gMsg'), `Comprobante ${data.codigo} emitido${data.es_prueba?' (prueba)':''}. Generando el PDF…`, true);
@@ -2898,7 +2908,8 @@ async function cargaRevision(){
         <div><label>Capítulo</label><select class="rvCap"><option value="">— Escoja —</option>${(SREV.capitulos||[]).filter(c => d.obra_id ? c.fase!=='fuera_obra' : c.fase==='fuera_obra').map(c => `<option value="${c.id}" ${c.id===d.capitulo_id?'selected':''}>${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('')}</select></div></div>
       <label>Descripción</label><input class="rvDesc" value="${esc(d.descripcion)}">
       ${d.medio!=='por_pagar' ? `<div class="rvRetW"><label>Retención en la fuente</label><select class="rvRet"><option value="">Escoja tipo de gasto y base</option></select>
-        <input class="rvRetV" inputmode="numeric" placeholder="Valor retenido (COP)" style="margin-top:6px"><div class="muted rvRetM" style="font-size:12.5px"></div></div>` : ''}
+        <input class="rvRetV" inputmode="numeric" placeholder="Valor retenido (COP)" style="margin-top:6px"><div class="muted rvRetM" style="font-size:12.5px"></div>
+        <div class="rvMotW hide" style="margin-top:8px"><div class="banner rvMotAv"></div><label>Motivo de la retención (obligatorio)</label><textarea class="rvMot" rows="2" maxlength="300"></textarea></div></div>` : ''}
       <label>Observación (opcional; sale en el comprobante)</label><input class="rvObs">
       <div class="rvMsg"></div>
       <div class="row" style="margin-top:8px"><button class="btn rvOk" type="button">${d.medio==='por_pagar'?'Aprobar':'Aprobar y emitir comprobante'}</button><button class="btn2 rvNo" type="button">Rechazar</button></div>
@@ -2934,12 +2945,12 @@ function armaRevision(c, d){
     const p = { id:d.id, tipo_cxp:q('.rvTipo').value, numero:q('.rvNum').value, base:num(q('.rvBase').value), impuesto:imp, tarifa:Number(tar),
       tipo_gasto_id: q('.rvTg').value ? Number(q('.rvTg').value) : null, capitulo_id: q('.rvCap').value ? Number(q('.rvCap').value) : null,
       descripcion:q('.rvDesc').value, observacion:q('.rvObs').value };
-    if(q('.rvRet')) p.retencion = { concepto:q('.rvRet').value, valor:num(q('.rvRetV').value) };
+    if(q('.rvRet')) p.retencion = { concepto:q('.rvRet').value, valor:num(q('.rvRetV').value), motivo:q('.rvMot').value.trim() || null };
     if(!confirm(d.medio==='por_pagar' ? '¿Aprobar? Nace la cuenta por pagar (o se vincula a la que ya exista con ese número).'
       : '¿Aprobar y emitir el comprobante de egreso? Nace la cuenta por pagar y el CE con la retención escogida.')) return;
     q('.rvOk').disabled = true;
     const { data, error } = await sb.rpc('pg_soporte_aprobar', { p });
-    if(error){ q('.rvOk').disabled = false; return msg(q('.rvMsg'), limpiaErr(error)); }
+    if(error){ q('.rvOk').disabled = false; return q('.rvMotW') && pideMotivoRet(error, q('.rvMotW'), q('.rvMotAv'), q('.rvMot')) ? msg(q('.rvMsg'),'') : msg(q('.rvMsg'), limpiaErr(error)); }
     let extra = '';
     if(data.comprobante_id){ try { const r = await procesarEgreso(data.comprobante_id); extra = ` <a href="${esc(r.url)}" target="_blank" rel="noopener">Ver PDF</a>`; } catch(e){ extra = ' (el PDF falló: ' + esc(e.message) + ')'; } }
     await cargaSoportes();
