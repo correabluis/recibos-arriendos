@@ -1938,11 +1938,13 @@ $('aSi').onclick = async () => {
 let GCTX = null, GP = null, GPEND = null;
 const TIPOS_CXP = { factura:'Factura', cuenta_cobro:'Cuenta de cobro', documento_soporte:'Documento soporte', corte_obra:'Corte de obra', anticipo_obra:'Anticipo de obra' };
 const TIPOS_CTA = { ahorros:'Ahorros', corriente:'Corriente', tarjeta_credito:'Tarjeta de crédito', tarjeta_debito:'Tarjeta débito', caja:'Efectivo' };
-async function cargaPagos(){
+async function cargaPagos(suave){
   const { data, error } = await sb.rpc('pg_contexto');
   if(error){ $('gLista').innerHTML = `<div class="msg err">${esc(limpiaErr(error))}</div>`; return; }
   GCTX = data; show($('gBanner'), !!GCTX.es_prueba); pintaPendientes(); pintaRevisar(); pdfLector();
-  if(GP){ const p = GCTX.proveedores.find(x=>x.tercero_id===GP.tercero_id && x.sociedad===GP.sociedad); if(p){ GP = p; pintaProveedor(); } else volverPagos(); }
+  // Al volver al aplicativo (p. ej. del selector de archivos o de la app del banco) el refresco es «suave»: no se vuelve a pintar
+  // el formulario abierto, porque eso borraba el soporte ya escogido y lo demás que se había digitado (2026-12-05).
+  if(GP && !suave){ const p = GCTX.proveedores.find(x=>x.tercero_id===GP.tercero_id && x.sociedad===GP.sociedad); if(p){ GP = p; pintaProveedor(); } else volverPagos(); }
   pintaProveedores();
 }
 function pintaProveedores(){
@@ -2114,7 +2116,9 @@ $('gNOk').onclick = async () => {
   $('gNOk').disabled = false;
   if(error) return msg($('gNMsg'), limpiaErr(error));
   $('gNNum').value = ''; $('gNNum2').value = ''; $('gNVer').checked = false; $('gNCta').open = false; msg($('gNMsg'), '');
-  await cargaPagos(); if([...$('gDest').options].some(o => o.value === String(data.id))) $('gDest').value = String(data.id); pintaMedioPago();
+  await cargaPagos(true); // sin repintar: conserva lo ya digitado y el soporte escogido
+  const pv = GCTX.proveedores.find(x => x.tercero_id===GP.tercero_id && x.sociedad===GP.sociedad); if(pv) GP.cuentas = pv.cuentas;
+  pintaDestinos(); if([...$('gDest').options].some(o => o.value === String(data.id))) $('gDest').value = String(data.id); pintaMedioPago();
   msg($('gMsg'), `Cuenta terminada en ${data.ultimos4} registrada.`, true);
 };
 async function verificarCuenta(){
@@ -2220,7 +2224,7 @@ $('pAbrir').onclick = async () => {
   show($('mPrep'), false);
 };
 // Al volver del banco o del portal, la pestaña se refresca sola y muestra el pago en «Pagos por confirmar».
-document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible' && !$('pPag').classList.contains('hide') && GCTX) cargaPagos(); });
+document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible' && !$('pPag').classList.contains('hide') && GCTX) cargaPagos(true); });
 
 // ---------- Comprobantes leídos de la carpeta de Drive «Pagos» (función leer-pagos, decisión de Luis 2026-11-29) ----------
 const LECT_HECHOS = new Set();
