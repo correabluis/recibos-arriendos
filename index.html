@@ -468,6 +468,8 @@
 
         <form class="card" id="fPago" autocomplete="off">
           <h2>Pago recibido</h2>
+          <div class="seg" id="qPaga" role="group" aria-label="Qué está pagando"><button type="button" data-c="canon" class="on">Canon de arrendamiento</button><button type="button" data-c="deposito">Depósito de garantía</button></div>
+          <div id="depAviso" class="hide"><div class="reAv i">El depósito no abona a la deuda del contrato ni lleva factura: se guarda como garantía y se devuelve al terminar el contrato. Después regístrelo en <b>Garantías</b> enlazando este recibo. En arriendos de vivienda la ley no permite recibir depósitos en dinero (Ley 820 de 2003, art. 16).</div></div>
           <label for="valor">Valor recibido (COP)</label>
           <input id="valor" inputmode="numeric" placeholder="0">
           <div class="chips" id="chips"></div>
@@ -1027,7 +1029,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Facturas de venta</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Depósito de garantía</p>
 </main>
 
 <div class="modal hide" id="mReaj"><div class="card">
@@ -1301,7 +1303,7 @@ async function abrir(id){
   $('kTit').textContent = `${K.codigo} · ${K.arrendatario||''}`;
   $('kSub').textContent = (K.inmuebles||[]).map(i=>`${i.codigo} · ${i.direccion}`).join(' / ') + ` · Arrendador: ${K.titular_nombre}`;
   $('kSaldo').textContent = '…'; $('kEdades').innerHTML=''; $('kMov').innerHTML='';
-  $('fPago').reset(); $('fecha').value = CTX.hoy; msg($('pagoMsg'),'');
+  $('fPago').reset(); $('fecha').value = CTX.hoy; msg($('pagoMsg'),''); delete $('detAdm').dataset.antes; qPaga('canon');
   pintaCuentas(); pintaSoporte(); $('soporte').value = ''; COSTO_MANUAL = false;
   const { data, error } = await sb.rpc('rc_contrato', { p_id:id });
   if(error) return msg($('pagoMsg'), limpiaErr(error));
@@ -1401,6 +1403,18 @@ $('valor').addEventListener('input', costoAuto); $('ret').addEventListener('inpu
 $('costoTr').addEventListener('input', ()=>{ COSTO_MANUAL = true; });
 ['valor','ret','costoTr'].forEach(id => $(id).addEventListener('input', e => { const n=num(e.target.value); e.target.value = n? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; }));
 
+// Qué está pagando (2026-12-06): canon (por defecto) o depósito de garantía. El depósito no toca el saldo ni lleva factura.
+let CONCEPTO = 'canon';
+function qPaga(c){
+  CONCEPTO = c;
+  $('qPaga').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === c));
+  const dep = c === 'deposito';
+  show($('depAviso'), dep); show($('chips'), !dep); show($('detRet'), !dep);
+  // El bloque del administrador (si el contrato lo tiene) se oculta en depósito y vuelve como estaba al volver a canon
+  if(dep){ if(!('antes' in $('detAdm').dataset)) $('detAdm').dataset.antes = $('detAdm').classList.contains('hide') ? '0' : '1'; show($('detAdm'), false); $('ret').value = ''; }
+  else if('antes' in $('detAdm').dataset){ show($('detAdm'), $('detAdm').dataset.antes === '1'); delete $('detAdm').dataset.antes; }
+}
+$('qPaga').querySelectorAll('button').forEach(b => b.onclick = () => qPaga(b.dataset.c));
 let PEND = null;
 $('fPago').onsubmit = ev => {
   ev.preventDefault(); msg($('pagoMsg'),'');
@@ -1417,10 +1431,12 @@ $('fPago').onsubmit = ev => {
   const costo = usaAdm ? num($('costoTr').value) : 0;
   const desc = cruces.reduce((a,z)=>a+z.valor,0) + costo;
   const total = recibido + ret, s = Number(DET?.saldo||0), queda = s - total - desc;
+  const dep = CONCEPTO === 'deposito';
   PEND = { contrato_id:K.id, fecha_pago:$('fecha').value, valor:total, retencion:ret, medio_pago:$('medio').value, cuenta_id:cuenta, referencia:$('ref').value.trim(), observacion:$('obs').value.trim(), es_prueba:!CTX.reales_habilitados };
-  if(desc){ PEND.cruces = cruces; PEND.costo_transferencia = costo; }
+  if(dep){ PEND.concepto = 'deposito'; PEND.descripcion = `Depósito de garantía del contrato ${K.codigo}`; }
+  if(desc && !dep){ PEND.cruces = cruces; PEND.costo_transferencia = costo; }
   PEND._soporte = pideSoporte;
-  const filas = [['Contrato',`${K.codigo} · ${K.arrendatario||''}`],['Fecha',fecha(PEND.fecha_pago)],['Medio',MEDIOS[PEND.medio_pago]?.nombre||PEND.medio_pago],
+  const filas = [['Concepto', dep ? 'Depósito de garantía (no abona a la deuda)' : 'Canon de arrendamiento'],['Contrato',`${K.codigo} · ${K.arrendatario||''}`],['Fecha',fecha(PEND.fecha_pago)],['Medio',MEDIOS[PEND.medio_pago]?.nombre||PEND.medio_pago],
     ['Cuenta',$('cuenta').selectedOptions[0].textContent],['Recibido',fmt(recibido)]];
   if(ret) filas.push(['Retención',fmt(ret)]);
   if(desc) filas.push(['Descontado por el administrador',fmt(desc)]);
@@ -1428,7 +1444,8 @@ $('fPago').onsubmit = ev => {
   if(PEND.referencia) filas.push(['Referencia',PEND.referencia]);
   if(PEND.observacion) filas.push(['Observaciones',PEND.observacion]);
   if(pideSoporte) filas.push(['Soporte del banco',$('soporte').files[0].name]);
-  filas.push(['Saldo después', queda>0 ? 'Debe '+fmt(queda) : queda<0 ? fmt(-queda)+' a favor' : 'Al día']);
+  if(!dep) filas.push(['Saldo después', queda>0 ? 'Debe '+fmt(queda) : queda<0 ? fmt(-queda)+' a favor' : 'Al día']);
+  else filas.push(['Saldo del contrato', 'No cambia']);
   $('confT').innerHTML = filas.map(([a,b])=>`<tr><td class="muted">${a}</td><td class="r"><b>${esc(b)}</b></td></tr>`).join('');
   msg($('confMsg'), PEND.es_prueba ? 'Recibo de PRUEBA: no cambia el saldo real.' : '', true);
   show($('mConf'),true);
