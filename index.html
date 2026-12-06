@@ -180,11 +180,44 @@
   #apSec .pr-tab{font-size:12.5px}#apSec .pr-tab td,#apSec .pr-tab th{padding:7px 6px}
   .ap-des{font-size:11px;white-space:normal;line-height:1.35}
   @media (min-width:1024px){.pr-graf{grid-template-columns:1fr 1fr}}
+  /* Contexto de trabajo (principio aprobado por Luis 2026-12-06): la empresa escogida se ve siempre arriba */
+  .ctxW{display:flex;align-items:center;gap:6px;margin:0;color:#fff;font-size:12px}
+  .ctxW span{opacity:.8;text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;font-weight:600}
+  .ctxW select{width:auto;max-width:240px;margin:0;padding:6px 28px 6px 10px;font-size:13.5px;font-weight:600;background:rgba(0,0,0,.28);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:999px}
+  .ctxW select option{color:#111}
+  @media (max-width:640px){header{flex-wrap:wrap}.ctxW{order:3;flex:1 1 100%}.ctxW select{flex:1;max-width:none}}
+  .ctxPick{display:grid;gap:8px;margin-top:10px}
+  .ctxPick button{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--field);border:1px solid var(--line);color:var(--ink);text-align:left;padding:13px 14px}
+  .ctxPick button:hover{border-color:var(--brand)}
+  .ctxPick button b{font-size:15px}.ctxPick button small{color:var(--muted);font-size:12px}
+  .ctxPick button.cons{border-style:dashed}
+  /* Reajustes (2026-12-06) */
+  .seg{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .seg button{background:var(--field);border:1px solid var(--line);color:var(--muted);padding:7px 12px;font-size:13px;font-weight:600;border-radius:999px}
+  .seg button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  .reK{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+  .reK>div{background:var(--field);border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:10px;padding:8px 10px;min-width:0}
+  .reK .l{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+  .reK .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+  .reC{background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:10px}
+  .reC .t{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+  .reC .t b{font-size:15.5px}.reC .sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .reV{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center;margin:10px 0 4px;font-variant-numeric:tabular-nums}
+  .reV .a{color:var(--muted);font-size:13px}.reV .a s{opacity:.7}.reV .ar{color:var(--muted);text-align:center}
+  .reV .n{text-align:right;font-weight:700;font-size:17px}
+  .reV small{display:block;font-weight:500;font-size:11.5px;color:var(--muted)}
+  .reAv{font-size:12.5px;border-radius:8px;padding:7px 10px;margin-top:6px}
+  .reAv.w{background:var(--warnbg);color:var(--warn)}.reAv.b{background:var(--badbg);color:var(--bad)}.reAv.i{background:var(--brand2);color:var(--brandtx)}
+  .reAc{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .reAc button{flex:1 1 120px;padding:9px 12px;font-size:14px}
+  .reAc .no{background:transparent;border:1px solid var(--bad);color:var(--bad);font-weight:600}
+  @media (min-width:1024px){#reLista{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}#reLista>.reC{margin:0}#reLista>p{grid-column:1/-1}}
 </style>
 </head>
 <body>
 <header>
   <div><h1>Administración Constante<span class="erp">ERP multiempresa</span></h1><small id="quien"></small></div>
+  <label class="ctxW hide" id="ctxW" title="Empresa con la que está trabajando"><span>Empresa</span><select id="ctxSoc" aria-label="Empresa con la que está trabajando"></select></label>
   <div style="display:flex;gap:8px;align-items:center"><button class="ghost hide" id="voz" title="Preguntarle al sistema" aria-label="Preguntarle al sistema"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-3px"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg> Preguntar</button>
   <button class="ghost hide" id="salir">Salir</button></div>
 </header>
@@ -212,7 +245,7 @@
   <!-- App -->
   <section id="vApp" class="hide">
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <nav class="tabs" aria-label="Menú"><div class="tgrp">Ingresos</div><button id="tRec" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Registrar ingreso</span></button><button id="tList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span>Consultar ingresos</span></button><button id="tCaja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><span>Efectivo por entregar</span></button><div class="tgrp">Egresos</div><button id="tPag" class="egr hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></svg><span>Registrar egreso</span></button><button id="tCxp" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M12 14v3l2 1"/></svg><span>Cuentas por pagar</span></button><button id="tSop" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><span>Soportes</span></button><div class="tgrp">Obras y socios</div><button id="tPro" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg><span>Proyectos</span></button><button id="tPre" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/><path d="M15 17l1.5 1.5L19 16"/></svg><span>Presupuestos</span></button><button id="tCot" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 11h6M9 15h4"/></svg><span>Cotizaciones</span></button><button id="tSoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 6 5.5"/></svg><span>Aportes de socios</span></button><button id="tCor" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="m9 13 2 2 4-4"/></svg><span>Cortes de obra</span></button><div class="tgrp">Informes y consultas</div><button id="tCom" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Comprobantes</span></button><button id="tPrv" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 7h13v9H1z"/><path d="M14 10h4l4 3v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><span>Proveedores</span></button><button id="tAle" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Alertas</span></button><div class="tgrp">Administración</div><button id="tDoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m9 15 2 2 4-4"/></svg><span>Documentos legales</span></button><button id="tTer" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h5M14 14h3"/></svg><span>Terceros</span></button><button id="tUsu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg><span>Usuarios</span></button></nav>
+    <nav class="tabs" aria-label="Menú"><div class="tgrp">Ingresos</div><button id="tRec" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Registrar ingreso</span></button><button id="tList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span>Consultar ingresos</span></button><button id="tCaja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><span>Efectivo por entregar</span></button><div class="tgrp">Arriendos</div><button id="tReaj" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Reajustes</span></button><div class="tgrp">Egresos</div><button id="tPag" class="egr hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></svg><span>Registrar egreso</span></button><button id="tCxp" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M12 14v3l2 1"/></svg><span>Cuentas por pagar</span></button><button id="tSop" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><span>Soportes</span></button><div class="tgrp">Obras y socios</div><button id="tPro" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg><span>Proyectos</span></button><button id="tPre" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/><path d="M15 17l1.5 1.5L19 16"/></svg><span>Presupuestos</span></button><button id="tCot" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 11h6M9 15h4"/></svg><span>Cotizaciones</span></button><button id="tSoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 6 5.5"/></svg><span>Aportes de socios</span></button><button id="tCor" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="m9 13 2 2 4-4"/></svg><span>Cortes de obra</span></button><div class="tgrp">Informes y consultas</div><button id="tCom" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Comprobantes</span></button><button id="tPrv" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 7h13v9H1z"/><path d="M14 10h4l4 3v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><span>Proveedores</span></button><button id="tAle" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Alertas</span></button><div class="tgrp">Administración</div><button id="tDoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m9 15 2 2 4-4"/></svg><span>Documentos legales</span></button><button id="tTer" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h5M14 14h3"/></svg><span>Terceros</span></button><button id="tUsu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg><span>Usuarios</span></button></nav>
 
     <div id="pRec">
       <div id="selK">
@@ -278,6 +311,23 @@
     </div>
 
     <div id="pCaja" class="hide"><div id="listaC" class="muted">Cargando…</div></div>
+
+    <!-- Reajustes de canon (Fase 2, 2026-12-06): el sistema propone, el administrador aprueba o rechaza -->
+    <div id="pReaj" class="hide">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap">
+          <div><h2 style="margin:0">Reajustes de canon</h2><div class="muted" id="reSub"></div></div>
+          <button class="btn2 hide" id="reBuscar" type="button" style="padding:8px 12px;font-size:13px">Buscar próximos reajustes</button>
+        </div>
+        <div class="reK" id="reK"></div>
+        <div class="seg" id="reSeg">
+          <button data-e="pendientes" class="on">Por decidir</button><button data-e="aprobado">Aprobados</button><button data-e="rechazado">Rechazados</button><button data-e="todos">Todos</button><button data-e="revision">Revisión de lo cobrado</button>
+        </div>
+        <div id="reAviso"></div>
+        <div id="reMsg"></div>
+        <div id="reLista" class="muted">Cargando…</div>
+      </div>
+    </div>
 
 
     <!-- Cortes de obra en Supabase (decisión de Luis 2026-12-02; reemplaza la tarea «Firma de cortes») -->
@@ -725,8 +775,25 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-05 · 1:40 p. m.</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Reajustes y empresa</p>
 </main>
+
+<div class="modal hide" id="mReaj"><div class="card">
+  <h2 id="mrT">Aprobar reajuste</h2>
+  <div class="muted" id="mrS"></div>
+  <div id="mrCanonW"><label for="mrCanon">Nuevo canon mensual (sin IVA)</label><input id="mrCanon" inputmode="numeric" autocomplete="off"></div>
+  <div id="mrMotW"><label for="mrMot" id="mrMotL">Motivo</label><textarea id="mrMot" rows="2"></textarea></div>
+  <div id="mrAv"></div>
+  <div id="mrMsg"></div>
+  <div style="height:12px"></div>
+  <div class="row"><button class="btn2" id="mrNo" type="button">Cancelar</button><button class="btn" id="mrSi" type="button">Aprobar</button></div>
+</div></div>
+
+<div class="modal hide" id="mCtx"><div class="card">
+  <h2>¿Con qué empresa va a trabajar?</h2>
+  <div class="muted">Puede cambiarla cuando quiera desde el selector de arriba.</div>
+  <div class="ctxPick" id="ctxPick"></div>
+</div></div>
 
 <div class="modal hide" id="mConf"><div class="card">
   <h2>Confirme el recibo</h2>
@@ -832,14 +899,15 @@ $('verificar').onclick = async () => {
   iniciar();
 };
 $('otro').onclick = () => { show($('paso2'),false); show($('paso1'),true); msg($('loginMsg'),''); };
-$('salir').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+$('salir').onclick = async () => { store.removeItem('ctx_soc'); await sb.auth.signOut(); location.reload(); };
 
 // ---------- App ----------
 // Formularios por usuario (Luis 2026-12-04): el administrador escoge en Usuarios qué pantallas ve cada persona.
-const FORM_TAB = { registrar_ingreso:'tRec', consultar_ingresos:'tList', efectivo_entregar:'tCaja', registrar_egreso:'tPag', cuentas_por_pagar:'tCxp', soportes:'tSop',
+const FORM_TAB = { registrar_ingreso:'tRec', consultar_ingresos:'tList', efectivo_entregar:'tCaja', reajustes:'tReaj', registrar_egreso:'tPag', cuentas_por_pagar:'tCxp', soportes:'tSop',
   proyectos:'tPro', presupuestos:'tPre', aportes_socios:'tSoc', cortes_obra:'tCor', comprobantes:'tCom', proveedores:'tPrv', alertas:'tAle', terceros:'tTer', usuarios:'tUsu', documentos_legales:'tDoc', cotizaciones:'tCot' };
 let MIS_FORMS = null;
 async function aplicaFormularios(inicial){
+  await cargaContextoSoc();
   const { data, error } = await sb.rpc('pg_mis_formularios');
   if(!error && data) MIS_FORMS = new Set(data.rol === 'admin' ? ['*'] : (data.formularios||[]));
   if(error || !data || data.rol === 'admin') return;
@@ -1099,9 +1167,10 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tCxp','pCxp'],['tSoc','pSoc'],['tPrv','pPrv'],['tCom','pCom'],['tUsu','pUsu'],['tPre','pPre'],['tDoc','pDoc'],['tCot','pCot']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
+  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tReaj','pReaj'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tCxp','pCxp'],['tSoc','pSoc'],['tPrv','pPrv'],['tCom','pCom'],['tUsu','pUsu'],['tPre','pPre'],['tDoc','pDoc'],['tCot','pCot']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
+  if(cual==='tReaj') reCarga();
   if(cual==='tPag') cargaPagos();
   if(cual==='tCxp') cxCarga();
   if(cual==='tSoc') soCarga();
@@ -1126,6 +1195,7 @@ document.querySelectorAll('#vApp>.tabs button').forEach(b => b.addEventListener(
 $('tRec').onclick = () => tab('tRec');
 $('tList').onclick = () => tab('tList');
 $('tCaja').onclick = () => tab('tCaja');
+$('tReaj').onclick = () => tab('tReaj');
 $('tPre').onclick = () => tab('tPre');
 $('tCot').onclick = () => tab('tCot');
 $('tPag').onclick = () => tab('tPag');
@@ -4194,6 +4264,183 @@ async function cargaAlertas(){
     cargaAlertas();
   });
 }
+
+// ---------- Contexto de trabajo: empresa escogida arriba (principio aprobado por Luis 2026-12-06) ----------
+// Cada usuario ve solo sus empresas; si tiene una entra directo; Luis tiene además «Consolidado» (solo consulta).
+// Las pantallas nuevas leen la empresa con socActual(); las de antes siguen como estaban.
+let CTXS = null;
+const CONS = 'consolidado';
+function socActual(){ const v = store.getItem('ctx_soc'); return v && v !== CONS ? Number(v) : null; }
+function esConsolidado(){ return store.getItem('ctx_soc') === CONS; }
+function socNombre(){ if(esConsolidado()) return 'Consolidado (todas las empresas)'; const s = (CTXS?.sociedades||[]).find(x => x.id === socActual()); return s ? s.nombre : ''; }
+async function cargaContextoSoc(){
+  if(CTXS) return;
+  const { data, error } = await sb.rpc('pg_mi_contexto');
+  if(error || !data){ show($('ctxW'), false); show($('tReaj'), false); return; }   // función aún no instalada: el app sigue como antes
+  CTXS = data;
+  const socs = data.sociedades || [];
+  if(!socs.length){ show($('ctxW'), false); return; }
+  const guard = store.getItem('ctx_soc');
+  const valido = guard === CONS ? data.consolidado : socs.some(x => String(x.id) === guard);
+  if(!valido) store.removeItem('ctx_soc');
+  if(socs.length === 1 && !data.consolidado) store.setItem('ctx_soc', String(socs[0].id));   // una sola empresa: entra directo
+  const sel = $('ctxSoc');
+  sel.innerHTML = socs.map(x => `<option value="${x.id}">${esc(x.codigo)} · ${esc(x.nombre)}</option>`).join('')
+    + (data.consolidado ? `<option value="${CONS}">Consolidado · solo consulta</option>` : '');
+  sel.disabled = socs.length === 1 && !data.consolidado;
+  show($('ctxW'), true);
+  if(data.rol === 'admin') show($('tReaj'), true);
+  if(!store.getItem('ctx_soc')){ await escogeEmpresa(); const on = document.querySelector('#vApp>.tabs button.on'); if(on && on.id === 'tReaj') reCarga(); }
+  sel.value = store.getItem('ctx_soc');
+}
+function escogeEmpresa(){
+  return new Promise(ok => {
+    const socs = CTXS.sociedades || [];
+    $('ctxPick').innerHTML = socs.map(x => `<button type="button" data-v="${x.id}"><span><b>${esc(x.nombre)}</b><br><small>${esc(x.codigo)}</small></span><span aria-hidden="true">›</span></button>`).join('')
+      + (CTXS.consolidado ? `<button type="button" class="cons" data-v="${CONS}"><span><b>Consolidado</b><br><small>Todas las empresas · solo consulta</small></span><span aria-hidden="true">›</span></button>` : '');
+    $('ctxPick').querySelectorAll('button').forEach(b => b.onclick = () => { store.setItem('ctx_soc', b.dataset.v); show($('mCtx'), false); ok(); });
+    show($('mCtx'), true);
+  });
+}
+$('ctxSoc').onchange = () => {
+  store.setItem('ctx_soc', $('ctxSoc').value);
+  const on = document.querySelector('#vApp>.tabs button.on');
+  if(on && on.id === 'tReaj') reCarga();   // las pantallas que ya usan la empresa se recargan solas
+};
+
+// ---------- Reajustes de canon ----------
+// El sistema propone (cron diario, 45 días antes); el administrador aprueba con el valor calculado o con otro valor y motivo, o rechaza con motivo.
+let RE = { estado:'pendientes', datos:null, sel:null, accion:null };
+const pctTxt = v => v==null ? '' : (Number(v)*100).toLocaleString('es-CO',{maximumFractionDigits:2}) + ' %';
+const MES_C = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const fCorta = d => { if(!d) return ''; const [y,m,dd] = String(d).slice(0,10).split('-').map(Number); return `${dd} ${MES_C[m-1]} ${y}`; };
+function reglaTxt(r){
+  if(r.regla === 'ipc_mas_puntos') return `IPC + ${pctTxt(r.puntos).replace(' %','')} puntos`;
+  if(r.regla === 'pct_fijo') return `${pctTxt(r.puntos)} fijo`;
+  if(r.regla === 'ipc_tope_vivienda') return 'IPC (tope de vivienda, Ley 820 art. 20)';
+  if(r.regla === 'ipc') return 'IPC';
+  return r.regla || '';
+}
+const RE_CHIP = { propuesto:['pend','Por aprobar'], en_espera:['wa','Espera el IPC'], aprobado:['ok','Aprobado'], rechazado:['mal','Rechazado'] };
+$('reSeg').querySelectorAll('button').forEach(b => b.onclick = () => {
+  $('reSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  RE.estado = b.dataset.e; reCarga();
+});
+async function reCarga(){
+  msg($('reMsg'), '');
+  const esAdmin = CTXS?.rol === 'admin';
+  show($('reBuscar'), esAdmin);
+  $('reSub').textContent = socNombre() || 'Escoja la empresa arriba';
+  $('reAviso').innerHTML = esConsolidado() ? '<div class="reAv i">Consolidado: solo consulta. Para aprobar o rechazar, escoja la empresa arriba.</div>' : '';
+  $('reLista').innerHTML = '<p class="muted">Cargando…</p>';
+  const est = RE.estado === 'revision' ? 'pendientes' : RE.estado;
+  const { data, error } = await sb.rpc('pg_reajustes_lista', { p:{ sociedad: socActual(), estado: est } });
+  if(error){ $('reLista').innerHTML = ''; return msg($('reMsg'), limpiaErr(error)); }
+  RE.datos = data;
+  const rs = data.reajustes || [];
+  const ipc = (data.ipc||[])[0];
+  if(RE.estado === 'pendientes'){
+    const prop = rs.filter(r => r.estado === 'propuesto'), esp = rs.filter(r => r.estado === 'en_espera');
+    const prox = rs[0];
+    $('reK').innerHTML = `<div><div class="l">Por aprobar</div><div class="v">${prop.length}</div></div>`
+      + `<div><div class="l">Esperan el IPC</div><div class="v">${esp.length}</div></div>`
+      + `<div><div class="l">Próximo</div><div class="v" style="font-size:15px">${prox ? esc(fCorta(prox.fecha_aplica)) : '—'}</div></div>`;
+  }
+  show($('reK'), RE.estado === 'pendientes');
+  if(RE.estado === 'revision') return reRevision(data.revision || [], ipc);
+  const vacio = { pendientes:'No hay reajustes por decidir en esta empresa. El sistema los propone 45 días antes de cada aniversario.', aprobado:'Aún no hay reajustes aprobados.', rechazado:'No hay reajustes rechazados.', todos:'No hay reajustes registrados.' };
+  $('reLista').innerHTML = rs.map(r => reTarjeta(r, esAdmin && !esConsolidado())).join('') || `<p class="muted">${vacio[RE.estado]||''}</p>`
+    + (ipc && RE.estado === 'pendientes' ? `<p class="muted">IPC cargado más reciente: ${ipc.anio}, ${pctTxt(ipc.valor)}.</p>` : '');
+  $('reLista').querySelectorAll('[data-acc]').forEach(b => b.onclick = () => reAbrir(Number(b.dataset.id), b.dataset.acc));
+}
+function reTarjeta(r, puedeDecidir){
+  const [cls, txt] = RE_CHIP[r.estado] || ['pend', r.estado];
+  const nuevo = r.canon_aprobado || r.canon_calculado;
+  const sube = nuevo && r.canon_anterior ? nuevo - r.canon_anterior : null;
+  const av = [];
+  if(r.canon_actual && Number(r.canon_actual) !== Number(r.canon_anterior) && r.estado !== 'aprobado')
+    av.push(['w', `El canon de hoy (${fmt(r.canon_actual)}) ya no es el de la propuesta (${fmt(r.canon_anterior)}). Revise antes de aprobar.`]);
+  if(r.estado === 'en_espera') av.push(['i', `Se calcula solo cuando se cargue el IPC de ${new Date(r.fecha_aplica).getUTCFullYear()-1} (lo publica el DANE en los primeros días de enero).`]);
+  if(r.tope_vivienda && r.estado === 'propuesto') av.push(['i', `Vivienda: el máximo legal es ${fmt(r.tope_vivienda)} (Ley 820 de 2003, art. 20).`]);
+  if(r.estado === 'propuesto' && Number(r.causados_desde) > 0)
+    av.push([Number(r.facturados_desde) > 0 ? 'b' : 'w', `Ya hay ${r.causados_desde} canon(es) causado(s) desde la fecha del reajuste: al aprobar se vuelven a causar con el valor nuevo` + (Number(r.facturados_desde) > 0 ? `, y ${r.facturados_desde} ya facturado(s) necesitan nota crédito.` : '.')]);
+  if(Array.isArray(r.requieren_nc) && r.requieren_nc.length)
+    av.push(['b', `Pendiente nota crédito de: ${r.requieren_nc.map(x => 'factura ' + esc(x.factura) + ' (' + fCorta(x.desde) + ')').join(', ')}.`]);
+  if(r.motivo && r.estado !== 'propuesto') av.push(['i', `Motivo: ${esc(r.motivo)}`]);
+  return `<div class="reC">
+    <div class="t"><div style="min-width:0"><b>${esc(r.contrato)} · ${esc(r.arrendatario||'')}</b>
+      <div class="sub">${esc(r.inmueble||'')} · ${esc(r.direccion||'')}${esConsolidado() ? ' · <b>' + esc(r.sociedad) + '</b>' : ''}</div></div>
+      <span class="chip ${cls}">${txt}</span></div>
+    <div class="reV"><div class="a">Canon actual<br><b style="color:var(--ink);font-size:14px">${fmt(r.canon_anterior)}</b></div><div class="ar">→</div>
+      <div class="n">${nuevo ? fmt(nuevo) : '<span class="muted" style="font-weight:500;font-size:13px">Por calcular</span>'}<small>${sube != null ? '+' + fmt(sube) + ' · ' + pctTxt(r.pct) : ''}</small></div></div>
+    <div class="sub">Desde el <b style="color:var(--ink)">${esc(fCorta(r.fecha_aplica))}</b> · ${esc(reglaTxt(r))}${r.ipc != null ? ' · IPC ' + r.ipc_anio + ': ' + pctTxt(r.ipc) : ''} · redondeo ${r.redondeo === 'mil_abajo' ? 'al mil hacia abajo' : esc(r.redondeo||'')}</div>
+    ${r.decidido_en ? `<div class="sub">${r.estado === 'aprobado' ? 'Aprobado' : 'Rechazado'} por ${esc(r.decidido_por||'')} el ${fecha(r.decidido_en)}</div>` : ''}
+    ${av.map(([c,t]) => `<div class="reAv ${c}">${t}</div>`).join('')}
+    ${puedeDecidir && (r.estado === 'propuesto' || r.estado === 'en_espera') ? `<div class="reAc">
+      ${r.estado === 'propuesto' ? `<button class="btn" data-acc="aprobar" data-id="${r.id}">Aprobar</button><button class="btn2" data-acc="otro" data-id="${r.id}">Otro valor</button>` : ''}
+      <button class="no" data-acc="rechazar" data-id="${r.id}">Rechazar</button></div>` : ''}
+  </div>`;
+}
+function reRevision(rv){
+  $('reLista').innerHTML = `<div style="grid-column:1/-1"><p class="muted">Reajustes ya cargados frente a lo que da la regla del contrato (redondeo al mil hacia abajo). Sirve para detectar cobros de más o de menos.</p>
+    <div style="overflow-x:auto"><table><thead><tr><th>Contrato</th>${esConsolidado() ? '<th>Empresa</th>' : ''}<th>Regla</th><th>Desde</th><th class="r">Antes</th><th class="r">Cobrado</th><th class="r">Según regla</th><th class="r">Diferencia</th></tr></thead><tbody>`
+    + rv.map(v => `<tr><td><b>${esc(v.contrato)}</b>${v.mes_distinto ? ' <span class="chip pend">mes distinto</span>' : ''}</td>${esConsolidado() ? `<td>${esc(v.sociedad)}</td>` : ''}
+      <td>${esc(reglaTxt({ regla:v.regla_reajuste, puntos:v.puntos_reajuste }))}</td><td>${fecha(v.aplicado_desde)}</td>
+      <td class="r">${fmt(v.anterior)}</td><td class="r">${fmt(v.nuevo)}</td><td class="r">${fmt(v.esperado_mil_abajo)}</td>
+      <td class="r ${Math.abs(v.diferencia) > 1000 ? (v.diferencia > 0 ? 'debe' : 'favor') : ''}"><b>${v.diferencia > 0 ? '+' : ''}${fmt(v.diferencia)}</b></td></tr>`).join('')
+    + `</tbody></table></div>${rv.length ? '' : '<p class="muted">Sin reajustes para revisar en esta empresa.</p>'}
+    <p class="muted">Diferencias de hasta 1.000 COP son redondeo. Las mayores se revisan con el contrato firmado.</p></div>`;
+}
+function reAbrir(id, acc){
+  const r = (RE.datos?.reajustes||[]).find(x => x.id === id); if(!r) return;
+  RE.sel = r; RE.accion = acc === 'otro' ? 'aprobar' : acc;
+  const rech = acc === 'rechazar';
+  $('mrT').textContent = rech ? 'Rechazar reajuste' : 'Aprobar reajuste';
+  $('mrS').innerHTML = `${esc(r.contrato)} · ${esc(r.arrendatario||'')}<br>Desde el ${esc(fCorta(r.fecha_aplica))} · canon actual ${fmt(r.canon_anterior)} · calculado ${fmt(r.canon_calculado)}`;
+  show($('mrCanonW'), !rech);
+  $('mrCanon').value = r.canon_calculado ? Number(r.canon_calculado).toLocaleString('es-CO').replace(/,/g,'.') : '';
+  $('mrCanon').readOnly = acc === 'aprobar';
+  $('mrMot').value = '';
+  $('mrMotL').textContent = rech ? 'Motivo del rechazo (obligatorio; queda registrado)' : 'Motivo (obligatorio si el valor es distinto del calculado)';
+  show($('mrMotW'), rech || acc === 'otro');
+  $('mrSi').textContent = rech ? 'Rechazar' : 'Aprobar';
+  $('mrSi').style.background = rech ? 'var(--bad)' : '';
+  $('mrAv').innerHTML = rech ? '<div class="reAv i">El contrato sigue con el canon actual. El sistema no vuelve a proponer este reajuste para la misma fecha.</div>'
+    : '<div class="reAv i">Desde esa fecha el sistema causa el canon nuevo. Lo ya cobrado antes no cambia.</div>' + (Number(r.facturados_desde) > 0 ? `<div class="reAv b">${r.facturados_desde} canon(es) ya facturado(s) quedarán pendientes de nota crédito.</div>` : '');
+  msg($('mrMsg'), '');
+  show($('mReaj'), true);
+  if(acc === 'otro'){ $('mrCanon').focus(); $('mrCanon').select(); } else if(rech) $('mrMot').focus();
+}
+$('mrCanon').addEventListener('input', e => { const n = num(e.target.value); e.target.value = n ? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
+$('mrNo').onclick = () => show($('mReaj'), false);
+$('mrSi').onclick = async () => {
+  const r = RE.sel; if(!r) return;
+  const p = { id:r.id, accion:RE.accion, motivo:$('mrMot').value.trim() };
+  if(RE.accion === 'aprobar'){
+    p.canon = num($('mrCanon').value);
+    if(!p.canon) return msg($('mrMsg'), 'Escriba el nuevo canon.');
+    if(p.canon !== Number(r.canon_calculado) && p.motivo.length < 5) return msg($('mrMsg'), 'El valor es distinto del calculado: escriba el motivo.');
+    if(r.tope_vivienda && p.canon > Number(r.tope_vivienda)) return msg($('mrMsg'), `Vivienda: no puede pasar de ${fmt(r.tope_vivienda)} (Ley 820 de 2003, art. 20).`);
+  } else if(p.motivo.length < 5) return msg($('mrMsg'), 'Escriba el motivo del rechazo.');
+  $('mrSi').disabled = true;
+  const { data, error } = await sb.rpc('pg_reajuste_decidir', { p });
+  $('mrSi').disabled = false;
+  if(error) return msg($('mrMsg'), limpiaErr(error));
+  show($('mReaj'), false);
+  let t = RE.accion === 'aprobar' ? `Reajuste de ${r.contrato} aprobado: ${fmt(data.canon)} desde el ${fCorta(data.desde)}.` : `Reajuste de ${r.contrato} rechazado.`;
+  if(data?.cargos_recausados) t += ` Se volvieron a causar ${data.cargos_recausados} canon(es).`;
+  if(data?.cargos_facturados_requieren_nc?.length) t += ` Quedan ${data.cargos_facturados_requieren_nc.length} factura(s) pendientes de nota crédito.`;
+  await reCarga();
+  msg($('reMsg'), t, true);
+};
+$('reBuscar').onclick = async () => {
+  $('reBuscar').disabled = true;
+  const { data, error } = await sb.rpc('pg_reajustes_buscar', { p:{ dias:120 } });
+  $('reBuscar').disabled = false;
+  if(error) return msg($('reMsg'), limpiaErr(error));
+  await reCarga();
+  msg($('reMsg'), data.nuevos ? `Se encontraron ${data.nuevos} reajuste(s) nuevos en los próximos ${data.dias} días.` : `No hay reajustes nuevos en los próximos ${data.dias} días.`, true);
+};
 
 // ---------- Arranque ----------
 // Celular (Luis 2026-12-04): a cada tabla con encabezado se le marcan las columnas para verla como tarjetas
