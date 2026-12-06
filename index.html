@@ -211,6 +211,12 @@
   .reAc{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
   .reAc button{flex:1 1 120px;padding:9px 12px;font-size:14px}
   .reAc .no{background:transparent;border:1px solid var(--bad);color:var(--bad);font-weight:600}
+  .moB{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--line);margin:8px 0 4px}
+  .moB i{display:block;height:100%}.moB .a{background:#d9a441}.moB .b{background:#d9783f}.moB .c{background:var(--bad)}
+  .moL{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}.moL span:before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:0}
+  .moL .a:before{background:#d9a441}.moL .b:before{background:#d9783f}.moL .c:before{background:var(--bad)}
+  .reC details{margin-top:8px}.reC summary{cursor:pointer;font-size:12.5px;color:var(--brand);font-weight:600}
+  .reC table{font-size:12.5px;margin-top:6px}
   @media (min-width:1024px){#reLista{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}#reLista>.reC{margin:0}#reLista>p{grid-column:1/-1}}
 </style>
 </head>
@@ -245,7 +251,7 @@
   <!-- App -->
   <section id="vApp" class="hide">
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <nav class="tabs" aria-label="Menú"><div class="tgrp">Ingresos</div><button id="tRec" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Registrar ingreso</span></button><button id="tList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span>Consultar ingresos</span></button><button id="tCaja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><span>Efectivo por entregar</span></button><div class="tgrp">Arriendos</div><button id="tReaj" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Reajustes</span></button><div class="tgrp">Egresos</div><button id="tPag" class="egr hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></svg><span>Registrar egreso</span></button><button id="tCxp" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M12 14v3l2 1"/></svg><span>Cuentas por pagar</span></button><button id="tSop" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><span>Soportes</span></button><div class="tgrp">Obras y socios</div><button id="tPro" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg><span>Proyectos</span></button><button id="tPre" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/><path d="M15 17l1.5 1.5L19 16"/></svg><span>Presupuestos</span></button><button id="tCot" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 11h6M9 15h4"/></svg><span>Cotizaciones</span></button><button id="tSoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 6 5.5"/></svg><span>Aportes de socios</span></button><button id="tCor" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="m9 13 2 2 4-4"/></svg><span>Cortes de obra</span></button><div class="tgrp">Informes y consultas</div><button id="tCom" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Comprobantes</span></button><button id="tPrv" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 7h13v9H1z"/><path d="M14 10h4l4 3v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><span>Proveedores</span></button><button id="tAle" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Alertas</span></button><div class="tgrp">Administración</div><button id="tDoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m9 15 2 2 4-4"/></svg><span>Documentos legales</span></button><button id="tTer" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h5M14 14h3"/></svg><span>Terceros</span></button><button id="tUsu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg><span>Usuarios</span></button></nav>
+    <nav class="tabs" aria-label="Menú"><div class="tgrp">Ingresos</div><button id="tRec" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Registrar ingreso</span></button><button id="tList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span>Consultar ingresos</span></button><button id="tCaja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><span>Efectivo por entregar</span></button><div class="tgrp">Arriendos</div><button id="tReaj" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Reajustes</span></button><button id="tMora" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg><span>Cartera y mora</span></button><div class="tgrp">Egresos</div><button id="tPag" class="egr hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></svg><span>Registrar egreso</span></button><button id="tCxp" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M12 14v3l2 1"/></svg><span>Cuentas por pagar</span></button><button id="tSop" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><span>Soportes</span></button><div class="tgrp">Obras y socios</div><button id="tPro" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg><span>Proyectos</span></button><button id="tPre" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/><path d="M15 17l1.5 1.5L19 16"/></svg><span>Presupuestos</span></button><button id="tCot" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 11h6M9 15h4"/></svg><span>Cotizaciones</span></button><button id="tSoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 6 5.5"/></svg><span>Aportes de socios</span></button><button id="tCor" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="m9 13 2 2 4-4"/></svg><span>Cortes de obra</span></button><div class="tgrp">Informes y consultas</div><button id="tCom" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Comprobantes</span></button><button id="tPrv" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 7h13v9H1z"/><path d="M14 10h4l4 3v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><span>Proveedores</span></button><button id="tAle" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Alertas</span></button><div class="tgrp">Administración</div><button id="tDoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m9 15 2 2 4-4"/></svg><span>Documentos legales</span></button><button id="tTer" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h5M14 14h3"/></svg><span>Terceros</span></button><button id="tUsu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg><span>Usuarios</span></button></nav>
 
     <div id="pRec">
       <div id="selK">
@@ -329,6 +335,23 @@
       </div>
     </div>
 
+
+    <!-- Cartera y mora (Fase 2, 2026-12-06): el sistema liquida la mora a la tasa legal; el administrador aprueba cada cobro -->
+    <div id="pMora" class="hide">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap">
+          <div><h2 style="margin:0">Cartera y mora</h2><div class="muted" id="moSub"></div></div>
+          <button class="btn2 hide" id="moLiq" type="button" style="padding:8px 12px;font-size:13px">Liquidar mora</button>
+        </div>
+        <div class="reK" id="moK"></div>
+        <div class="seg" id="moSeg">
+          <button data-e="cartera" class="on">Cartera vencida</button><button data-e="propuesta">Mora por aprobar</button><button data-e="aprobada">Aprobadas</button><button data-e="rechazada">Rechazadas</button>
+        </div>
+        <div id="moAviso"></div>
+        <div id="moMsg"></div>
+        <div id="moLista" class="muted">Cargando…</div>
+      </div>
+    </div>
 
     <!-- Cortes de obra en Supabase (decisión de Luis 2026-12-02; reemplaza la tarea «Firma de cortes») -->
     <div id="pCor" class="hide">
@@ -775,7 +798,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Reajustes y empresa</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Cartera y mora</p>
 </main>
 
 <div class="modal hide" id="mReaj"><div class="card">
@@ -787,6 +810,28 @@
   <div id="mrMsg"></div>
   <div style="height:12px"></div>
   <div class="row"><button class="btn2" id="mrNo" type="button">Cancelar</button><button class="btn" id="mrSi" type="button">Aprobar</button></div>
+</div></div>
+
+<div class="modal hide" id="mMora"><div class="card">
+  <h2 id="mmT">Aprobar intereses de mora</h2>
+  <div class="muted" id="mmS"></div>
+  <div id="mmValW"><label for="mmVal">Valor a cobrar (no puede pasar del liquidado)</label><input id="mmVal" inputmode="numeric" autocomplete="off"></div>
+  <div id="mmMotW"><label for="mmMot" id="mmMotL">Motivo</label><textarea id="mmMot" rows="2"></textarea></div>
+  <div id="mmAv"></div>
+  <div id="mmMsg"></div>
+  <div style="height:12px"></div>
+  <div class="row"><button class="btn2" id="mmNo" type="button">Cancelar</button><button class="btn" id="mmSi" type="button">Aprobar</button></div>
+</div></div>
+
+<div class="modal hide" id="mMoLiq"><div class="card">
+  <h2>Liquidar mora</h2>
+  <div class="muted">El sistema calcula los intereses día a día sobre los cánones vencidos y no pagados, con la tasa de usura de cada mes (o la pactada, si es menor). Nada se cobra hasta que usted apruebe cada contrato.</div>
+  <label for="mlHasta">Liquidar hasta</label><input id="mlHasta" type="date">
+  <label for="mlDesde">Contar desde (solo para contratos que nunca se han liquidado)</label><input id="mlDesde" type="date">
+  <div id="mlAv"></div>
+  <div id="mlMsg"></div>
+  <div style="height:12px"></div>
+  <div class="row"><button class="btn2" id="mlNo" type="button">Cancelar</button><button class="btn" id="mlSi" type="button">Liquidar</button></div>
 </div></div>
 
 <div class="modal hide" id="mCtx"><div class="card">
@@ -903,7 +948,7 @@ $('salir').onclick = async () => { store.removeItem('ctx_soc'); await sb.auth.si
 
 // ---------- App ----------
 // Formularios por usuario (Luis 2026-12-04): el administrador escoge en Usuarios qué pantallas ve cada persona.
-const FORM_TAB = { registrar_ingreso:'tRec', consultar_ingresos:'tList', efectivo_entregar:'tCaja', reajustes:'tReaj', registrar_egreso:'tPag', cuentas_por_pagar:'tCxp', soportes:'tSop',
+const FORM_TAB = { registrar_ingreso:'tRec', consultar_ingresos:'tList', efectivo_entregar:'tCaja', reajustes:'tReaj', mora:'tMora', registrar_egreso:'tPag', cuentas_por_pagar:'tCxp', soportes:'tSop',
   proyectos:'tPro', presupuestos:'tPre', aportes_socios:'tSoc', cortes_obra:'tCor', comprobantes:'tCom', proveedores:'tPrv', alertas:'tAle', terceros:'tTer', usuarios:'tUsu', documentos_legales:'tDoc', cotizaciones:'tCot' };
 let MIS_FORMS = null;
 async function aplicaFormularios(inicial){
@@ -1167,10 +1212,11 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tReaj','pReaj'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tCxp','pCxp'],['tSoc','pSoc'],['tPrv','pPrv'],['tCom','pCom'],['tUsu','pUsu'],['tPre','pPre'],['tDoc','pDoc'],['tCot','pCot']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
+  [['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tReaj','pReaj'],['tMora','pMora'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tCxp','pCxp'],['tSoc','pSoc'],['tPrv','pPrv'],['tCom','pCom'],['tUsu','pUsu'],['tPre','pPre'],['tDoc','pDoc'],['tCot','pCot']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
   if(cual==='tReaj') reCarga();
+  if(cual==='tMora') moCarga();
   if(cual==='tPag') cargaPagos();
   if(cual==='tCxp') cxCarga();
   if(cual==='tSoc') soCarga();
@@ -1196,6 +1242,7 @@ $('tRec').onclick = () => tab('tRec');
 $('tList').onclick = () => tab('tList');
 $('tCaja').onclick = () => tab('tCaja');
 $('tReaj').onclick = () => tab('tReaj');
+$('tMora').onclick = () => tab('tMora');
 $('tPre').onclick = () => tab('tPre');
 $('tCot').onclick = () => tab('tCot');
 $('tPag').onclick = () => tab('tPag');
@@ -4276,7 +4323,7 @@ function socNombre(){ if(esConsolidado()) return 'Consolidado (todas las empresa
 async function cargaContextoSoc(){
   if(CTXS) return;
   const { data, error } = await sb.rpc('pg_mi_contexto');
-  if(error || !data){ show($('ctxW'), false); show($('tReaj'), false); return; }   // función aún no instalada: el app sigue como antes
+  if(error || !data){ show($('ctxW'), false); show($('tReaj'), false); show($('tMora'), false); return; }   // función aún no instalada: el app sigue como antes
   CTXS = data;
   const socs = data.sociedades || [];
   if(!socs.length){ show($('ctxW'), false); return; }
@@ -4289,8 +4336,8 @@ async function cargaContextoSoc(){
     + (data.consolidado ? `<option value="${CONS}">Consolidado · solo consulta</option>` : '');
   sel.disabled = socs.length === 1 && !data.consolidado;
   show($('ctxW'), true);
-  if(data.rol === 'admin') show($('tReaj'), true);
-  if(!store.getItem('ctx_soc')){ await escogeEmpresa(); const on = document.querySelector('#vApp>.tabs button.on'); if(on && on.id === 'tReaj') reCarga(); }
+  if(data.rol === 'admin'){ show($('tReaj'), true); show($('tMora'), true); }
+  if(!store.getItem('ctx_soc')){ await escogeEmpresa(); recargaPantallaSoc(); }
   sel.value = store.getItem('ctx_soc');
 }
 function escogeEmpresa(){
@@ -4304,9 +4351,13 @@ function escogeEmpresa(){
 }
 $('ctxSoc').onchange = () => {
   store.setItem('ctx_soc', $('ctxSoc').value);
-  const on = document.querySelector('#vApp>.tabs button.on');
-  if(on && on.id === 'tReaj') reCarga();   // las pantallas que ya usan la empresa se recargan solas
+  recargaPantallaSoc();   // las pantallas que ya usan la empresa se recargan solas
 };
+function recargaPantallaSoc(){
+  const on = document.querySelector('#vApp>.tabs button.on');
+  if(on && on.id === 'tReaj') reCarga();
+  if(on && on.id === 'tMora') moCarga();
+}
 
 // ---------- Reajustes de canon ----------
 // El sistema propone (cron diario, 45 días antes); el administrador aprueba con el valor calculado o con otro valor y motivo, o rechaza con motivo.
@@ -4440,6 +4491,154 @@ $('reBuscar').onclick = async () => {
   if(error) return msg($('reMsg'), limpiaErr(error));
   await reCarga();
   msg($('reMsg'), data.nuevos ? `Se encontraron ${data.nuevos} reajuste(s) nuevos en los próximos ${data.dias} días.` : `No hay reajustes nuevos en los próximos ${data.dias} días.`, true);
+};
+
+// ---------- Cartera y mora ----------
+// Cartera vencida por contrato (solo lectura) y liquidaciones de mora: el sistema calcula con la tasa legal del mes
+// (art. 884 C.Co.; vivienda sin pacto: interés legal civil, art. 1617 C.C.) y el administrador aprueba cada cobro.
+let MO = { vista:'cartera', datos:null, sel:null, accion:null };
+const MO_CHIP = { propuesta:['pend','Por aprobar'], aprobada:['ok','Aprobada'], rechazada:['mal','Rechazada'] };
+const MO_SIT = { acuerdo_pago:'Acuerdo de pago', juridico:'Cobro jurídico' };
+const hoyBog = () => new Date(Date.now() - 5*3600e3).toISOString().slice(0,10);
+const sumaDias = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0,10); };
+$('moSeg').querySelectorAll('button').forEach(b => b.onclick = () => {
+  $('moSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  MO.vista = b.dataset.e; moPinta();
+});
+async function moCarga(){
+  msg($('moMsg'), '');
+  show($('moLiq'), CTXS?.rol === 'admin');
+  $('moSub').textContent = socNombre() || 'Escoja la empresa arriba';
+  $('moAviso').innerHTML = esConsolidado() ? '<div class="reAv i">Consolidado: solo consulta. Para aprobar o rechazar, escoja la empresa arriba.</div>' : '';
+  $('moLista').innerHTML = '<p class="muted">Cargando…</p>';
+  const { data, error } = await sb.rpc('pg_mora_lista', { p:{ sociedad: socActual() } });
+  if(error){ $('moLista').innerHTML = ''; $('moK').innerHTML = ''; return msg($('moMsg'), limpiaErr(error)); }
+  MO.datos = data;
+  moPinta();
+}
+function moPinta(){
+  const d = MO.datos; if(!d) return;
+  const car = d.cartera || [], liq = d.liquidaciones || [];
+  const venc = car.reduce((a, c) => a + Number(c.vencido||0), 0);
+  const m90 = car.reduce((a, c) => a + Number(c.r90||0), 0);
+  const prop = liq.filter(l => l.estado === 'propuesta');
+  const nVenc = car.filter(c => Number(c.vencido) > 0).length;
+  $('moK').innerHTML = `<div><div class="l">Vencido</div><div class="v" style="font-size:15px">${fmt(venc)}</div><div class="sub" style="font-size:11.5px;color:var(--muted)">${nVenc} contrato(s)</div></div>`
+    + `<div style="border-left-color:var(--bad)"><div class="l">Más de 90 días</div><div class="v" style="font-size:15px">${fmt(m90)}</div></div>`
+    + `<div style="border-left-color:var(--warn)"><div class="l">Mora por aprobar</div><div class="v" style="font-size:15px">${fmt(prop.reduce((a, l) => a + Number(l.valor||0), 0))}</div><div class="sub" style="font-size:11.5px;color:var(--muted)">${prop.length} liquidación(es)</div></div>`;
+  const pb = $('moSeg').querySelector('[data-e="propuesta"]'); pb.textContent = prop.length ? `Mora por aprobar (${prop.length})` : 'Mora por aprobar';
+  const puede = CTXS?.rol === 'admin' && !esConsolidado();
+  if(MO.vista === 'cartera'){
+    $('moLista').innerHTML = car.map(moCartera).join('') || '<p class="muted">Sin cartera pendiente en esta empresa.</p>';
+    return;
+  }
+  const ls = liq.filter(l => l.estado === MO.vista);
+  const vacio = { propuesta:'No hay mora por aprobar. Use «Liquidar mora» para calcularla hasta ayer.', aprobada:'Aún no hay intereses de mora aprobados.', rechazada:'No hay liquidaciones rechazadas.' };
+  $('moLista').innerHTML = ls.map(l => moLiq(l, puede)).join('') || `<p class="muted">${vacio[MO.vista]}</p>`;
+  $('moLista').querySelectorAll('[data-acc]').forEach(b => b.onclick = () => moAbrir(Number(b.dataset.id), b.dataset.acc));
+}
+function moCartera(c){
+  const v = Number(c.vencido||0), a = Number(c.r1_30||0), b = Number(c.r31_90||0), r = Number(c.r90||0), x = Number(c.pendiente||0) - v;
+  const w = n => v ? (100 * n / v).toFixed(1) : 0;
+  const chips = [];
+  if(MO_SIT[c.situacion]) chips.push(`<span class="chip wa">${MO_SIT[c.situacion]}</span>`);
+  if(!c.calcula_mora) chips.push('<span class="chip wa">Sin mora</span>');
+  if(c.vivienda) chips.push('<span class="chip wa">Vivienda</span>');
+  const nota = c.situacion !== 'ordinaria' ? 'Contrato en ' + (MO_SIT[c.situacion]||c.situacion).toLowerCase() + ': el sistema no le liquida mora.'
+    : !c.calcula_mora ? 'Este contrato está marcado para no calcular mora.'
+    : c.tasa_pactada != null ? `Tasa de mora pactada: ${pctTxt(c.tasa_pactada)} E.A. (tope: usura del mes).`
+    : c.vivienda ? 'Vivienda sin tasa pactada: interés legal civil (art. 1617 C.C.).' : '';
+  return `<div class="reC">
+    <div class="t"><div style="min-width:0"><b>${esc(c.contrato)} · ${esc(c.arrendatario||'')}</b>
+      <div class="sub">${esConsolidado() ? '<b>' + esc(c.sociedad) + '</b> · ' : ''}${v ? 'Lo más antiguo: ' + c.dias_max + ' días' : 'Al día (solo por vencer)'}</div></div>
+      <div style="text-align:right">${chips.join(' ')}<div style="font-weight:700;font-size:16px;margin-top:2px">${fmt(v)}</div><div class="sub">vencido</div></div></div>
+    ${v ? `<div class="moB"><i class="a" style="width:${w(a)}%"></i><i class="b" style="width:${w(b)}%"></i><i class="c" style="width:${w(r)}%"></i></div>
+    <div class="moL"><span class="a">1–30 días ${fmt(a)}</span><span class="b">31–90 ${fmt(b)}</span><span class="c">Más de 90 ${fmt(r)}</span></div>` : ''}
+    ${x > 0 ? `<div class="sub">Además, por vencer: ${fmt(x)}</div>` : ''}
+    ${nota ? `<div class="reAv i">${nota}</div>` : ''}
+    <details><summary>Ver ${c.cargos.length} cobro(s) pendiente(s)</summary><div style="overflow-x:auto"><table><thead><tr><th>Periodo</th><th>Concepto</th><th>Vence</th><th class="r">Días</th><th class="r">Pendiente</th></tr></thead><tbody>`
+    + c.cargos.map(g => `<tr><td>${esc(fCorta(g.periodo).replace(/^\d+ /,''))}</td><td>${g.tipo === 'canon' ? 'Canon' : g.tipo === 'ajuste_migracion' ? 'Saldo anterior' : esc(g.tipo)}</td><td>${fecha(g.vence_el)}</td><td class="r">${g.dias || '—'}</td><td class="r">${fmt(g.pendiente)}</td></tr>`).join('')
+    + `</tbody></table></div></details>
+  </div>`;
+}
+function moLiq(l, puede){
+  const [cls, txt] = MO_CHIP[l.estado] || ['pend', l.estado];
+  const det = l.detalle || [];
+  return `<div class="reC">
+    <div class="t"><div style="min-width:0"><b>${esc(l.contrato)} · ${esc(l.arrendatario||'')}</b>
+      <div class="sub">${esConsolidado() ? '<b>' + esc(l.sociedad) + '</b> · ' : ''}Del ${esc(fCorta(l.desde))} al ${esc(fCorta(l.hasta))}</div></div>
+      <span class="chip ${cls}">${txt}</span></div>
+    <div class="reV"><div class="a">Liquidado<br><b style="color:var(--ink);font-size:14px">${fmt(l.valor)}</b></div>
+      ${l.estado === 'aprobada' ? `<div class="ar">→</div><div class="n">${fmt(l.valor_aprobado)}<small>cobrado</small></div>` : ''}</div>
+    <div class="sub">${l.tasa_pactada != null ? `Tasa pactada ${pctTxt(l.tasa_pactada)} E.A. (tope: usura del mes)` : 'Tasa: usura de cada mes (art. 884 C.Co.)'}</div>
+    ${l.decidido_en ? `<div class="sub">${l.estado === 'aprobada' ? 'Aprobada' : 'Rechazada'} por ${esc(l.decidido_por||'')} el ${fecha(l.decidido_en)}</div>` : ''}
+    ${l.motivo ? `<div class="reAv i">Motivo: ${esc(l.motivo)}</div>` : ''}
+    <details><summary>Ver el cálculo (${det.length} canon/es)</summary><div style="overflow-x:auto"><table><thead><tr><th>Canon de</th><th>Venció</th><th class="r">Días</th><th class="r">Saldo promedio</th><th class="r">Interés</th></tr></thead><tbody>`
+    + det.map(x => `<tr><td>${esc(fCorta(x.periodo).replace(/^\d+ /,''))}</td><td>${fecha(x.vence_el)}</td><td class="r">${x.dias}</td><td class="r">${fmt(x.capital_promedio)}</td><td class="r">${fmt(x.interes)}</td></tr>`).join('')
+    + `</tbody></table></div></details>
+    ${puede && l.estado === 'propuesta' ? `<div class="reAc">
+      <button class="btn" data-acc="aprobar" data-id="${l.id}">Aprobar</button><button class="btn2" data-acc="otro" data-id="${l.id}">Cobrar menos</button>
+      <button class="no" data-acc="rechazar" data-id="${l.id}">No cobrar</button></div>` : ''}
+  </div>`;
+}
+function moAbrir(id, acc){
+  const l = (MO.datos?.liquidaciones||[]).find(x => x.id === id); if(!l) return;
+  MO.sel = l; MO.accion = acc === 'otro' ? 'aprobar' : acc;
+  const rech = acc === 'rechazar';
+  $('mmT').textContent = rech ? 'No cobrar esta mora' : 'Aprobar intereses de mora';
+  $('mmS').innerHTML = `${esc(l.contrato)} · ${esc(l.arrendatario||'')}<br>Del ${esc(fCorta(l.desde))} al ${esc(fCorta(l.hasta))} · liquidado ${fmt(l.valor)}`;
+  show($('mmValW'), !rech);
+  $('mmVal').value = Number(l.valor).toLocaleString('es-CO').replace(/,/g,'.');
+  $('mmVal').readOnly = acc === 'aprobar';
+  $('mmMot').value = '';
+  $('mmMotL').textContent = rech ? 'Motivo (obligatorio; queda registrado)' : 'Motivo del valor menor (obligatorio)';
+  show($('mmMotW'), rech || acc === 'otro');
+  $('mmSi').textContent = rech ? 'No cobrar' : 'Aprobar';
+  $('mmSi').style.background = rech ? 'var(--bad)' : '';
+  $('mmAv').innerHTML = rech ? '<div class="reAv i">Este periodo queda cerrado sin cobro. La próxima liquidación empieza el día siguiente.</div>'
+    : '<div class="reAv i">Se crea el cobro «Intereses de mora» en la cuenta del arrendatario. Si después hay que reversarlo, se anula con motivo.</div>';
+  msg($('mmMsg'), '');
+  show($('mMora'), true);
+  if(acc === 'otro'){ $('mmVal').focus(); $('mmVal').select(); } else if(rech) $('mmMot').focus();
+}
+$('mmVal').addEventListener('input', e => { const n = num(e.target.value); e.target.value = n ? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
+$('mmNo').onclick = () => show($('mMora'), false);
+$('mmSi').onclick = async () => {
+  const l = MO.sel; if(!l) return;
+  const p = { id:l.id, accion:MO.accion, motivo:$('mmMot').value.trim() };
+  if(MO.accion === 'aprobar'){
+    p.valor = num($('mmVal').value);
+    if(!p.valor) return msg($('mmMsg'), 'Escriba el valor a cobrar.');
+    if(p.valor > Number(l.valor)) return msg($('mmMsg'), `No puede pasar de ${fmt(l.valor)}: sería cobrar por encima de la tasa legal.`);
+    if(p.valor !== Number(l.valor) && p.motivo.length < 5) return msg($('mmMsg'), 'Escriba el motivo del valor menor.');
+  } else if(p.motivo.length < 5) return msg($('mmMsg'), 'Escriba el motivo.');
+  $('mmSi').disabled = true;
+  const { data, error } = await sb.rpc('pg_mora_decidir', { p });
+  $('mmSi').disabled = false;
+  if(error) return msg($('mmMsg'), limpiaErr(error));
+  show($('mMora'), false);
+  await moCarga();
+  msg($('moMsg'), MO.accion === 'aprobar' ? `Mora de ${l.contrato} aprobada: ${fmt(data.valor)} quedó en la cuenta del arrendatario.` : `Mora de ${l.contrato}: no se cobra.`, true);
+};
+$('moLiq').onclick = () => {
+  const ayer = sumaDias(hoyBog(), -1), min = MO.datos?.desde_minimo || '';
+  $('mlHasta').value = ayer; $('mlHasta').max = ayer; $('mlHasta').min = min;
+  $('mlDesde').value = hoyBog().slice(0,8) + '01'; $('mlDesde').min = min; $('mlDesde').max = ayer;
+  $('mlAv').innerHTML = `<div class="reAv i">Liquida todas las empresas a la vez. Los contratos ya liquidados siguen desde el día después de su última liquidación. Hay tasas de usura cargadas desde ${esc(fCorta(min))}.</div>`
+    + '<div class="reAv w">No liquida contratos en acuerdo de pago o cobro jurídico, ni los que ya tienen una liquidación por aprobar.</div>';
+  msg($('mlMsg'), '');
+  show($('mMoLiq'), true);
+};
+$('mlNo').onclick = () => show($('mMoLiq'), false);
+$('mlSi').onclick = async () => {
+  $('mlSi').disabled = true;
+  const { data, error } = await sb.rpc('pg_mora_liquidar', { p:{ hasta:$('mlHasta').value, desde_inicial:$('mlDesde').value } });
+  $('mlSi').disabled = false;
+  if(error) return msg($('mlMsg'), limpiaErr(error));
+  show($('mMoLiq'), false);
+  await moCarga();
+  if(data.nuevas){ $('moSeg').querySelector('[data-e="propuesta"]').click(); }
+  msg($('moMsg'), data.nuevas ? `Se liquidaron ${data.nuevas} contrato(s) hasta el ${fCorta(data.hasta)}. Revise y apruebe cada uno.` : `No hay mora nueva para liquidar hasta el ${fCorta(data.hasta)} (los valores menores de 1.000 COP no se liquidan).`, true);
 };
 
 // ---------- Arranque ----------
