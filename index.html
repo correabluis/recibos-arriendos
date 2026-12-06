@@ -185,7 +185,16 @@
   .ctxW span{opacity:.8;text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;font-weight:600}
   .ctxW select{width:auto;max-width:240px;margin:0;padding:6px 28px 6px 10px;font-size:13.5px;font-weight:600;background:rgba(0,0,0,.28);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:999px}
   .ctxW select option{color:#111}
-  @media (max-width:640px){header{flex-wrap:wrap}.ctxW{order:3;flex:1 1 100%}.ctxW select{flex:1;max-width:none}}
+  /* Logo de la empresa escogida (Luis 2026-12-06: «para evitar confusiones»): el mismo de los PDF, de maestros.entidad_propia */
+  .ctxLogo{width:38px;height:38px;flex:0 0 38px;border-radius:9px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+  .ctxLogo img{max-width:34px;max-height:34px;object-fit:contain}
+  .ctxLogo b{font-size:12px;color:#16382b;letter-spacing:.02em}
+  .ctxLogo.cons{background:rgba(255,255,255,.18);color:#fff}.ctxLogo.cons b{color:#fff}
+  .ctxPick .lg{width:44px;height:44px;flex:0 0 44px;border-radius:9px;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .ctxPick .lg img{max-width:40px;max-height:40px;object-fit:contain}.ctxPick .lg b{font-size:12px;color:#16382b}
+  .ctxPick button>span:first-child{display:flex;align-items:center;gap:12px}
+  .sinObras{padding:18px;text-align:center}
+  @media (max-width:640px){header{flex-wrap:wrap}.ctxW{order:3;flex:1 1 100%;min-width:0}.ctxW>span{display:none}.ctxW select{flex:1;max-width:none;min-width:0;text-overflow:ellipsis}}
   .ctxPick{display:grid;gap:8px;margin-top:10px}
   .ctxPick button{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--field);border:1px solid var(--line);color:var(--ink);text-align:left;padding:13px 14px}
   .ctxPick button:hover{border-color:var(--brand)}
@@ -223,7 +232,7 @@
 <body>
 <header>
   <div><h1>Administración Constante<span class="erp">ERP multiempresa</span></h1><small id="quien"></small></div>
-  <label class="ctxW hide" id="ctxW" title="Empresa con la que está trabajando"><span>Empresa</span><select id="ctxSoc" aria-label="Empresa con la que está trabajando"></select></label>
+  <label class="ctxW hide" id="ctxW" title="Empresa con la que está trabajando"><i class="ctxLogo" id="ctxLogo" aria-hidden="true"></i><span>Empresa</span><select id="ctxSoc" aria-label="Empresa con la que está trabajando"></select></label>
   <div style="display:flex;gap:8px;align-items:center"><button class="ghost hide" id="voz" title="Preguntarle al sistema" aria-label="Preguntarle al sistema"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-3px"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg> Preguntar</button>
   <button class="ghost hide" id="salir">Salir</button></div>
 </header>
@@ -562,6 +571,8 @@
     </div>
     <!-- Presupuestos de obra (Luis 2026-12-04): los ven administrador y encargados de obra; solo el administrador los modifica -->
     <div id="pPre" class="hide">
+      <div id="psSin" class="hide"></div>
+      <div id="psCont">
       <section class="caja pr-sec">
         <div class="caja-h pr-h">
           <div style="min-width:0"><div class="pr-t">Presupuesto de obra</div><div class="pr-s" id="psSub"></div></div>
@@ -571,6 +582,7 @@
       </section>
       <div class="card"><label for="psBus">Buscar actividad</label><input id="psBus" placeholder="concreto, mampostería, C05…" autocomplete="off"><div id="psMsg"></div></div>
       <div id="psL"></div>
+      </div>
     </div>
     <div id="pCot" class="hide">
       <section class="caja pr-sec">
@@ -582,7 +594,9 @@
       </section>
     </div>
     <div id="pPro" class="hide">
-      <section class="caja pr-sec">
+      <div id="prSin" class="hide"></div>
+      <div id="prCont">
+      <section class="caja pr-sec" id="prSec">
         <div class="caja-h pr-h">
           <div style="min-width:0"><div class="pr-t" id="prHeroT">Proyecto</div><div class="pr-s" id="prHeroS"></div></div>
           <select id="prObra" class="pr-sel" aria-label="Proyecto"></select>
@@ -643,6 +657,7 @@
         <div class="caja-h pr-h"><b style="color:#fff">Contratos de obra</b></div>
         <div class="caja-b" style="overflow-x:auto" id="prCon"></div>
       </section>
+    </div>
     </div>
 
     <!-- Soportes de egresos (captura.documento_entrante; decisión de Luis 2026-12-02: reemplaza «Subir soporte» y la Bandeja) -->
@@ -817,7 +832,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Empresa en ingresos y egresos</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Empresa y logo en todo el app</p>
 </main>
 
 <div class="modal hide" id="mReaj"><div class="card">
@@ -1324,10 +1339,17 @@ let PRO = null;
 // Los porcentajes vienen calculados de la base; aquí solo se les da formato.
 const fmtPct = v => v == null ? '' : Number(v).toLocaleString('es-CO',{maximumFractionDigits:1}) + ' %';
 const barra = (a,b) => b ? `<div style="height:6px;background:var(--line);border-radius:3px;margin-top:4px"><div style="height:6px;width:${Math.min(100,a*100/b)}%;background:${a>b?'#b3261e':'var(--brand)'};border-radius:3px"></div></div>` : '';
-async function cargaProyecto(obraId){
+async function cargaProyecto(obraId, cambioSoc){
   msg($('prMsg'),'');
-  const { data, error } = await sb.rpc('pg_proyecto_resumen', { p_obra: obraId ?? (PRO?.obra?.id || null) });
+  // Empresa escogida: solo sus obras. Si la obra que trae la base es de otra empresa, se pide la primera de esta.
+  const mias = (obrasSoc()||[]).map(o => o.id);
+  let pide = obraId ?? (cambioSoc ? null : (PRO?.obra?.id || null));
+  if(obrasSoc() && pide != null && !obraOk(pide)) pide = null;
+  if(obrasSoc() && pide == null){ if(!mias.length){ show($('prSin'), true); $('prSin').innerHTML = sinObrasHtml(); show($('prCont'), false); return; } pide = mias[0]; }
+  show($('prSin'), false); show($('prCont'), true);
+  const { data, error } = await sb.rpc('pg_proyecto_resumen', { p_obra: pide });
   if(error) return msg($('prMsg'), limpiaErr(error));
+  data.obras = (data.obras||[]).filter(o => obraOk(o.id));
   PRO = data;
   pintaHero(data); pintaGraficas(data); cargaAportes(data);
   $('prObra').innerHTML = data.obras.map(o => `<option value="${o.id}"${o.id===data.obra.id?' selected':''}>${esc(o.nombre)}</option>`).join('');
@@ -1439,10 +1461,16 @@ const PS_EST = { borrador:'Borrador', aprobada:'Aprobada', reemplazada:'Reemplaz
 const PS_MOT = ['Completar el presupuesto','Adicional de obra','Mayor o menor cantidad','Cambio de diseño','Ajuste de precios','Otro'];
 const psDec = s => { s = String(s??'').trim().replace(/\s/g,''); if(s.includes(',')) s = s.replace(/\./g,'').replace(',', '.'); else if((s.match(/\./g)||[]).length > 1) s = s.replace(/\./g,''); return Number(s)||0; };
 const psCant = n => Number(n).toLocaleString('es-CO',{maximumFractionDigits:3});
-async function psCarga(obra, rev){
+async function psCarga(obra, rev, cambioSoc){
+  let pide = obra ?? (cambioSoc ? null : (PS?.obra_id || null));
+  const mias = (obrasSoc()||[]).map(o => o.id);
+  if(obrasSoc() && pide != null && !obraOk(pide)){ pide = null; rev = null; }
+  if(obrasSoc() && pide == null){ if(!mias.length){ show($('psSin'), true); $('psSin').innerHTML = sinObrasHtml(); show($('psCont'), false); return; } pide = mias[0]; }
+  show($('psSin'), false); show($('psCont'), true);
   $('psL').innerHTML = '<p class="muted">Cargando…</p>';
-  const { data, error } = await sb.rpc('pg_presupuesto_ver', { p_obra: obra ?? (PS?.obra_id || null), p_revision: rev ?? null });
+  const { data, error } = await sb.rpc('pg_presupuesto_ver', { p_obra: pide, p_revision: rev ?? null });
   if(error){ $('psL').innerHTML = ''; return msg($('psMsg'), limpiaErr(error)); }
+  data.obras = (data.obras||[]).filter(o => obraOk(o.id));
   PS = data; msg($('psMsg'), '');
   $('psObra').innerHTML = (data.obras||[]).map(o => `<option value="${o.id}"${o.id===data.obra_id?' selected':''}>${esc(o.codigo)} · ${esc(o.nombre||'')}</option>`).join('');
   $('psRev').innerHTML = (data.revisiones||[]).map(r => `<option value="${r.revision}"${r.revision===data.presupuesto?.revision?' selected':''}>Versión ${r.revision} · ${PS_EST[r.estado]||r.estado}${r.linea_base?' · línea base':''}</option>`).join('') || '<option>Sin presupuesto</option>';
@@ -2625,7 +2653,9 @@ async function cargaCortes(){
   await cargaCatalogos();
   const { data, error } = await sb.rpc('pg_cortes_contexto');
   if(error) return msg($('cMsg'), limpiaErr(error));
+  data.contratos = (data.contratos||[]).filter(k => obraCodOk(k.obra, k.sociedad));   // solo contratos de obras de la empresa escogida
   CCTX = data;
+  if(obrasSoc() && !obrasSoc().length) msg($('cMsg'), `${socNombre()} no tiene obras. Escoja arriba la empresa de la obra.`);
   show($('cAprob'), data.rol==='admin');
   if(data.rol==='admin') cargaPorAprobar();
   const puedeNuevo = data.rol==='admin' || !!(MIS_FORMS && (MIS_FORMS.has('*') || MIS_FORMS.has('contratos_obra')));
@@ -2733,7 +2763,7 @@ async function firmarCorte(versionId, papel, btn){
 async function cargaPorAprobar(){
   const { data, error } = await sb.rpc('pg_cortes_por_aprobar');
   if(error) return msg($('cAprobL'), limpiaErr(error));
-  $('cAprobL').innerHTML = (data||[]).map(c => `
+  $('cAprobL').innerHTML = (data||[]).filter(c => obraCodOk(c.obra, c.sociedad)).map(c => `
     <div class="rec rec2">
       <div class="ben">${esc(c.contrato)} · corte N.º ${c.numero}${c.version>1?' (v'+c.version+')':''}</div>
       <div class="money">${fmt(c.total ?? c.valor)}</div>
@@ -4028,10 +4058,15 @@ async function coCarga(){
   msg($('coMsg'), '');
   try{
     if(!CO.ctx) CO.ctx = await coRpc('pg_cotizaciones_contexto');
-    const sel = $('coObra').value;
-    $('coObra').innerHTML = '<option value="">Todas las obras</option>' + CO.ctx.obras.map(o => `<option value="${o.id}">${esc(o.inmueble||o.codigo)} · ${esc(o.nombre)}</option>`).join('');
+    coCtxSoc(CO.ctx);   // solo las obras de la empresa escogida
+    show($('coNueva'), CO.ctx.obras.length > 0);
+    if(!CO.ctx.obras.length && obrasSoc()){ $('coObra').innerHTML = ''; show($('coObra'), false); $('coVista').innerHTML = sinObrasHtml(); return; }
+    show($('coObra'), true);
+    let sel = $('coObra').value; if(sel && !obraOk(sel)) sel = '';
+    $('coObra').innerHTML = `<option value="">${socActual() ? 'Todas las obras de ' + esc(socCodigo()) : 'Todas las obras'}</option>` + CO.ctx.obras.map(o => `<option value="${o.id}">${esc(o.inmueble||o.codigo)} · ${esc(o.nombre)}</option>`).join('');
     $('coObra').value = sel;
     CO.lista = await coRpc('pg_cotizaciones_lista', { obra_id: $('coObra').value || null });
+    CO.lista = (CO.lista||[]).filter(x => x.obra_id == null || obraOk(x.obra_id));
     coLista();
   }catch(e){ msg($('coMsg'), e.message); }
 }
@@ -4142,7 +4177,7 @@ function coPintaEditor(){
       const des = $('coNDes').value.trim(), uni = $('coNUni').value, cap = Number($('coNCap').value) || null;
       const r = e.tipo === 'mano_obra' ? await coRpc('pg_actividad_admin', { accion:'crear', capitulo_id:cap, descripcion:des, unidad:uni })
                                        : await coRpc('pg_insumo_crear', { descripcion:des, unidad:uni, capitulo_id:cap });
-      CO.ctx = await coRpc('pg_cotizaciones_contexto'); coLee();
+      CO.ctx = coCtxSoc(await coRpc('pg_cotizaciones_contexto')); coLee();
       if(e.tipo === 'mano_obra'){ const a = CO.ctx.actividades.find(x => x.codigo === r.codigo); if(a) coAgrega(a); }
       else { const m = coIns(r.id); if(m) coAgrega(m); }
     }catch(err){ msg($('coNMsg'), err.message); }
@@ -4296,7 +4331,7 @@ function coDetalle(){
   $('coVista').querySelectorAll('[data-pp]').forEach(card => {
     const id = Number(card.dataset.pp);
     const ok = card.querySelector('[data-ok]'), no = card.querySelector('[data-no]');
-    if(ok) ok.onclick = async () => { try{ const r = await coRpc('pg_cotizacion_propuesta_decidir', { id, decision:'aprobar' }); CO.ctx = await coRpc('pg_cotizaciones_contexto'); await recarga(r.mensaje); }catch(e){ msg($('coDMsg'), e.message); } };
+    if(ok) ok.onclick = async () => { try{ const r = await coRpc('pg_cotizacion_propuesta_decidir', { id, decision:'aprobar' }); CO.ctx = coCtxSoc(await coRpc('pg_cotizaciones_contexto')); await recarga(r.mensaje); }catch(e){ msg($('coDMsg'), e.message); } };
     if(no) no.onclick = async () => { const m = prompt('Motivo del rechazo:'); if(!m) return; try{ await coRpc('pg_cotizacion_propuesta_decidir', { id, decision:'rechazar', motivo:m }); await recarga('Propuesta rechazada.'); }catch(e){ msg($('coDMsg'), e.message); } };
   });
   if($('coDPB')){
@@ -4387,6 +4422,34 @@ function socFija(id){
   if(s && [...el.options].some(o => o.value === String(s))){ el.value = String(s); show(w, false); }
   else { show(w, true); if(esConsolidado() && [...el.options].some(o => o.value === '')) el.value = ''; }
 }
+// Obras de la empresa escogida (pg_mi_contexto.obras, 0017f). Sin ese dato (función anterior) no se filtra nada.
+function obrasSoc(){ const o = CTXS?.obras; if(!o) return null; const s = socActual(); return s ? o.filter(x => x.entidad_id === s) : o; }
+const obraOk = id => { const o = obrasSoc(); return !o || o.some(x => String(x.id) === String(id)); };
+// Contratos y cortes traen la obra como texto («O01 Iglesia»); sin obra, se compara la sociedad por nombre
+const obraCodOk = (txt, soc) => { const o = obrasSoc(); if(!o) return true; if(!txt) return !socActual() || soc === socNombre(); return o.some(x => x.codigo === String(txt).split(' ')[0]); };
+// Cotizaciones: el contexto se guarda completo y se filtra cada vez por la empresa escogida
+function coCtxSoc(d){ if(d){ d._todas = d._todas || d.obras || []; d.obras = d._todas.filter(o => obraOk(o.id)); } return d; }
+const sinObrasHtml = () => `<div class="card muted sinObras"><b>${esc(socNombre())}</b> no tiene obras.<br>Escoja arriba la empresa de la obra que busca.</div>`;
+// Logo de la empresa: se pide una vez y se guarda en el navegador; las personas naturales (sin logo) muestran sus iniciales
+async function logoSoc(id){
+  const k = 'logo_' + id, g = store.getItem(k);
+  if(g) return g === '-' ? null : g;
+  const { data, error } = await sb.rpc('pg_logo_empresa', { p_id: id });
+  if(error) return null;
+  const u = data ? `data:${data.mime};base64,${data.b64}` : null;
+  try{ store.setItem(k, u || '-'); }catch(e){}
+  return u;
+}
+const iniciales = c => esc(String(c||'').slice(0,3));
+async function pintaLogo(){
+  const el = $('ctxLogo'); if(!el) return;
+  if(esConsolidado()){ el.className = 'ctxLogo cons'; el.innerHTML = '<b>∑</b>'; el.title = 'Consolidado'; return; }
+  const s = (CTXS?.sociedades||[]).find(x => x.id === socActual());
+  if(!s){ el.className = 'ctxLogo hide'; return; }
+  el.className = 'ctxLogo'; el.title = s.nombre; el.innerHTML = `<b>${iniciales(s.codigo)}</b>`;
+  const u = await logoSoc(s.id);
+  if(u && s.id === socActual()) el.innerHTML = `<img src="${u}" alt="">`;
+}
 function socCodigo(){ const s = (CTXS?.sociedades||[]).find(x => x.id === socActual()); return s ? s.codigo : null; }
 function socNombre(){ if(esConsolidado()) return 'Consolidado (todas las empresas)'; const s = (CTXS?.sociedades||[]).find(x => x.id === socActual()); return s ? s.nombre : ''; }
 async function cargaContextoSoc(){
@@ -4408,19 +4471,22 @@ async function cargaContextoSoc(){
   if(data.rol === 'admin'){ show($('tReaj'), true); show($('tMora'), true); show($('tGar'), true); }
   if(!store.getItem('ctx_soc')){ await escogeEmpresa(); recargaPantallaSoc(); }
   sel.value = store.getItem('ctx_soc');
+  pintaLogo();
   if(CTX && CTX.contratos) pintaContratos();   // la lista de contratos de «Registrar ingreso» ya se pintó antes de conocer la empresa
 }
 function escogeEmpresa(){
   return new Promise(ok => {
     const socs = CTXS.sociedades || [];
-    $('ctxPick').innerHTML = socs.map(x => `<button type="button" data-v="${x.id}"><span><b>${esc(x.nombre)}</b><br><small>${esc(x.codigo)}</small></span><span aria-hidden="true">›</span></button>`).join('')
+    $('ctxPick').innerHTML = socs.map(x => `<button type="button" data-v="${x.id}"><span><i class="lg" data-lg="${x.id}"><b>${iniciales(x.codigo)}</b></i><span><b>${esc(x.nombre)}</b><br><small>${esc(x.codigo)}</small></span></span><span aria-hidden="true">›</span></button>`).join('')
       + (CTXS.consolidado ? `<button type="button" class="cons" data-v="${CONS}"><span><b>Consolidado</b><br><small>Todas las empresas · solo consulta</small></span><span aria-hidden="true">›</span></button>` : '');
-    $('ctxPick').querySelectorAll('button').forEach(b => b.onclick = () => { store.setItem('ctx_soc', b.dataset.v); show($('mCtx'), false); ok(); });
+    $('ctxPick').querySelectorAll('button').forEach(b => b.onclick = () => { store.setItem('ctx_soc', b.dataset.v); show($('mCtx'), false); pintaLogo(); ok(); });
+    $('ctxPick').querySelectorAll('[data-lg]').forEach(async i => { const u = await logoSoc(Number(i.dataset.lg)); if(u) i.innerHTML = `<img src="${u}" alt="">`; });
     show($('mCtx'), true);
   });
 }
 $('ctxSoc').onchange = () => {
   store.setItem('ctx_soc', $('ctxSoc').value);
+  pintaLogo();
   recargaPantallaSoc();   // las pantallas que ya usan la empresa se recargan solas
 };
 function recargaPantallaSoc(){
@@ -4437,6 +4503,10 @@ function recargaPantallaSoc(){
   if(on && on.id === 'tReaj') reCarga();
   if(on && on.id === 'tMora') moCarga();
   if(on && on.id === 'tGar') gaCarga();
+  if(on && on.id === 'tPro') cargaProyecto(null, true);
+  if(on && on.id === 'tPre') psCarga(null, null, true);
+  if(on && on.id === 'tCot') coCarga();
+  if(on && on.id === 'tCor') cargaCortes();
 }
 
 // ---------- Reajustes de canon ----------
