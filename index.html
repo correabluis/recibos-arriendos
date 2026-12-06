@@ -754,6 +754,7 @@
       <div id="gRev"></div>
       <div id="gPend"></div>
       <div id="gSel">
+        <div id="gCtx"></div>
         <input id="gBuscar" placeholder="Buscar proveedor">
         <div style="height:10px"></div>
         <div id="gLista"></div>
@@ -816,7 +817,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Empresa en ingresos</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Empresa en ingresos y egresos</p>
 </main>
 
 <div class="modal hide" id="mReaj"><div class="card">
@@ -2124,14 +2125,15 @@ async function cargaPagos(suave){
   pintaProveedores();
 }
 function pintaProveedores(){
-  const q = $('gBuscar').value.trim().toLowerCase();
-  const l = (GCTX?.proveedores||[]).filter(p => !q || [p.nombre,p.doc,p.sociedad,(p.facturas||[]).map(f=>f.numero+' '+(f.fp||'')).join(' ')].join(' ').toLowerCase().includes(q));
+  const q = $('gBuscar').value.trim().toLowerCase(), cod = socCodigo();
+  $('gCtx').innerHTML = esConsolidado() ? '<div class="reAv i" style="margin-bottom:10px">Consolidado: solo consulta. Para registrar un egreso, escoja la empresa arriba.</div>' : '';
+  const l = (GCTX?.proveedores||[]).filter(p => !cod || p.sociedad === cod).filter(p => !q || [p.nombre,p.doc,p.sociedad,(p.facturas||[]).map(f=>f.numero+' '+(f.fp||'')).join(' ')].join(' ').toLowerCase().includes(q));
   $('gLista').innerHTML = l.length ? l.map((p,i)=>`
     <button class="k" data-i="${GCTX.proveedores.indexOf(p)}"><div><b>${esc(p.nombre)}</b>
       <div class="s">${esc(p.sociedad)} · ${p.facturas.length} ${p.facturas.length===1?'factura':'facturas'}</div></div>
       <div class="amt debe">${fmt(p.facturas.reduce((a,f)=>a+Number(f.saldo),0))}</div></button>`).join('')
     : '<div class="muted">No hay facturas pendientes de pago.</div>';
-  $('gLista').querySelectorAll('.k').forEach(b => b.onclick = () => { GP = GCTX.proveedores[Number(b.dataset.i)]; pintaProveedor(); });
+  $('gLista').querySelectorAll('.k').forEach(b => b.onclick = () => { if(esConsolidado()) return pintaProveedores(); GP = GCTX.proveedores[Number(b.dataset.i)]; pintaProveedor(); });
 }
 $('gBuscar').addEventListener('input', pintaProveedores);
 function volverPagos(){ GP = null; show($('gSel'),true); show($('gDet'),false); msg($('gMsg'),''); }
@@ -3044,6 +3046,7 @@ async function cargaSoportes(){
     $('sObra').innerHTML = (SCTX.obras||[]).map(o => `<option value="${o.id}">${esc(o.codigo)} · ${esc(o.nombre)} (${esc(o.sociedad)})</option>`).join('')
       + (SCTX.rol==='admin' ? '<option value="">Sin obra: gasto de una sociedad</option>' : '');
     $('sSoc').innerHTML = (SCTX.sociedades||[]).map(e => `<option value="${e.id}">${esc(e.nombre)}</option>`).join('');
+    if(socActual() && [...$('sSoc').options].some(o => o.value === String(socActual()))) $('sSoc').value = String(socActual());
     $('sTipo').innerHTML = (SCTX.tipos||[]).map(t => `<button class="btn2 sTp" data-c="${esc(t.c)}" type="button">${esc(t.n)}</button>`).join('');
     $('sTipo').querySelectorAll('.sTp').forEach(b => b.onclick = () => { STIPO = b.dataset.c; $('sTipo').querySelectorAll('.sTp').forEach(x => x.classList.toggle('on', x===b)); sCaps(); });
     $('sTg').innerHTML = '<option value="">— Escoja —</option>' + (SCTX.tipos_gasto||[]).map(t => `<option value="${t.id}">${esc(t.n)}</option>`).join('');
@@ -3325,6 +3328,7 @@ async function cargaComprobantes(){
     let soc = CTX.sociedades;
     if(!soc){ const r = await sb.rpc('pg_consulta_contexto'); soc = r.data?.sociedades || []; }
     $('cmSoc').innerHTML = (soc.length > 1 ? '<option value="">Todas</option>' : '') + soc.map(x => `<option value="${x.id}">${esc(x.n)}</option>`).join('');
+    socFija('cmSoc');
     const d = new Date(Date.now() - 5*3600e3); $('cmHasta').value = d.toISOString().slice(0,10);
     d.setUTCMonth(d.getUTCMonth() - 3); $('cmDesde').value = d.toISOString().slice(0,10);
     $('cmIr').onclick = cmConsulta; $('cmQ').addEventListener('keydown', e => { if(e.key === 'Enter') cmConsulta(); });
@@ -3446,6 +3450,7 @@ async function dlCarga(){
   const v = $('dlSoc').value;
   $('dlSoc').innerHTML = (data.sociedades||[]).map(s => `<option value="${s.id}">${esc(s.nombre)}</option>`).join('');
   if(v && (data.sociedades||[]).some(s => String(s.id)===v)) $('dlSoc').value = v;
+  socFija('dlSoc');
   $('dlTipo').innerHTML = (data.tipos||[]).map(t => `<option value="${esc(t.codigo)}">${esc(t.nombre)}</option>`).join('');
   if(!$('dlFecha').value) $('dlFecha').value = hoyCO();
   show($('dlAdm'), !!data.admin);
@@ -3547,7 +3552,7 @@ async function cargaProveedores(){
     PVF = data;
     $('pvSoc').innerHTML = '<option value="">Todas las sociedades</option>' + (PVF.sociedades||[]).map(x => `<option value="${x.id}">${esc(x.n)}</option>`).join('');
     const obras = () => { const e = $('pvSoc').value; $('pvObra').innerHTML = '<option value="">Todas (con y sin obra)</option>' + (PVF.obras||[]).filter(o => !e || String(o.entidad_id)===e).map(o => `<option value="${o.id}">${esc(o.n)}</option>`).join(''); };
-    obras(); $('pvSoc').onchange = () => { obras(); pvConsulta(); };
+    socFija('pvSoc'); obras(); $('pvSoc').onchange = () => { obras(); pvConsulta(); };
     ['pvObra','pvDesde','pvHasta'].forEach(id => $(id).onchange = pvConsulta);
     $('pvB').oninput = pvPinta;
     $('pvIr').onclick = () => {
@@ -3630,13 +3635,13 @@ async function pvConsulta(){
 let CXD = null, CXF = 'todo';
 async function cxCarga(){
   $('cxMsg').innerHTML = ''; $('cxTab').innerHTML = '<p class="muted">Cargando…</p>';
-  const { data, error } = await sb.rpc('pg_cxp_consulta', { p:{ entidad_id:$('cxSoc').value||null, obra_id:$('cxObra').value||null } });
+  const { data, error } = await sb.rpc('pg_cxp_consulta', { p:{ entidad_id:(socActual() && !$('cxSoc').dataset.ok ? socActual() : $('cxSoc').value)||null, obra_id:$('cxObra').value||null } });
   if(error){ $('cxTab').innerHTML = ''; return msg($('cxMsg'), limpiaErr(error)); }
   CXD = data;
   if(!$('cxSoc').dataset.ok){
     $('cxSoc').innerHTML = '<option value="">Todas</option>' + (data.sociedades||[]).map(s=>`<option value="${s.id}">${esc(s.n)}</option>`).join('');
     $('cxSoc').dataset.ok = 1; $('cxSoc').onchange = () => { cxObras(); cxCarga(); }; $('cxObra').onchange = cxCarga;
-    $('cxCsv').onclick = cxCsv; $('cxPdf').onclick = cxPdf; cxObras();
+    $('cxCsv').onclick = cxCsv; $('cxPdf').onclick = cxPdf; socFija('cxSoc'); cxObras();
   }
   cxPinta();
 }
@@ -3730,7 +3735,7 @@ async function soCarga(){
     const { data, error } = await sb.rpc('pg_socios_consulta', { p:{} });
     if(error) return msg($('soMsg'), limpiaErr(error));
     $('soSoc').innerHTML = (data.sociedades||[]).map(s=>`<option value="${s.id}">${esc(s.n)}</option>`).join('');
-    $('soSoc').dataset.ok = 1;
+    $('soSoc').dataset.ok = 1; socFija('soSoc');
     $('soSoc').onchange = () => { $('soObra').dataset.e = ''; soConsulta(); };
     ['soObra','soDesde','soHasta'].forEach(i => $(i).onchange = soConsulta);
     $('soCsv').onclick = soCsv; $('soPdf').onclick = soPdf;
@@ -4375,6 +4380,13 @@ let CTXS = null;
 const CONS = 'consolidado';
 function socActual(){ const v = store.getItem('ctx_soc'); return v && v !== CONS ? Number(v) : null; }
 function esConsolidado(){ return store.getItem('ctx_soc') === CONS; }
+// Selectores de sociedad que ya tenían las pantallas: toman la empresa de arriba y se ocultan; en Consolidado se ven (con «Todas»)
+function socFija(id){
+  const el = $(id); if(!el || !CTXS) return;
+  const s = socActual(), w = el.closest('div');
+  if(s && [...el.options].some(o => o.value === String(s))){ el.value = String(s); show(w, false); }
+  else { show(w, true); if(esConsolidado() && [...el.options].some(o => o.value === '')) el.value = ''; }
+}
 function socCodigo(){ const s = (CTXS?.sociedades||[]).find(x => x.id === socActual()); return s ? s.codigo : null; }
 function socNombre(){ if(esConsolidado()) return 'Consolidado (todas las empresas)'; const s = (CTXS?.sociedades||[]).find(x => x.id === socActual()); return s ? s.nombre : ''; }
 async function cargaContextoSoc(){
@@ -4416,6 +4428,12 @@ function recargaPantallaSoc(){
   if(on && on.id === 'tRec'){ show($('detK'), false); show($('selK'), true); K = null; pintaContratos(); }
   if(on && on.id === 'tList') cargaRecibos();
   if(on && on.id === 'tCaja') cargaCajas();
+  if(on && on.id === 'tPag'){ volverPagos(); pintaProveedores(); }
+  if(on && on.id === 'tCom'){ socFija('cmSoc'); cmConsulta(); }
+  if(on && on.id === 'tCxp' && $('cxSoc').dataset.ok){ socFija('cxSoc'); cxObras(); cxCarga(); }
+  if(on && on.id === 'tSoc' && $('soSoc').dataset.ok){ socFija('soSoc'); $('soObra').dataset.e = ''; soConsulta(); }
+  if(on && on.id === 'tDoc' && $('dlSoc').options.length){ socFija('dlSoc'); dlPinta(); }
+  if(on && on.id === 'tPrv' && $('pvSoc').options.length){ socFija('pvSoc'); $('pvSoc').onchange(); }
   if(on && on.id === 'tReaj') reCarga();
   if(on && on.id === 'tMora') moCarga();
   if(on && on.id === 'tGar') gaCarga();
