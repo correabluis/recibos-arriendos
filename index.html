@@ -7,8 +7,8 @@
 <title>Administración Constante · ERP multiempresa</title>
 <meta name="apple-mobile-web-app-title" content="Constante">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<meta name="theme-color" content="#16382b">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#0f1c18">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="app/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="app/icono-192.png">
@@ -227,6 +227,105 @@
   .reC details{margin-top:8px}.reC summary{cursor:pointer;font-size:12.5px;color:var(--brand);font-weight:600}
   .reC table{font-size:12.5px;margin-top:6px}
   @media (min-width:1024px){#reLista{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}#reLista>.reC{margin:0}#reLista>p{grid-column:1/-1}}
+
+  /* ===================================================================================
+     DISEÑO 2026-12 (propuesta para Luis): «informe financiero»
+     VOICE trabajo, para mostrar a socios
+     IDEA  un estado financiero impreso: papel blanco, reglas finas, cifras alineadas, títulos con serifa
+     COLOUR papel #fff sobre fondo #eef1ef, tinta #14211c, verde profundo #0b5d4b, rojo de egresos #b42318;
+            el color de la empresa escogida (tomado de su logo) marca la barra superior
+     TYPE  Libre Caslon Text (títulos) + Inter (texto y cifras)
+     LAYOUT computador: menú lateral claro + contenido ancho; celular: el menú se pliega en un botón y el contenido va primero
+     Solo cambia la apariencia: ninguna regla toca la lógica.
+     =================================================================================== */
+  :root{color-scheme:light;--bg:#eef1ef;--card:#fff;--field:#fff;--ink:#14211c;--muted:#5b6964;--line:#dbe2de;--head:#0f2f27;--brand:#0b5d4b;--brand2:#e4f0ea;--brandtx:#0b5d4b;--warn:#8a5a00;--warnbg:#fdf3dc;--warnline:#f0d9a6;--bad:#b42318;--badbg:#fdecea;--ing:#0b5d4b;--ingtx:#0b5d4b;--egr:#b42318;--egrtx:#b42318;--soc:#0b5d4b;--hover:#f2f5f3;--egrbg:#fdecea;--wabg:#e7effb;--watx:#1d4f91;--tgrp:#7a8782;--inputline:#cdd6d1;--sombra:rgba(16,33,28,.05);--alt:#f7f9f8;--serif:'Libre Caslon Text',Georgia,'Times New Roman',serif}
+  body.egr{--head:#3b1210;--brand:#b42318;--brand2:var(--egrbg);--brandtx:#b42318}
+  body{background:var(--bg);font-size:15.5px;line-height:1.45;-webkit-font-smoothing:antialiased}
+  header{background:#0f1c18;box-shadow:inset 0 -3px 0 var(--soc);padding-bottom:16px}
+  header h1{font-family:var(--serif);font-weight:400;font-size:21px;letter-spacing:-.01em}
+  header h1 .erp{font-family:Inter,system-ui,sans-serif;border-color:rgba(255,255,255,.35);opacity:.8}
+  .card{border-color:var(--line);border-radius:10px;box-shadow:0 1px 2px var(--sombra)}
+  .card h2,h2{font-family:var(--serif);font-weight:400;font-size:22px;letter-spacing:-.01em;color:var(--ink)}
+  label{color:var(--muted);font-weight:500;font-size:12.5px}
+  input,select,textarea{border-color:var(--inputline);border-radius:8px;background:var(--field)}
+  input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--brand) 55%,transparent);outline-offset:1px;border-color:var(--brand)}
+  input::placeholder{color:var(--tgrp)}
+  button{border-radius:8px}
+  .btn{box-shadow:0 1px 0 rgba(0,0,0,.08)}
+  .btn:hover{filter:brightness(1.08)}
+  .btn2{background:var(--brand2);color:var(--brandtx);border:1px solid color-mix(in srgb,var(--brand) 22%,transparent)}
+  .btn2:hover{background:color-mix(in srgb,var(--brand2) 70%,var(--brand) 12%)}
+  .ghost{border-color:rgba(255,255,255,.35)}
+  .ghost:hover{background:rgba(255,255,255,.08)}
+  .msg.ok{background:var(--brand2);color:var(--brandtx);border:1px solid color-mix(in srgb,var(--brand) 25%,transparent)}
+  .msg.err{border:1px solid color-mix(in srgb,var(--bad) 25%,transparent)}
+  .banner{border-radius:8px}
+  .chip{letter-spacing:.03em}
+  .chip.wa{background:var(--wabg);color:var(--watx)}
+  .k{border-color:var(--line);background:var(--card)}
+  .k:hover{border-color:color-mix(in srgb,var(--brand) 45%,var(--line))}
+  .rec{background:var(--card);border-color:var(--line);border-radius:10px}
+  .rec .num,.rec .money{font-family:Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+  td,th{border-bottom-color:var(--line)}
+  th{color:var(--muted);font-weight:600;font-size:12px}
+  .modal{background:rgba(15,28,24,.55);backdrop-filter:blur(2px)}
+  .modal .card{box-shadow:0 18px 48px rgba(15,28,24,.28)}
+  details summary{color:var(--brandtx);font-weight:500}
+  .grid4 div{background:var(--bg)}
+  /* Cajas con encabezado (Proyectos, Presupuestos, Garantías…): banda oscura sobria, cuerpo blanco */
+  .caja{border:1px solid var(--line);border-radius:10px;box-shadow:0 1px 2px var(--sombra)}
+  .caja-h{background:var(--head);border-bottom:0}
+  .pr-t{font-family:var(--serif);font-weight:400;font-size:24px;letter-spacing:-.01em}
+  .pr-s{color:#c9d8d1}
+  .pr-sel{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.28)}
+  .pr-sel option{color:#111}
+  .pr-kpi{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--brand);border-radius:8px}
+  .pr-kpi .v{font-size:clamp(16px,1.5vw,22px);font-weight:600;letter-spacing:-.02em}
+  .pr-kpi .l{letter-spacing:.04em}
+  .pr-fase td{background:var(--brand2)}
+  .pr-det td{background:var(--alt)}
+  /* Menú: claro, con el elemento activo marcado por una barra del color de la empresa */
+  .tabs button{background:var(--card);border-color:var(--line);color:var(--ink)}
+  .tabs button svg{opacity:.75}
+  .tabs button.on{background:var(--brand2);color:var(--brandtx);border-color:color-mix(in srgb,var(--brand) 30%,transparent)}
+  .tabs button.egr{color:var(--egr);border-color:var(--line)}
+  .tabs button.egr.on{background:var(--egrbg);color:var(--egr)}
+  .tabs .tgrp{color:var(--tgrp);font-weight:600;letter-spacing:.08em}
+  @media (min-width:1024px){
+    #vApp>.tabs{background:var(--card);border-color:var(--line);box-shadow:0 1px 2px var(--sombra)}
+    #vApp>.tabs button{background:transparent;color:var(--ink);font-weight:500;position:relative}
+    #vApp>.tabs button:hover{background:var(--hover)}
+    #vApp>.tabs button.on{background:var(--brand2);color:var(--brandtx);font-weight:600}
+    #vApp>.tabs button.on::before{content:"";position:absolute;left:-8px;top:5px;bottom:5px;width:3px;border-radius:2px;background:var(--soc)}
+    #vApp>.tabs button.egr{color:var(--egr)}
+    #vApp>.tabs button.egr.on{background:var(--egrbg);color:var(--egr)}
+    #vApp>.tabs .tgrp{border-top-color:var(--line)}
+    #vApp>div[id^="p"]>.card{padding:22px 24px}
+  }
+  /* Celular: el menú se pliega en un solo botón con la pantalla actual; el contenido aparece primero */
+  .reC{background:var(--card);border-radius:10px;color:var(--ink)}
+  .reC .t b{color:var(--ink);font-weight:600}
+  #menuBtn{display:none}
+  @media (max-width:1023px){
+    #menuBtn{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;background:var(--card);border:1px solid var(--line);color:var(--ink);font-weight:600;padding:12px 14px;margin-bottom:12px;box-shadow:0 1px 2px var(--sombra)}
+    #menuBtn small{color:var(--muted);font-weight:500;font-size:12px;display:block}
+    #menuBtn .mi{display:flex;align-items:center;gap:10px;min-width:0}
+    #menuBtn .mi b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #menuBtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;flex:none}
+    #vApp>.tabs:not(.abierto){display:none}
+    #vApp>.tabs.abierto{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;box-shadow:0 8px 24px rgba(15,28,24,.12)}
+  }
+  .ctxLogo{box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+  .ctxW select{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.3)}
+  footer,main>p.muted:last-child{color:var(--tgrp)}
+  /* Modo oscuro (Luis 2026-12-06: «Sí, pero con modo oscuro»): sigue el ajuste del celular o del computador */
+  @media (prefers-color-scheme: dark){
+    :root{color-scheme:dark;--bg:#0d1311;--card:#151d1a;--field:#1a2420;--ink:#e6ece9;--muted:#9aa8a2;--line:#27332e;--head:#10241e;--brand:#2f9a6c;--brand2:#173128;--brandtx:#7fd6ad;--warn:#f2b65c;--warnbg:#33270f;--warnline:#5c4520;--bad:#ff8f86;--badbg:#3a1c19;--ing:#2f9a6c;--ingtx:#7fd6ad;--egr:#e0675c;--egrtx:#ff9a8f;--hover:#1c2622;--egrbg:#3a1c19;--wabg:#1c2a3d;--watx:#8fb6ea;--tgrp:#7f8c87;--inputline:#2e3a35;--sombra:rgba(0,0,0,.3);--alt:#121916}
+    body.egr{--head:#2a0f0d;--brand:#c8443a;--brandtx:#ff9a8f}
+    header{background:#09100e}
+    .modal{background:rgba(0,0,0,.65)}
+    .pr-fase td{background:var(--brand2)}
+  }
 </style>
 </head>
 <body>
@@ -832,7 +931,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Empresa y logo en todo el app</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Diseño nuevo</p>
 </main>
 
 <div class="modal hide" id="mReaj"><div class="card">
@@ -4443,12 +4542,48 @@ async function logoSoc(id){
 const iniciales = c => esc(String(c||'').slice(0,3));
 async function pintaLogo(){
   const el = $('ctxLogo'); if(!el) return;
-  if(esConsolidado()){ el.className = 'ctxLogo cons'; el.innerHTML = '<b>∑</b>'; el.title = 'Consolidado'; return; }
+  if(esConsolidado()){ el.className = 'ctxLogo cons'; el.innerHTML = '<b>∑</b>'; el.title = 'Consolidado'; document.documentElement.style.setProperty('--soc', '#8a96a0'); return; }
   const s = (CTXS?.sociedades||[]).find(x => x.id === socActual());
   if(!s){ el.className = 'ctxLogo hide'; return; }
   el.className = 'ctxLogo'; el.title = s.nombre; el.innerHTML = `<b>${iniciales(s.codigo)}</b>`;
   const u = await logoSoc(s.id);
   if(u && s.id === socActual()) el.innerHTML = `<img src="${u}" alt="">`;
+  const col = u ? await colorDeLogo(u) : null;
+  document.documentElement.style.setProperty('--soc', col || '#0b5d4b');
+}
+
+// ---------- Diseño 2026-12: menú plegable en el celular y color de la empresa (solo apariencia) ----------
+(function(){
+  const nav = document.querySelector('#vApp>.tabs'); if(!nav) return;
+  const b = document.createElement('button'); b.type = 'button'; b.id = 'menuBtn'; b.setAttribute('aria-expanded','false');
+  nav.parentNode.insertBefore(b, nav);
+  const pinta = () => {
+    const on = nav.querySelector('button.on'), grp = on ? (()=>{ let e = on.previousElementSibling; while(e && !e.classList.contains('tgrp')) e = e.previousElementSibling; return e ? e.textContent : ''; })() : '';
+    b.innerHTML = `<span class="mi">${on ? on.querySelector('svg').outerHTML : ''}<span><small>${esc(grp)}</small><b>${esc(on ? on.textContent.trim() : 'Menú')}</b></span></span><span class="muted">${nav.classList.contains('abierto') ? 'Cerrar' : 'Menú'}</span>`;
+  };
+  b.onclick = () => { nav.classList.toggle('abierto'); b.setAttribute('aria-expanded', nav.classList.contains('abierto')); pinta(); };
+  nav.addEventListener('click', e => { if(e.target.closest('button')) setTimeout(() => { nav.classList.remove('abierto'); pinta(); window.scrollTo({ top:0 }); }, 0); });
+  new MutationObserver(pinta).observe(nav, { subtree:true, attributes:true, attributeFilter:['class'] });
+  pinta();
+})();
+// Color de la empresa: se toma del logo (el tono más fuerte), sin guardarlo en otra parte
+function colorDeLogo(src){
+  return new Promise(ok => {
+    const im = new Image(); im.onload = () => {
+      try{
+        const c = document.createElement('canvas'), n = 48; c.width = c.height = n; const x = c.getContext('2d'); x.drawImage(im, 0, 0, n, n);
+        const d = x.getImageData(0, 0, n, n).data; let best = null, bs = 0;
+        for(let i = 0; i < d.length; i += 4){
+          const r = d[i], g = d[i+1], b = d[i+2], mx = Math.max(r,g,b), mn = Math.min(r,g,b), sat = mx ? (mx-mn)/mx : 0;
+          if(d[i+3] < 200 || mx > 245 && sat < .1 || mx < 30) continue;
+          const sc = sat * (1 - Math.abs(mx/255 - .55));
+          if(sc > bs){ bs = sc; best = [r,g,b]; }
+        }
+        ok(best && bs > .12 ? `rgb(${best.join(',')})` : null);
+      }catch(e){ ok(null); }
+    };
+    im.onerror = () => ok(null); im.src = src;
+  });
 }
 function socCodigo(){ const s = (CTXS?.sociedades||[]).find(x => x.id === socActual()); return s ? s.codigo : null; }
 function socNombre(){ if(esConsolidado()) return 'Consolidado (todas las empresas)'; const s = (CTXS?.sociedades||[]).find(x => x.id === socActual()); return s ? s.nombre : ''; }
