@@ -17,15 +17,33 @@ const MES3 = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oc
 // deno-lint-ignore no-explicit-any
 type J = any;
 
+// ---- Textos y listas de la base (tesoreria.fn_textos_pdf; regla de Luis: ninguna lista ni texto de negocio en el código) ----
+let CFG: J = null;
+export function usarTextos(cfg: J) { CFG = cfg; }
+// Valor de una lista del catálogo (maestros.catalogo, nombre para documentos)
+function lista(nombre: string, codigo: string): string {
+  const v = CFG?.listas?.[nombre]?.[String(codigo ?? "").toLowerCase()];
+  if (v === undefined || v === null) throw new Error(`Falta «${codigo}» en la lista «${nombre}» de maestros.catalogo`);
+  return v;
+}
+// Texto de maestros.parametro_texto con sus marcas {clave} reemplazadas
+function texto(clave: string, vars: Record<string, string> = {}): string {
+  const t = CFG?.textos?.[clave];
+  if (t === undefined || t === null) throw new Error(`Falta el texto «${clave}» en maestros.parametro_texto`);
+  return plantilla(t, vars);
+}
+function plantilla(t: string, vars: Record<string, string>): string {
+  return String(t).replace(/\{(\w+)\}/g, (_m, k) => vars[k] ?? "");
+}
+
 export const puntos = (n: number | string) => Math.round(Number(n || 0)).toLocaleString("en-US").replace(/,/g, ".");
 export const cop = (n: number | string) => { const v = Math.round(Number(n || 0)); return (v < 0 ? "-" : "") + puntos(Math.abs(v)) + " COP"; };
 
 function doc(t: J): string {
   if (!t || !t.num_doc) return "";
-  const tipo: Record<string, string> = { CC: "C.C.", NIT: "NIT", CE: "C.E.", PP: "Pasaporte" };
   let num = /^\d+$/.test(String(t.num_doc)) ? puntos(t.num_doc) : String(t.num_doc);
   if (t.tipo_doc === "NIT" && t.dv !== null && t.dv !== undefined) num += `-${t.dv}`;
-  return `${tipo[t.tipo_doc] ?? t.tipo_doc ?? ""} ${num}`.trim();
+  return `${t.tipo_doc ? lista("tipo_documento", t.tipo_doc) : ""} ${num}`.trim();
 }
 
 const ymd = (s: string) => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return { y, m, d }; };
@@ -109,10 +127,9 @@ export async function unirSoportes(base: Uint8Array, soportes: J[], codigo: stri
   const R = await pdf.embedFont(StandardFonts.Helvetica);
   const B = await pdf.embedFont(StandardFonts.HelveticaBold);
   const W = 612, H = 792, M = 18 * MM;
-  const ORIGEN: Record<string, string> = { whatsapp: "recibido por WhatsApp", correo: "recibido por correo", alerta_banco: "alerta del banco", formulario: "adjuntado en el formulario", otro: "" };
   const cabeza = (page: PDFPage, s: J, n: number) => {
     page.drawText(`SOPORTE DEL PAGO ${soportes.length > 1 ? n + " " : ""}· ${codigo}`, { x: M, y: H - M, size: 11, font: B, color: TINTA });
-    const o = [ORIGEN[s.origen] ?? "", s.creado_en ? `registrado el ${tsBogota(s.creado_en)} (hora Colombia)` : ""].filter(Boolean).join(" · ");
+    const o = [s.origen ? lista("origen_soporte", s.origen) : "", s.creado_en ? `registrado el ${tsBogota(s.creado_en)} (hora Colombia)` : ""].filter(Boolean).join(" · ");
     if (o) page.drawText(o.charAt(0).toUpperCase() + o.slice(1), { x: M, y: H - M - 5 * MM, size: 8.5, font: R, color: GRIS });
     page.drawLine({ start: { x: M, y: H - M - 8 * MM }, end: { x: W - M, y: H - M - 8 * MM }, thickness: 0.8, color: TINTA });
     return H - M - 12 * MM;
@@ -144,7 +161,7 @@ export async function unirSoportes(base: Uint8Array, soportes: J[], codigo: stri
     } else {
       const page = pdf.addPage([W, H]);
       let y = cabeza(page, s, n) - 4 * MM;
-      const texto = new TextDecoder().decode(bytes).replace(/[^\u0000-\u00ff\n]/g, "");
+      const texto = new TextDecoder().decode(bytes).replace(/[^\u0000-ÿ\n]/g, "");
       for (const l of partir(texto, R, 9.5, W - 2 * M)) {
         if (y < M) break;
         page.drawText(l, { x: M, y, size: 9.5, font: R, color: TINTA });
@@ -157,15 +174,11 @@ export async function unirSoportes(base: Uint8Array, soportes: J[], codigo: stri
 
 // ================= Comprobante de egreso (CE) =================
 // Datos: tesoreria.fn_datos_egreso(id). Formulario «Pagos» (decisión de Luis, 2026-11-28): el CE nace en el momento del pago.
-const MEDIOS_CE: Record<string, string> = { transferencia: "Transferencia", consignacion: "Consignación", pse: "PSE", efectivo: "Efectivo",
-  cheque: "Cheque", tarjeta_debito: "Tarjeta débito", pagado_por_tercero: "Pagado por un tercero por cuenta de la sociedad" };
-const TIPO_DOC_CXP: Record<string, string> = { factura: "Factura electrónica", cuenta_cobro: "Cuenta de cobro", documento_soporte: "Documento soporte", corte_obra: "Corte de obra", reembolso: "Reembolso" };
 
 function producto(c: J): string {
   if (!c) return "";
-  const t: Record<string, string> = { ahorros: "cuenta de ahorros", corriente: "cuenta corriente", tarjeta_credito: "tarjeta de crédito", tarjeta_debito: "tarjeta débito", caja: "caja" };
-  if (c.tipo === "caja") return `caja ${c.codigo}`;
-  return `${t[c.tipo] ?? c.tipo} ${c.banco || ""} ****${c.ultimos4 || String(c.codigo || "").replace(/\D/g, "").slice(-4)}`.replace(/\s+/g, " ").trim();
+  if (c.tipo === "caja") return `${lista("tipo_producto", "caja")} ${c.codigo}`;
+  return `${lista("tipo_producto", c.tipo)} ${c.banco || ""} ****${c.ultimos4 || String(c.codigo || "").replace(/\D/g, "").slice(-4)}`.replace(/\s+/g, " ").trim();
 }
 
 export async function generarPdfEgreso(d: J, logo?: { bytes: Uint8Array; mime: string } | null): Promise<Uint8Array> {
@@ -195,17 +208,17 @@ export async function generarPdfEgreso(d: J, logo?: { bytes: Uint8Array; mime: s
   txt(`${doc(tit)} · COMPROBANTE DE EGRESO`, x0, y - 11 * MM, R, 8.5, GRIS);
   der(d.codigo, W - M, y - 6 * MM, B, 15);
   const cb = bogota(d.creado_en);
-  der(`Medellín, ${cb.d} de ${MESES[cb.m - 1]} de ${cb.y}`, W - M, y - 11 * MM, R, 8.5, GRIS);
+  der(`${texto("pdf_ciudad_expedicion")}, ${cb.d} de ${MESES[cb.m - 1]} de ${cb.y}`, W - M, y - 11 * MM, R, 8.5, GRIS);
   y -= conLogo ? 26 * MM : 15 * MM;
   page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 1.2, color: TINTA });
   y -= 8 * MM;
 
   const lineas: J[] = d.lineas || [];
   const total = lineas.reduce((s, l) => s + Number(l.valor), 0);
-  let forma = MEDIOS_CE[d.medio] ?? d.medio;
+  let forma = lista("medio_pago", d.medio);
   if (d.medio === "pagado_por_tercero" && d.pagador) {
-    forma = `Pagado por ${d.pagador.nombre} (${doc(d.pagador)}) por cuenta de ${tit.nombre}` + (d.cuenta_pagador ? `, con su ${producto(d.cuenta_pagador)}` : "") +
-      `: cuenta por pagar de la sociedad a ${d.pagador.nombre}`;
+    forma = texto("pdf_ce_pagado_por_tercero", { pagador: d.pagador.nombre, doc: doc(d.pagador), titular: tit.nombre,
+      con_cuenta: d.cuenta_pagador ? `, con su ${producto(d.cuenta_pagador)}` : "" });
   } else if (d.cuenta) forma += ` desde la ${producto(d.cuenta)}`;
   const campos: [string, string][] = [
     ["Fecha del pago:", fechaLarga(d.fecha_pago)],
@@ -218,8 +231,8 @@ export async function generarPdfEgreso(d: J, logo?: { bytes: Uint8Array; mime: s
   const obras = [...new Map(lineas.filter((l) => l.obra).map((l) => [l.obra.codigo, l])).values()];
   for (const l of obras) {
     const o = l.obra;
-    campos.push(["Obra:", `${o.nombre} (${o.inmueble} - ${o.direccion}, ${o.municipio || "Medellín"}${o.matricula ? ", matrícula " + o.matricula : ""})` +
-      (l.capitulo ? ` · Capítulo ${l.capitulo}` : "") + (String(l.capitulo || "").startsWith("C") ? " · costo de construcción, mayor valor del inmueble (art. 69 E.T.)" : "")]);
+    campos.push(["Obra:", `${o.nombre} (${o.inmueble} - ${o.direccion}, ${o.municipio || texto("pdf_ciudad_expedicion")}${o.matricula ? ", matrícula " + o.matricula : ""})` +
+      (l.capitulo ? ` · Capítulo ${l.capitulo}` : "") + (l.capitulo_nota ? ` · ${l.capitulo_nota}` : "")]);
   }
   if (d.observacion) campos.push(["Observaciones:", d.observacion]);
   for (const [et, val] of campos) {
@@ -238,7 +251,7 @@ export async function generarPdfEgreso(d: J, logo?: { bytes: Uint8Array; mime: s
   page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.6, color: TINTA });
   y -= 5 * MM;
   for (const l of lineas) {
-    const nom = `${TIPO_DOC_CXP[l.tipo] ?? l.tipo} ${l.numero || ""}${l.fp ? " (" + l.fp + ")" : ""}`;
+    const nom = `${lista("tipo_cxp", l.tipo)} ${l.numero || ""}${l.fp ? " (" + l.fp + ")" : ""}`;
     const fn = partir(nom, R, 9, cx[1] - cx[0] - 3 * MM);
     fn.forEach((f, i) => txt(f, cx[0], y - i * 4.2 * MM, R, 9));
     txt(String(l.fecha || ""), cx[1], y, R, 9);
@@ -246,16 +259,26 @@ export async function generarPdfEgreso(d: J, logo?: { bytes: Uint8Array; mime: s
     y -= Math.max(1, fn.length) * 4.2 * MM;
     const det = partir(String(l.detalle || ""), R, 7.5, W - 2 * M - 10 * MM).slice(0, 2);
     det.forEach((f, i) => txt(f, cx[0] + 3 * MM, y - i * 3.4 * MM, R, 7.5, GRIS));
-    y -= det.length * 3.4 * MM + 2.5 * MM;
+    y -= det.length * 3.4 * MM;
+    // Anticipo de obra descontado de este corte (pedido de Luis 2026-12-05): explica por qué «Este pago» es menor que el valor
+    if (Number(l.anticipo || 0) > 0) {
+      txt("Menos el anticipo de obra ya girado, que se descuenta de este corte", cx[0] + 3 * MM, y, B, 7.5);
+      der(cop(-l.anticipo), cx[4], y, B, 7.5);
+      y -= 3.4 * MM;
+      const saldoAnt = String(l.anticipo_detalle || "").match(/Anticipo pendiente.*$/)?.[0];
+      if (saldoAnt) { txt(saldoAnt, cx[0] + 3 * MM, y, R, 7.5, GRIS); y -= 3.4 * MM; }
+    }
+    y -= 2.5 * MM;
   }
   page.drawLine({ start: { x: M, y: y + MM }, end: { x: W - M, y: y + MM }, thickness: 0.6, color: LINEA });
   y -= 4 * MM;
   const base = lineas.reduce((s, l) => s + Number(l.base || 0), 0), iva = lineas.reduce((s, l) => s + Number(l.iva || 0), 0);
   const inc = lineas.reduce((s, l) => s + Number(l.inc || 0), 0);
   const ret = lineas.reduce((s, l) => s + Number(l.retencion || 0), 0);
+  const ant = lineas.reduce((s, l) => s + Number(l.anticipo || 0), 0);
   const tot = (et: string, val: string, bold = false) => { txt(et, cx[1], y, bold ? B : R, bold ? 9.5 : 9); der(val, cx[4], y, bold ? B : R, bold ? 9.5 : 9); y -= 5.2 * MM; };
   const unaCompleta = lineas.every((l) => Number(l.pagado_antes) === 0 &&
-    (Number(l.valor) === Number(l.neto) || Number(l.valor) + Number(l.retencion || 0) === Number(l.neto)));
+    (Number(l.valor) + Number(l.anticipo || 0) === Number(l.neto) || Number(l.valor) + Number(l.retencion || 0) + Number(l.anticipo || 0) === Number(l.neto)));
   const conceptos = [...new Set(lineas.filter((l) => Number(l.retencion || 0) > 0).map((l) => l.retencion_concepto).filter(Boolean))];
   const etRet = conceptos.length === 1 ? `Retención en la fuente (${conceptos[0]})` : "Retención en la fuente";
   if (unaCompleta) {
@@ -264,6 +287,7 @@ export async function generarPdfEgreso(d: J, logo?: { bytes: Uint8Array; mime: s
     if (inc) tot("Impuesto nacional al consumo", cop(inc));
   }
   if (ret) tot(etRet, cop(-ret));
+  if (ant) tot("Descuento del anticipo de obra", cop(-ant));
   tot("NETO PAGADO", cop(total), true);
   y -= 3 * MM;
   txt(`Son: ${letras(total)} PESOS M/CTE.`, M, y, R, 9);
@@ -273,29 +297,29 @@ export async function generarPdfEgreso(d: J, logo?: { bytes: Uint8Array; mime: s
   const el = d.elaboro || {};
   const bw = (W - 2 * M - 8 * MM) / 3, bh = 42 * MM;
   const ap = aparato(d.firma_user_agent);
-  const app = d.aplicativo || "Administración Constante";
+  const app = texto("nombre_aplicativo");
   const ua = String(d.firma_user_agent || "");
   const navegador = /mozilla|applewebkit|android|iphone/i.test(ua);
   // Un CE emitido por una tarea (tesoreria.fn_emitir_ce_tarea) no trae navegador: se dice quién lo registró (corrige «aparato no identificado»)
-  const medioForm = ua.startsWith("Tarea") ? `${ua}: registro automático a nombre del administrador`
-    : (ua && !navegador) ? `Registro a nombre del administrador (${ua})`
-    : `Aplicativo «${app}», pestaña «Registrar egreso»` + (ap ? ` desde ${ap}` : "") + ". Usuario verificado con código enviado a su correo";
+  const medioForm = ua.startsWith("Tarea") ? texto("pdf_medio_tarea", { ua })
+    : (ua && !navegador) ? texto("pdf_medio_admin", { ua })
+    : texto("pdf_ce_medio_formulario", { app, aparato: ap ? ` desde ${ap}` : "" });
   const porBanco = ["transferencia", "consignacion", "pse"].includes(d.medio) || (d.medio === "pagado_por_tercero" && ["ahorros", "corriente"].includes(d.cuenta_pagador?.tipo));
   const aprobMedio = d.medio === "pagado_por_tercero" && d.cuenta_pagador ? `Pagó con su ${producto(d.cuenta_pagador)}` + (d.referencia ? ` (${d.referencia})` : "")
     : d.cuenta ? `Pago desde la ${producto(d.cuenta)}` : medioForm;
   const cajas: [string, string, string, string | null, string][] = [
     // Soporte subido en la pestaña «Soportes» por otra persona (encargado): ella elabora, el administrador aprueba (decisión 2026-12-02)
     d.soporte ? ["ELABORADO POR", d.soporte.nombre || "", doc(d.soporte), tsBogota(d.soporte.subido_en),
-        `Aplicativo «${app}», pestaña «Soportes». Usuario verificado con código enviado a su correo`]
+        texto("pdf_ce_medio_soportes", { app })]
       : ["ELABORADO POR", el.nombre || "", doc(el), tsBogota(d.creado_en), medioForm],
     ["APROBADO POR", el.nombre || "", doc(el), tsBogota(d.creado_en), aprobMedio],
     // Firma del beneficiario por WhatsApp (botón RECIBIDO), registrada en documentos.firma (decisión de Luis 2026-12-02)
     d.recibido ? ["RECIBIDO POR", d.beneficiario.nombre, doc(d.beneficiario), tsBogota(d.recibido.firmado_en),
-        `El beneficiario lo firmó al responder RECIBIDO por WhatsApp desde ${String(d.recibido.telefono || "su celular registrado").replace(/^\+57(\d{3})(\d{3})(\d{4})$/, "+57 $1 $2 $3")} (ref. Bird ${d.recibido.mensaje})`]
+        texto("pdf_ce_recibido_whatsapp", { telefono: String(d.recibido.telefono || "").replace(/^\+57(\d{3})(\d{3})(\d{4})$/, "+57 $1 $2 $3"), ref: String(d.recibido.mensaje ?? "") })]
     : ["RECIBIDO POR", d.beneficiario.nombre, doc(d.beneficiario), null,
-      porBanco ? "No requiere firma del beneficiario: pago por banco a su cuenta (soporte en la página siguiente)"
-        : d.requiere_firma ? "Pendiente de la confirmación del beneficiario (botón RECIBIDO por WhatsApp)"
-        : "No requiere firma del beneficiario: pago con tarjeta (soporte del pago adjunto)"],
+      porBanco ? texto("pdf_ce_sin_firma_banco")
+        : d.requiere_firma ? texto("pdf_ce_firma_pendiente")
+        : texto("pdf_ce_sin_firma_tarjeta")],
   ];
   cajas.forEach(([cab, nom, dc, cuando, mf], i) => {
     const bx = M + i * (bw + 4 * MM);
@@ -318,7 +342,7 @@ export async function generarPdfEgreso(d: J, logo?: { bytes: Uint8Array; mime: s
     for (const f of partir(`Medio: ${mf}`, R, 7.5, bw - 6 * MM)) { txt(f, bx + 3 * MM, yy, R, 7.5); yy -= 3.4 * MM; }
   });
   y -= bh + 6 * MM;
-  const pie = "Comprobante registrado y firmado electrónicamente (Ley 527 de 1999 y Decreto 1074 de 2015). Los datos personales se tratan para la gestión de pagos a proveedores (Ley 1581 de 2012).";
+  const pie = texto("pdf_ce_pie");
   for (const f of partir(pie, R, 7.5, W - 2 * M)) { txt(f, M, y, R, 7.5, GRIS); y -= 3.6 * MM; }
   if (d.estado === "anulado") {
     const t = "ANULADO", size = 110, w = B.widthOfTextAtSize(t, size);

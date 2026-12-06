@@ -7,7 +7,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import postgres from "npm:postgres@3.4.4";
 import { Buffer } from "node:buffer";
-import { generarPdfEgreso, puntos, unirSoportes } from "./pdf.ts";
+import { generarPdfEgreso, puntos, unirSoportes, usarTextos } from "./pdf.ts";
 import { accessToken, archivarEnDrive, papelera } from "./drive.ts";
 
 const CORS = {
@@ -61,7 +61,7 @@ async function procesarEgreso(id: number, uid: string, usr: any, body: any) {
   if (!usr || usr.rol !== "admin") return json({ error: "Solo el administrador maneja comprobantes de egreso" }, 403);
   const [{ d }] = await sql`select tesoreria.fn_datos_egreso(${id}) as d`;
   if (!d) return json({ error: "Comprobante de egreso no disponible" }, 404);
-  d.aplicativo = (await sql`select valor from maestros.parametro_texto where clave = 'nombre_aplicativo'`)[0]?.valor ?? null;
+  usarTextos((await sql`select tesoreria.fn_textos_pdf() as t`)[0].t);
   const [logo] = await sql`select logo, logo_mime from maestros.entidad_propia where codigo = ${d.titular.codigo}`;
   const soloComprobante = await generarPdfEgreso(d, logo?.logo ? { bytes: new Uint8Array(logo.logo), mime: logo.logo_mime || "image/jpeg" } : null);
   const soportes = await sql`select contenido, mime, origen, nombre, creado_en from tesoreria.comprobante_soporte where comprobante_id = ${id} order by id`;
@@ -74,11 +74,14 @@ async function procesarEgreso(id: number, uid: string, usr: any, body: any) {
   const ruta = `${d.titular.codigo}/${fp.slice(0, 7)}/${d.codigo}${anulado ? "-ANULADO" : ""}.pdf`;
   const up = await sb.storage.from("recibos").upload(ruta, bytes, { contentType: "application/pdf", upsert: true });
   if (up.error) return json({ error: "No se pudo guardar el PDF: " + up.error.message }, 500);
-  if (!anulado) await sql`update tesoreria.comprobante set pdf_storage_path = ${ruta}, pdf_sha256 = ${sha} where id = ${id} and pdf_sha256 is null`;
+  // «rehacer» (2026-12-05): el PDF se vuelve a generar con el mismo contenido económico y mejor detalle (p. ej. el anticipo
+  // descontado); reemplaza la huella y el archivo de Drive. Solo con boleto del sistema o sesión de administrador.
+  const rehacer = !!body.rehacer && !anulado;
+  if (!anulado) await sql`update tesoreria.comprobante set pdf_storage_path = ${ruta}, pdf_sha256 = ${sha} where id = ${id} and (pdf_sha256 is null or ${rehacer})`;
   // Firma RECIBIDO llegó después de archivar: el PDF firmado reemplaza al de Drive (decisión de Luis 2026-12-02)
   const [fr] = await sql`select firmado_en from documentos.firma where comprobante_id = ${id} and papel = 'recibido' limit 1`;
   const [ar] = await sql`select drive_id, archivado_en from tesoreria.comprobante_archivo where comprobante_id = ${id} and not anulado`;
-  const refirmar = !anulado && !!fr && !!ar && new Date(ar.archivado_en) < new Date(fr.firmado_en);
+  const refirmar = !anulado && !!ar && (rehacer || (!!fr && new Date(ar.archivado_en) < new Date(fr.firmado_en)));
   if (refirmar) await sql`delete from tesoreria.comprobante_archivo where comprobante_id = ${id} and not anulado`;
   await sql`insert into tesoreria.comprobante_archivo_pendiente (comprobante_id, anulado, nombre, pdf)
     select ${id}, ${anulado}, ${nombreArchivo}, ${Buffer.from(bytes)}
