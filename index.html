@@ -1044,7 +1044,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Depósito de garantía</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Egreso directo</p>
 </main>
 
 <div class="modal hide" id="mReaj"><div class="card">
@@ -1079,6 +1079,22 @@
   <div id="cmMsg"></div>
   <div style="height:12px"></div>
   <div class="row"><button class="btn2" id="cmNo" type="button">Cancelar</button><button class="btn" id="cmSi" type="button">Guardar</button></div>
+</div></div>
+
+<div class="modal hide" id="mEgr"><div class="card">
+  <h2>Egreso directo por concepto</h2>
+  <div class="muted" id="egS"></div>
+  <div id="egSug"></div>
+  <label for="egCon">Concepto</label><select id="egCon"></select>
+  <label for="egTer">Pagado a (tercero: nombre o NIT/cédula)</label><input id="egTer" autocomplete="off" placeholder="Ej.: DIAN, 800197268">
+  <div id="egTerSel" class="sub" style="margin-top:4px"></div>
+  <div id="egTerRes" style="max-height:200px;overflow:auto;margin-top:6px"></div>
+  <label for="egInm">Inmueble (opcional)</label><select id="egInm"></select>
+  <label for="egDes">Descripción (opcional)</label><input id="egDes" autocomplete="off">
+  <div id="egAv"></div>
+  <div id="egMsg"></div>
+  <div style="height:12px"></div>
+  <div class="row"><button class="btn2" id="egNo" type="button">Cancelar</button><button class="no hide" id="egForzar" type="button">Crear de todos modos</button><button class="btn" id="egSi" type="button">Emitir egreso y conciliar</button></div>
 </div></div>
 
 <div class="modal hide" id="mMoLiq"><div class="card">
@@ -5524,11 +5540,12 @@ function cbMov(m, puede){
   const [cls, txt] = CB_EST[m.estado] || ['pend', m.estado];
   const v = Number(m.valor), ent = v > 0;
   const parts = (m.partidas||[]).map(p => `<div class="sub">${p.tipo === 'nota_bancaria' ? 'Nota bancaria: ' + esc(CB_CLASE[p.clase] || p.clase) : p.tipo === 'explicado_sin_soporte' ? 'Explicado: ' + esc(p.observacion||'') : esc(p.doc || p.tipo)}${p.metodo === 'auto' ? ' · automática' : ''}
-      ${puede ? `<a href="#" data-m="${m.id}" data-a="anular" data-p="${p.id}" style="margin-left:6px">quitar</a>` : ''}</div>`).join('');
+      ${puede && !cbEsEgr(p) ? `<a href="#" data-m="${m.id}" data-a="anular" data-p="${p.id}" style="margin-left:6px">quitar</a>` : ''}
+      ${puede && cbEsEgr(p) && CB.datos?.es_admin ? `<a href="#" data-m="${m.id}" data-a="anularEgr" data-p="${p.id}" style="margin-left:6px">anular egreso</a>` : ''}</div>`).join('');
   const sug = (m.sugerencias||[]).map(s => `<button class="btn2" data-m="${m.id}" data-a="enlazar" data-t="${s.tipo}" data-id="${s.id}" style="font-size:12.5px;padding:6px 10px">Enlazar ${esc(s.doc)} · ${esc(s.tercero||'')} · ${esc(fecha(s.fecha))}</button>`).join('');
   const acc = puede && m.estado !== 'conciliado' ? `<div class="reAc">${sug}
       <button class="btn2" data-m="${m.id}" data-a="buscar">Buscar comprobante</button>
-      ${ent ? '' : `<button class="btn2" data-m="${m.id}" data-a="nota">Nota bancaria</button>`}
+      ${ent ? '' : `<button class="btn2" data-m="${m.id}" data-a="egreso">Egreso directo</button><button class="btn2" data-m="${m.id}" data-a="nota">Nota bancaria</button>`}
       ${ent && /INTERES/i.test(m.descripcion||'') ? `<button class="btn2" data-m="${m.id}" data-a="nota">Nota bancaria</button>` : ''}
       <button class="no" data-m="${m.id}" data-a="explicar">Explicar sin soporte</button></div>` : '';
   return `<div class="reC">
@@ -5540,26 +5557,28 @@ function cbMov(m, puede){
 }
 function cbAccion(movId, a, ds){
   const m = (CB.mes?.movimientos||[]).find(x => x.id === movId); if(!m) return;
+  if(a === 'egreso') return egAbrir(m);
   if(a === 'enlazar') return cbGuardar({ movimiento_id:movId, tipo:ds.t, [ds.t === 'traslado' ? 'traslado_id' : 'comprobante_id']:Number(ds.id) }, 'Movimiento enlazado.');
   cbAbrir(a, m, Number(ds.p || 0));
 }
 function cbAbrir(acc, m, extra){
   CB.acc = acc; CB.mov = m; CB.extra = extra;
-  const t = { buscar:'Buscar comprobante', nota:'Marcar como nota bancaria', explicar:'Explicar sin soporte', anular:'Quitar partida', reabrir:'Reabrir el mes' };
+  const t = { buscar:'Buscar comprobante', nota:'Marcar como nota bancaria', explicar:'Explicar sin soporte', anular:'Quitar partida', anularEgr:'Anular egreso directo', reabrir:'Reabrir el mes' };
   $('cmT').textContent = t[acc];
   $('cmS').innerHTML = m ? `${esc(fecha(m.fecha))} · ${esc(m.descripcion||'')}<br><b>${Number(m.valor) > 0 ? '+' : '−'} ${fmt(Math.abs(Number(m.valor)))}</b>` : 'El mes vuelve a quedar abierto. Queda registrado quién lo reabrió y por qué.';
   show($('cmClaseW'), acc === 'nota');
   show($('cmBusW'), acc === 'buscar');
-  show($('cmMotW'), ['explicar','anular','reabrir'].includes(acc));
+  show($('cmMotW'), ['explicar','anular','anularEgr','reabrir'].includes(acc));
   $('cmMotL').textContent = acc === 'explicar' ? 'Explicación (obligatoria; queda en la conciliación)' : 'Motivo (obligatorio; queda registrado)';
   $('cmMot').value = ''; $('cmBus').value = ''; $('cmRes').innerHTML = '';
-  $('cmAv').innerHTML = acc === 'explicar' ? '<div class="reAv w">Úselo solo cuando no exista documento (por ejemplo, un error del banco reversado). Sin comprobante el movimiento no queda con tercero: no sirve para renta ni exógena.</div>'
+  $('cmAv').innerHTML = acc === 'anularEgr' ? '<div class="reAv w">Se anulan el comprobante de egreso, la cuenta por pagar y la partida; el movimiento vuelve a pendiente. Nada se borra: queda el registro con su motivo.</div>'
+    : acc === 'explicar' ? '<div class="reAv w">Úselo solo cuando no exista documento (por ejemplo, un error del banco reversado). Sin comprobante el movimiento no queda con tercero: no sirve para renta ni exógena.</div>'
     : acc === 'nota' && Number(m.valor) > 0 ? '<div class="reAv i">Los intereses de la cuenta de ahorros son ingreso gravado; el banco los reporta a la DIAN.</div>' : '';
   show($('cmSi'), acc !== 'buscar');
-  $('cmSi').textContent = acc === 'reabrir' ? 'Reabrir' : acc === 'anular' ? 'Quitar' : 'Guardar';
+  $('cmSi').textContent = acc === 'reabrir' ? 'Reabrir' : acc === 'anular' ? 'Quitar' : acc === 'anularEgr' ? 'Anular egreso' : 'Guardar';
   msg($('cmMsg'), '');
   show($('mCon'), true);
-  if(acc === 'buscar'){ $('cmBus').focus(); cbBuscar(); } else if(['explicar','anular','reabrir'].includes(acc)) $('cmMot').focus();
+  if(acc === 'buscar'){ $('cmBus').focus(); cbBuscar(); } else if(['explicar','anular','anularEgr','reabrir'].includes(acc)) $('cmMot').focus();
 }
 let cbBusT = null;
 $('cmBus').addEventListener('input', () => { clearTimeout(cbBusT); cbBusT = setTimeout(cbBuscar, 300); });
@@ -5576,10 +5595,18 @@ async function cbBuscar(){
 $('cmNo').onclick = () => show($('mCon'), false);
 $('cmSi').onclick = async () => {
   const mot = $('cmMot').value.trim();
-  if(['explicar','anular','reabrir'].includes(CB.acc) && mot.length < 5) return msg($('cmMsg'), 'Escriba el motivo (mínimo 5 letras).');
+  if(['explicar','anular','anularEgr','reabrir'].includes(CB.acc) && mot.length < 5) return msg($('cmMsg'), 'Escriba el motivo (mínimo 5 letras).');
   if(CB.acc === 'nota') return cbGuardar({ movimiento_id:CB.mov.id, tipo:'nota_bancaria', clase:$('cmClase').value }, 'Nota bancaria registrada.', true);
   if(CB.acc === 'explicar') return cbGuardar({ movimiento_id:CB.mov.id, tipo:'explicado_sin_soporte', observacion:mot }, 'Movimiento explicado.', true);
   if(CB.acc === 'anular') return cbGuardar({ accion:'anular', partida_id:CB.extra, motivo:mot }, 'Partida quitada: el movimiento vuelve a pendiente.', true);
+  if(CB.acc === 'anularEgr'){
+    $('cmSi').disabled = true;
+    const { error } = await sb.rpc('pg_conciliacion_egreso', { p:{ movimiento_id:CB.mov.id, anular:true, motivo:mot } });
+    $('cmSi').disabled = false;
+    if(error) return msg($('cmMsg'), limpiaErr(error));
+    show($('mCon'), false); await cbMes(CB.mes.extracto.id); msg($('cbMsg'), 'Egreso anulado: el movimiento vuelve a pendiente.', true);
+    return;
+  }
   if(CB.acc === 'reabrir'){
     $('cmSi').disabled = true;
     const { error } = await sb.rpc('pg_conciliacion_cerrar', { p:{ extracto_id:CB.extra, accion:'reabrir', motivo:mot } });
@@ -5604,6 +5631,77 @@ async function cbCerrar(id){
   msg($('cbMsg'), 'Mes cerrado.' + (data && data.aviso ? ' ' + data.aviso + '.' : '') + (data && Number(data.explicados_sin_soporte) ? ` (${data.explicados_sin_soporte} movimiento(s) explicado(s) sin soporte)` : ''), true);
 }
 $('cbVolver').onclick = () => { CB.mes = null; show($('cbVolver'), false); cbCarga(); };
+
+// ---------- Egreso directo por concepto (0020, 2026-12-06) ----------
+// Para salidas del banco sin factura (DIAN, aportes, cuotas de crédito, intereses de sobregiro…):
+// crea la cuenta por pagar «pago directo», emite el CE y concilia el movimiento en un solo paso.
+const cbEsEgr = p => p.tipo === 'comprobante' && /^Egreso directo/.test(p.observacion || '');
+let EG = { mov:null, op:null, ter:null, t:null };
+async function egAbrir(m){
+  EG = { mov:m, op:null, ter:null, t:null };
+  $('egS').innerHTML = `${esc(fecha(m.fecha))} · ${esc(m.descripcion||'')}<br><b>− ${fmt(Math.abs(Number(m.valor)))}</b>`;
+  ['egSug','egTerSel','egTerRes','egAv'].forEach(id => $(id).innerHTML = '');
+  $('egTer').value = ''; $('egDes').value = ''; $('egCon').innerHTML = '<option>Cargando…</option>'; $('egInm').innerHTML = '';
+  show($('egForzar'), false); msg($('egMsg'), '');
+  show($('mEgr'), true);
+  const { data, error } = await sb.rpc('pg_conciliacion_egreso_opciones', { p:{ movimiento_id:m.id } });
+  if(error){ $('egCon').innerHTML = ''; return msg($('egMsg'), limpiaErr(error)); }
+  EG.op = data;
+  $('egCon').innerHTML = '<option value="">Escoja…</option>' + (data.conceptos||[]).map(c => `<option value="${esc(c.codigo)}">${esc(c.nombre)}</option>`).join('');
+  $('egInm').innerHTML = '<option value="">Ninguno (gasto de la empresa)</option>' + (data.inmuebles||[]).map(i => `<option value="${i.id}">${esc(i.codigo)}${i.nombre ? ' · ' + esc(i.nombre) : ''}</option>`).join('');
+  const s = data.sugerencia;
+  if(s){
+    $('egCon').value = s.tipo_gasto || '';
+    if(s.inmueble_id) $('egInm').value = String(s.inmueble_id);
+    if(s.tercero_id) egTercero({ id:s.tercero_id, nombre:s.tercero });
+    $('egSug').innerHTML = '<div class="reAv i">Llené los datos con el último egreso de este mismo tipo de movimiento. Revíselos antes de emitir.</div>';
+  }
+  egAviso();
+  if(!s) $('egCon').focus();
+}
+function egTercero(t){
+  EG.ter = t;
+  $('egTerSel').innerHTML = t ? `Seleccionado: <b>${esc(t.nombre||'')}</b>${t.doc ? ' · ' + esc(t.doc) : ''}` : '';
+  $('egTerRes').innerHTML = '';
+}
+function egAviso(){
+  const c = (EG.op?.conceptos||[]).find(x => x.codigo === $('egCon').value);
+  $('egAv').innerHTML = c && c.deducible_con_factura ? '<div class="reAv w">Este concepto normalmente lleva factura. Sin factura electrónica el gasto no es deducible en renta ni da IVA descontable (art. 771-2 E.T.). Si la factura existe, regístrela en Cuentas por pagar y enlácela con «Buscar comprobante».</div>' : '';
+}
+$('egCon').onchange = egAviso;
+$('egTer').addEventListener('input', () => { clearTimeout(EG.t); EG.t = setTimeout(egBuscaTer, 300); });
+async function egBuscaTer(){
+  const q = $('egTer').value.trim();
+  if(q.length < 2){ $('egTerRes').innerHTML = ''; return; }
+  const { data, error } = await sb.rpc('pg_conciliacion_egreso_opciones', { p:{ movimiento_id:EG.mov.id, q } });
+  if(error) return msg($('egMsg'), limpiaErr(error));
+  const ls = data.terceros || [];
+  $('egTerRes').innerHTML = ls.map((t, i) => `<button class="btn2" data-i="${i}" style="display:block;width:100%;text-align:left;margin-bottom:6px;font-size:13px"><b>${esc(t.nombre||'')}</b>${t.doc ? ' · ' + esc(t.doc) : ''}</button>`).join('')
+    || '<p class="muted">No hay terceros verificados con ese nombre o documento. Créelo primero en Terceros.</p>';
+  $('egTerRes').querySelectorAll('button').forEach(b => b.onclick = () => { egTercero(ls[Number(b.dataset.i)]); $('egTer').value = ''; });
+}
+async function egEmitir(forzar){
+  if(!$('egCon').value) return msg($('egMsg'), 'Escoja el concepto.');
+  if(!EG.ter) return msg($('egMsg'), 'Escoja a quién se pagó.');
+  const p = { movimiento_id:EG.mov.id, tercero_id:Number(EG.ter.id), tipo_gasto:$('egCon').value };
+  if($('egInm').value) p.inmueble_id = Number($('egInm').value);
+  if($('egDes').value.trim()) p.descripcion = $('egDes').value.trim();
+  if(forzar) p.forzar = true;
+  $('egSi').disabled = $('egForzar').disabled = true;
+  const { data, error } = await sb.rpc('pg_conciliacion_egreso', { p });
+  $('egSi').disabled = $('egForzar').disabled = false;
+  if(error){
+    const t = limpiaErr(error);
+    show($('egForzar'), /de todos modos/i.test(t));
+    return msg($('egMsg'), t);
+  }
+  show($('mEgr'), false);
+  await cbMes(CB.mes.extracto.id);
+  msg($('cbMsg'), `Egreso ${data.comprobante} emitido por ${fmt(data.valor)} y conciliado.` + (data.aviso ? ' ' + data.aviso : ''), true);
+}
+$('egSi').onclick = () => egEmitir(false);
+$('egForzar').onclick = () => egEmitir(true);
+$('egNo').onclick = () => show($('mEgr'), false);
 
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
