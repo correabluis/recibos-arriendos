@@ -255,6 +255,7 @@
 
     <div id="pRec">
       <div id="selK">
+        <div id="recCtx"></div>
         <input id="buscar" placeholder="Buscar contrato, arrendatario o dirección">
         <div style="height:10px"></div>
         <div id="listaK"></div>
@@ -815,7 +816,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Garantías</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Empresa en ingresos</p>
 </main>
 
 <div class="modal hide" id="mReaj"><div class="card">
@@ -1069,14 +1070,16 @@ async function iniciar(){
 
 function pintaContratos(){
   const q = $('buscar').value.trim().toLowerCase();
-  const lista = CTX.contratos.filter(k => !q || [k.codigo,k.arrendatario,(k.inmuebles||[]).map(i=>i.direccion+' '+i.codigo).join(' ')].join(' ').toLowerCase().includes(q));
+  const cod = socCodigo(), cons = esConsolidado();
+  $('recCtx').innerHTML = cons ? '<div class="reAv i" style="margin-bottom:10px">Consolidado: solo consulta. Para registrar un ingreso, escoja la empresa arriba.</div>' : '';
+  const lista = CTX.contratos.filter(k => !cod || k.titular === cod).filter(k => !q || [k.codigo,k.arrendatario,(k.inmuebles||[]).map(i=>i.direccion+' '+i.codigo).join(' ')].join(' ').toLowerCase().includes(q));
   $('listaK').innerHTML = lista.map(k => `
     <button class="k" data-id="${k.id}">
       <div><b>${esc(k.codigo)} · ${esc(k.arrendatario||'')}</b>
       <div class="s">${esc((k.inmuebles||[]).map(i=>i.direccion).join(' · '))}</div></div>
       <span class="amt ${k.saldo>0?'debe':k.saldo<0?'favor':''}">${k.saldo>0?'Debe '+fmt(k.saldo).replace(' ','\u00a0'):k.saldo<0?fmt(-k.saldo).replace(' ','\u00a0')+' a favor':'Al día'}</span>
     </button>`).join('') || '<p class="muted">Sin resultados.</p>';
-  $('listaK').querySelectorAll('.k').forEach(b => b.onclick = () => abrir(Number(b.dataset.id)));
+  $('listaK').querySelectorAll('.k').forEach(b => b.onclick = () => esConsolidado() ? ($('recCtx').innerHTML = '<div class="msg err">Escoja la empresa arriba para registrar el ingreso.</div>') : abrir(Number(b.dataset.id)));
 }
 $('buscar').oninput = pintaContratos;
 
@@ -2025,8 +2028,9 @@ async function cargaHistorico(){
 }
 async function cargaCajas(){
   $('listaC').innerHTML = '<div class="card muted">Cargando…</div>';
-  const { data, error } = await sb.rpc('rc_cajas');
+  const { data:todas, error } = await sb.rpc('rc_cajas');
   if(error) return $('listaC').innerHTML = `<div class="card">${esc(limpiaErr(error))}</div>`;
+  const cod = socCodigo(), data = cod ? todas.filter(c => c.titular === cod) : todas;   // empresa escogida arriba
   if(!data.length) return $('listaC').innerHTML = '<div class="card muted">No hay cajas de cobro a su cargo.</div>';
   const admin = CTX.rol==='admin';
   // Total por persona (como el formulario anterior): suma de las cajas de cada responsable, de todos los titulares
@@ -2074,8 +2078,12 @@ async function cargaCajas(){
 
 async function cargaRecibos(){
   $('listaR').textContent = 'Cargando…';
-  const { data, error } = await sb.rpc('rc_recibos', { p_dias: CTX.dias_lista });
+  const { data:todos, error } = await sb.rpc('rc_recibos', { p_dias: CTX.dias_lista });
   if(error) return $('listaR').textContent = limpiaErr(error);
+  // Empresa escogida arriba: la del contrato; si el recibo no tiene contrato (p. ej. aporte de socio), la del prefijo del código (CI-IC-0021)
+  const cod = socCodigo(), tit = {}; (CTX.contratos||[]).forEach(k => tit[k.codigo] = k.titular);
+  const socDe = r => tit[r.contrato] || (String(r.codigo||'').match(/^C[IE]-([A-Z]+)-/)||[])[1];
+  const data = cod ? todos.filter(r => socDe(r) === cod) : todos;
   if(!data.length) return $('listaR').textContent = `No hay recibos en los últimos ${CTX.dias_lista} días.`;
   $('listaR').innerHTML = '<table>' + data.map(r=>`<tr>
     <td><b>${esc(r.codigo)}</b> ${r.es_prueba?'<span class="tag">PRUEBA</span>':''} ${r.estado==='anulado'?'<span class="tag anul">ANULADO</span>':''}
@@ -4367,6 +4375,7 @@ let CTXS = null;
 const CONS = 'consolidado';
 function socActual(){ const v = store.getItem('ctx_soc'); return v && v !== CONS ? Number(v) : null; }
 function esConsolidado(){ return store.getItem('ctx_soc') === CONS; }
+function socCodigo(){ const s = (CTXS?.sociedades||[]).find(x => x.id === socActual()); return s ? s.codigo : null; }
 function socNombre(){ if(esConsolidado()) return 'Consolidado (todas las empresas)'; const s = (CTXS?.sociedades||[]).find(x => x.id === socActual()); return s ? s.nombre : ''; }
 async function cargaContextoSoc(){
   if(CTXS) return;
@@ -4387,6 +4396,7 @@ async function cargaContextoSoc(){
   if(data.rol === 'admin'){ show($('tReaj'), true); show($('tMora'), true); show($('tGar'), true); }
   if(!store.getItem('ctx_soc')){ await escogeEmpresa(); recargaPantallaSoc(); }
   sel.value = store.getItem('ctx_soc');
+  if(CTX && CTX.contratos) pintaContratos();   // la lista de contratos de «Registrar ingreso» ya se pintó antes de conocer la empresa
 }
 function escogeEmpresa(){
   return new Promise(ok => {
@@ -4403,6 +4413,9 @@ $('ctxSoc').onchange = () => {
 };
 function recargaPantallaSoc(){
   const on = document.querySelector('#vApp>.tabs button.on');
+  if(on && on.id === 'tRec'){ show($('detK'), false); show($('selK'), true); K = null; pintaContratos(); }
+  if(on && on.id === 'tList') cargaRecibos();
+  if(on && on.id === 'tCaja') cargaCajas();
   if(on && on.id === 'tReaj') reCarga();
   if(on && on.id === 'tMora') moCarga();
   if(on && on.id === 'tGar') gaCarga();
