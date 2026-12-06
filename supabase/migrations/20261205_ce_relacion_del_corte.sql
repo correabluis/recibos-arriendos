@@ -1,0 +1,5 @@
+-- 2026-12-05 (Luis, opción 1): el comprobante de egreso de un corte lleva la relación completa del corte, ítem por ítem.
+-- Aplicada en Supabase como «ce_relacion_del_corte»: tesoreria.fn_datos_egreso agrega a cada línea de tipo corte_obra
+-- el objeto «corte» (contrato, objeto, número, fecha, corte anterior, totales de privado.fn_total_version, % de garantía,
+-- fecha y hora del ACEPTO del contratista, acumulado del contrato, valor del contrato e ítems con cantidad, valor unitario y valor).
+-- El PDF (función comprobante-ce, v10) lo pinta como anexo «Relación del corte» después de la hoja del comprobante.

@@ -1,5 +1,6 @@
 // Generador del PDF del comprobante de egreso (CE). Solo código: los datos
 // llegan en el JSON de tesoreria.fn_datos_egreso(id).
+// 2026-12-05: anexo «Relación del corte» ítem por ítem en los pagos de cortes de obra (opción 1 de Luis).
 import { PDFDocument, StandardFonts, rgb, degrees, PDFFont, PDFPage } from "npm:pdf-lib@1.17.1";
 
 const MM = 72 / 25.4;
@@ -260,6 +261,7 @@ export async function generarPdfEgreso(d: J, logo?: { bytes: Uint8Array; mime: s
     const det = partir(String(l.detalle || ""), R, 7.5, W - 2 * M - 10 * MM).slice(0, 2);
     det.forEach((f, i) => txt(f, cx[0] + 3 * MM, y - i * 3.4 * MM, R, 7.5, GRIS));
     y -= det.length * 3.4 * MM;
+    if (l.corte) { txt(`Relación completa del corte N.º ${l.corte.numero} (${(l.corte.items || []).length} ítem(s)) en el anexo «Relación del corte», a continuación.`, cx[0] + 3 * MM, y, R, 7.5, VERDE); y -= 3.4 * MM; }
     // Anticipo de obra descontado de este corte (pedido de Luis 2026-12-05): explica por qué «Este pago» es menor que el valor
     if (Number(l.anticipo || 0) > 0) {
       txt("Menos el anticipo de obra ya girado, que se descuenta de este corte", cx[0] + 3 * MM, y, B, 7.5);
@@ -351,5 +353,97 @@ export async function generarPdfEgreso(d: J, logo?: { bytes: Uint8Array; mime: s
     txt(`ANULADO el ${tsBogota(d.anulado_en)} (hora Colombia).`, M, M + 8 * MM, B, 9, ROJO);
     partir(`Motivo: ${d.motivo_anulacion || ""}`, R, 9, W - 2 * M).forEach((f, i) => txt(f, M, M + 3.5 * MM - i * 4.2 * MM, R, 9, ROJO));
   }
+  const conCorte = lineas.filter((l) => l.corte);
+  if (conCorte.length) anexoCortes(pdf, d, conCorte, R, B);
   return await pdf.save();
+}
+
+// Anexo «Relación del corte» (Luis 2026-12-05, opción 1): ítem por ítem, aunque ocupe varias páginas,
+// con la liquidación hasta el neto pagado. Va después de la hoja del comprobante (las firmas no se mueven).
+function anexoCortes(pdf: PDFDocument, d: J, lineas: J[], R: PDFFont, B: PDFFont) {
+  const W = 612, H = 792, M = 18 * MM;
+  let page: PDFPage;
+  let y = H - M;
+  const txt = (s: string, x: number, yy: number, f: PDFFont, size: number, color = TINTA) => page.drawText(s, { x, y: yy, font: f, size, color });
+  const der = (s: string, x: number, yy: number, f: PDFFont, size: number, color = TINTA) => page.drawText(s, { x: x - f.widthOfTextAtSize(s, size), y: yy, font: f, size, color });
+  const cant = (n: number | string) => { const v = Number(n || 0); return Number.isInteger(v) ? puntos(v) : v.toLocaleString("es-CO", { maximumFractionDigits: 3 }); };
+  const pct = (n: number | string) => Number(n || 0).toLocaleString("es-CO", { maximumFractionDigits: 2 });
+  const nueva = () => {
+    page = pdf.addPage([W, H]); y = H - M;
+    if (d.estado === "anulado") {
+      const t = "ANULADO", size = 110, w = B.widthOfTextAtSize(t, size), a = 35 * Math.PI / 180;
+      page.drawText(t, { x: W / 2 - (w / 2) * Math.cos(a), y: H / 2 - (w / 2) * Math.sin(a), size, font: B, color: rgb(0.75, 0.1, 0.1), opacity: 0.25, rotate: degrees(35) });
+    }
+    txt("RELACIÓN DEL CORTE", M, y, B, 13);
+    der(`Anexo del ${d.codigo}`, W - M, y, B, 11);
+    y -= 5 * MM;
+    txt(`${d.titular.nombre} · pagado a ${d.beneficiario.nombre} (${doc(d.beneficiario)})`, M, y, R, 8.5, GRIS);
+    y -= 3 * MM;
+    page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 1, color: TINTA });
+    y -= 7 * MM;
+  };
+  const cx = { item: M, desc: M + 12 * MM, und: M + 96 * MM, cant: M + 106 * MM, vu: M + 140 * MM, val: W - M };
+  const enc = () => {
+    page.drawRectangle({ x: M, y: y - 2 * MM, width: W - 2 * M, height: 7 * MM, color: VERDE });
+    const yy = y + 0.3 * MM;
+    txt("ÍTEM", cx.item + 1.5 * MM, yy, B, 7.5, BLANCO); txt("DESCRIPCIÓN", cx.desc, yy, B, 7.5, BLANCO); txt("UND", cx.und, yy, B, 7.5, BLANCO);
+    der("CANTIDAD", cx.cant + 18 * MM, yy, B, 7.5, BLANCO); der("V. UNITARIO", cx.vu + 10 * MM, yy, B, 7.5, BLANCO); der("VALOR", cx.val - 1.5 * MM, yy, B, 7.5, BLANCO);
+    y -= 8 * MM;
+  };
+  nueva();
+  for (const l of lineas) {
+    const c = l.corte, t = c.tot || {};
+    if (y < 70 * MM) nueva();
+    const campos: [string, string][] = [
+      ["Contrato:", `${c.contrato} · ${c.objeto || ""}`],
+      ["Corte:", `N.º ${c.numero}${c.version > 1 ? ` (versión ${c.version})` : ""} · cuenta de cobro ${l.numero}`],
+      ["Período:", c.anterior ? `del ${fechaLarga(c.anterior)} (corte anterior) al ${fechaLarga(c.fecha)}` : `hasta el ${fechaLarga(c.fecha)} (primer corte)`],
+    ];
+    if (c.acepto) campos.push(["Aceptado por:", `${d.beneficiario.nombre}, botón ACEPTO por WhatsApp el ${tsBogota(c.acepto)} (hora Colombia)`]);
+    for (const [et, val] of campos) {
+      txt(et, M, y, B, 9);
+      const fs = partir(val, R, 9, W - 2 * M - 30 * MM);
+      fs.forEach((f, i) => txt(f, M + 30 * MM, y - i * 4.3 * MM, R, 9));
+      y -= fs.length * 4.3 * MM + 1.2 * MM;
+    }
+    y -= 3 * MM;
+    enc();
+    (c.items || []).forEach((it: J, n: number) => {
+      const ds = partir(String(it.descripcion || ""), R, 8.5, cx.und - cx.desc - 3 * MM);
+      const h = ds.length * 3.9 * MM + 2 * MM;
+      if (y - h < 25 * MM) { nueva(); enc(); }
+      if (n % 2 === 1) page.drawRectangle({ x: M, y: y - h + 3.2 * MM, width: W - 2 * M, height: h, color: rgb(0.95, 0.97, 0.96) });
+      txt(String(it.item ?? ""), cx.item + 1.5 * MM, y, R, 8.5);
+      ds.forEach((f, i) => txt(f, cx.desc, y - i * 3.9 * MM, R, 8.5));
+      txt(String(it.unidad || ""), cx.und, y, R, 8.5);
+      der(cant(it.cantidad), cx.cant + 18 * MM, y, R, 8.5);
+      der(cop(it.vu), cx.vu + 10 * MM, y, R, 8.5);
+      der(cop(it.valor), cx.val - 1.5 * MM, y, B, 8.5);
+      y -= h;
+    });
+    page.drawLine({ start: { x: M, y: y + 2 * MM }, end: { x: W - M, y: y + 2 * MM }, thickness: 0.6, color: TINTA });
+    y -= 4 * MM;
+    if (y < 60 * MM) nueva();
+    const tot = (et: string, val: string, bold = false) => { txt(et, cx.und - 40 * MM, y, bold ? B : R, bold ? 9.5 : 9); der(val, cx.val - 1.5 * MM, y, bold ? B : R, bold ? 9.5 : 9); y -= 5 * MM; };
+    if (t.forma_precio === "aiu") {
+      tot("Costo directo", cop(t.directo));
+      tot("Administración, imprevistos y utilidad", cop(Number(t.administracion) + Number(t.imprevistos) + Number(t.utilidad)));
+      tot("IVA sobre la utilidad", cop(t.iva));
+    } else if (t.forma_precio === "mas_iva") { tot("Valor antes de IVA", cop(t.subtotal)); tot("IVA", cop(t.iva)); }
+    tot("Valor del corte", cop(t.total ?? l.neto));
+    if (Number(t.garantia || 0)) tot(`Retención de garantía (${pct(c.pct_garantia)} %)`, cop(-t.garantia));
+    if (Number(l.retencion || 0)) tot(`Retención en la fuente${l.retencion_concepto ? ` (${l.retencion_concepto})` : ""}`, cop(-l.retencion));
+    if (Number(l.anticipo || 0)) tot("Descuento del anticipo de obra", cop(-l.anticipo));
+    if (Number(l.pagado_antes || 0)) tot("Pagado antes", cop(-l.pagado_antes));
+    tot(`Pagado con el ${d.codigo}`, cop(l.valor), true);
+    y -= 2 * MM;
+    const acum = `Acumulado del contrato con este corte: ${cop(c.acumulado)} de ${cop(c.valor_contrato)}` +
+      (Number(c.valor_contrato) > 0 ? ` (${pct(100 * Number(c.acumulado) / Number(c.valor_contrato))} %)` : "") + ".";
+    for (const f of partir(acum, R, 8, W - 2 * M)) { txt(f, M, y, R, 8, GRIS); y -= 3.6 * MM; }
+    y -= 6 * MM;
+  }
+  // Numeración propia del anexo: después pueden venir los soportes del pago (unirSoportes)
+  const anexo = pdf.getPages().slice(1), n0 = anexo.length;
+  anexo.forEach((p, i) => { const t = `${d.codigo} · relación del corte, hoja ${i + 1} de ${n0}`;
+    p.drawText(t, { x: W - M - R.widthOfTextAtSize(t, 7), y: 8 * MM, size: 7, font: R, color: GRIS }); });
 }
