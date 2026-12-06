@@ -5,6 +5,8 @@
 --   * public.pg_garantias_lista(p)       : contratos vigentes con sus garantías, codeudores y saldo de depósitos
 --   * public.pg_garantia_registrar(p)    : nueva garantía (solo admin). Se corrige anulando y registrando otra.
 --   * public.pg_garantia_movimiento(p)   : depósito recibido, aplicado a un cobro o devuelto (solo admin)
+--       Fuente única: el depósito recibido se enlaza al comprobante de ingreso (concepto «deposito») donde ya se registró
+--       la plata; solo los depósitos recibidos antes del sistema se registran sin comprobante, con explicación.
 --   * public.pg_garantia_anular(p)       : anula una garantía o un movimiento con motivo (solo admin)
 -- Los codeudores se leen de arriendos.contrato_parte (fuente única): aquí no se registran.
 -- =====================================================================
@@ -42,8 +44,10 @@ begin
             'emisor', t.nombre_mostrar, 'documento_drive_id', g.documento_drive_id, 'observacion', g.observacion,
             'situacion', v.situacion, 'saldo', v.saldo_deposito,
             'movimientos', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'fecha', m.fecha, 'tipo', m.tipo, 'valor', m.valor,
-                                       'periodo', cg.periodo, 'observacion', m.observacion) order by m.fecha, m.id)
+                                       'periodo', cg.periodo, 'observacion', m.observacion, 'comprobante', cp.tipo || '-' || cp.numero) order by m.fecha, m.id)
                                      from arriendos.garantia_movimiento m left join arriendos.cargo cg on cg.id = m.cargo_id
+                                     left join tesoreria.comprobante_linea cl on cl.id = m.comprobante_linea_id
+                                     left join tesoreria.comprobante cp on cp.id = cl.comprobante_id
                                     where m.garantia_id = g.id and m.anulado_en is null), '[]'::jsonb))
             order by g.fecha_desde desc)
           from arriendos.garantia g
@@ -53,7 +57,14 @@ begin
         -- Cobros pendientes, para aplicar un depósito (solo si el contrato tiene depósito)
         'pendientes', case when exists (select 1 from arriendos.garantia g where g.contrato_id = k.id and g.tipo = 'deposito_dinero' and g.anulado_en is null)
           then coalesce((select jsonb_agg(jsonb_build_object('cargo_id', a.cargo_id, 'tipo', a.tipo, 'periodo', a.periodo, 'pendiente', a.pendiente) order by a.periodo)
-                           from arriendos.v_antiguedad_cartera a where a.contrato_id = k.id and a.pendiente > 0), '[]'::jsonb) end) c
+                           from arriendos.v_antiguedad_cartera a where a.contrato_id = k.id and a.pendiente > 0), '[]'::jsonb) end,
+        -- Ingresos con concepto «deposito» de este contrato que aún no están enlazados a un depósito
+        'ingresos_deposito', coalesce((select jsonb_agg(jsonb_build_object('linea_id', l.id, 'comprobante', c.tipo || '-' || c.numero, 'fecha', c.fecha_pago, 'valor', l.valor_bruto) order by c.fecha_pago)
+                           from tesoreria.comprobante_linea l
+                           join tesoreria.comprobante c on c.id = l.comprobante_id and c.estado = 'emitido' and not c.es_prueba
+                           join tesoreria.concepto t on t.id = l.concepto_id and t.codigo = 'deposito'
+                          where l.contrato_id = k.id
+                            and not exists (select 1 from arriendos.garantia_movimiento m where m.comprobante_linea_id = l.id and m.anulado_en is null)), '[]'::jsonb)) c
       from arriendos.contrato k
       cross join lateral (select coalesce(privado.fn_arrendador_entidad(k.id, v_hoy), k.entidad_propia_id) as soc) s
       join maestros.entidad_propia e on e.id = s.soc
@@ -96,6 +107,8 @@ create or replace function public.pg_garantia_movimiento(p jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_g bigint := (p->>'garantia_id')::bigint; g record; v_id bigint; v_cargo bigint := nullif(p->>'cargo_id', '')::bigint;
         v_val bigint := nullif(regexp_replace(coalesce(p->>'valor', ''), '\D', '', 'g'), '')::bigint;
+        v_lin bigint := nullif(p->>'comprobante_linea_id', '')::bigint; v_obs text := nullif(trim(p->>'observacion'), '');
+        v_fecha date := coalesce(nullif(p->>'fecha', '')::date, (now() at time zone 'America/Bogota')::date); l record;
 begin
   if privado.fn_rol_actual() is distinct from 'admin' then
     raise exception 'Solo el administrador registra movimientos de depósito' using errcode = 'insufficient_privilege';
@@ -104,6 +117,27 @@ begin
   if g is null then raise exception 'No existe la garantía %', v_g; end if;
   if not privado.fn_sociedad_permitida(g.entidad_propia_id) then
     raise exception 'No tiene acceso a esa sociedad' using errcode = 'insufficient_privilege';
+  end if;
+  if p->>'tipo' = 'recibido' then
+    if v_lin is not null then
+      -- Fuente única: el valor y la fecha salen del comprobante de ingreso
+      select l2.valor_bruto, c.fecha_pago, l2.contrato_id, t.codigo, c.estado, c.es_prueba into l
+        from tesoreria.comprobante_linea l2 join tesoreria.comprobante c on c.id = l2.comprobante_id join tesoreria.concepto t on t.id = l2.concepto_id
+       where l2.id = v_lin;
+      if l is null or l.codigo <> 'deposito' or l.estado <> 'emitido' or l.es_prueba or l.contrato_id is distinct from g.contrato_id then
+        raise exception 'Escoja un ingreso emitido con concepto Depósito de este contrato';
+      end if;
+      if exists (select 1 from arriendos.garantia_movimiento m where m.comprobante_linea_id = v_lin and m.anulado_en is null) then
+        raise exception 'Ese ingreso ya está enlazado a un depósito';
+      end if;
+      v_val := l.valor_bruto; v_fecha := l.fecha_pago;
+    elsif coalesce((p->>'historico')::boolean, false) then
+      if coalesce(length(v_obs), 0) < 10 then raise exception 'Explique cuándo y cómo se recibió el depósito (antes de usar el sistema)'; end if;
+    else
+      raise exception 'Registre primero el ingreso con concepto Depósito y escójalo aquí (o marque que se recibió antes de usar el sistema)';
+    end if;
+  elsif p->>'tipo' = 'devuelto' and coalesce(length(v_obs), 0) < 5 then
+    raise exception 'Escriba cómo se devolvió (transferencia, cheque, comprobante de egreso)';
   end if;
   if coalesce(v_val, 0) <= 0 then raise exception 'Escriba el valor'; end if;
   if p->>'tipo' = 'aplicado' then
@@ -117,8 +151,8 @@ begin
   else
     v_cargo := null;
   end if;
-  insert into arriendos.garantia_movimiento (garantia_id, fecha, tipo, valor, cargo_id, observacion)
-  values (v_g, coalesce(nullif(p->>'fecha', '')::date, (now() at time zone 'America/Bogota')::date), p->>'tipo', v_val, v_cargo, nullif(trim(p->>'observacion'), ''))
+  insert into arriendos.garantia_movimiento (garantia_id, fecha, tipo, valor, cargo_id, comprobante_linea_id, observacion)
+  values (v_g, v_fecha, p->>'tipo', v_val, v_cargo, case when p->>'tipo' = 'recibido' then v_lin end, v_obs)
   returning id into v_id;
   return jsonb_build_object('movimiento_id', v_id,
                             'saldo', (select saldo_deposito from arriendos.v_garantia_saldo where garantia_id = v_g));

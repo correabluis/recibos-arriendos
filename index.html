@@ -870,6 +870,7 @@
   <h2 id="gmT">Depósito</h2>
   <div class="muted" id="gmS"></div>
   <div id="gmCarW"><label for="gmCar">Cobro al que se aplica</label><select id="gmCar"></select></div>
+  <div id="gmLinW"><label for="gmLin">Ingreso donde entró la plata</label><select id="gmLin"></select></div>
   <div id="gmValW"><label for="gmVal">Valor</label><input id="gmVal" inputmode="numeric" autocomplete="off"></div>
   <div id="gmFecW"><label for="gmFec">Fecha</label><input id="gmFec" type="date"></div>
   <label for="gmObs" id="gmObsL">Observación</label><textarea id="gmObs" rows="2"></textarea>
@@ -4734,7 +4735,7 @@ function gaTarjeta(c, puede){
   const gs = c.garantias.map(g => {
     const [cls, txt] = GA_SIT[g.situacion] || ['ok', g.situacion];
     const esDep = g.tipo === 'deposito_dinero';
-    const movs = (g.movimientos||[]).map(m => `<tr><td>${fecha(m.fecha)}</td><td>${m.tipo === 'recibido' ? 'Recibido' : m.tipo === 'aplicado' ? 'Aplicado a ' + esc(fCorta(m.periodo).replace(/^\d+ /,'')) : 'Devuelto'}</td>
+    const movs = (g.movimientos||[]).map(m => `<tr><td>${fecha(m.fecha)}</td><td>${m.tipo === 'recibido' ? 'Recibido' + (m.comprobante ? ' · ' + esc(m.comprobante) : ' (antes del sistema)') : m.tipo === 'aplicado' ? 'Aplicado a ' + esc(fCorta(m.periodo).replace(/^\d+ /,'')) : 'Devuelto'}</td>
       <td class="r ${m.tipo === 'recibido' ? '' : 'debe'}">${m.tipo === 'recibido' ? '' : '−'}${fmt(m.valor)}</td>${puede ? `<td class="r"><button class="link" data-ga="anularM" data-k="${c.contrato_id}" data-g="${g.id}" data-m="${m.id}" style="font-size:12px">Anular</button></td>` : ''}</tr>`).join('');
     return `<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px">
       <div class="t" style="display:flex;justify-content:space-between;gap:8px"><div><b>${GA_TIPO[g.tipo]||esc(g.tipo)}</b>${g.numero ? ' · N.º ' + esc(g.numero) : ''}
@@ -4777,7 +4778,7 @@ function gaTipoCambia(){
   $('gnValL').textContent = t === 'poliza' ? 'Valor asegurado' : t === 'deposito_dinero' ? 'Valor pactado del depósito' : 'Valor';
   $('gnHastaL').textContent = t === 'poliza' ? 'Vence (obligatoria)' : 'Vence (si aplica)';
   $('gnAv').innerHTML = t === 'deposito_dinero' && c?.vivienda ? '<div class="reAv b">En vivienda no se puede exigir depósito en dinero (Ley 820 de 2003, art. 16). El sistema no lo deja registrar.</div>'
-    : t === 'deposito_dinero' ? '<div class="reAv i">Aquí queda el valor pactado. Cuando llegue la plata, regístrela con «Recibido» en la tarjeta del contrato.</div>' : '';
+    : t === 'deposito_dinero' ? '<div class="reAv i">Aquí queda el valor pactado. Cuando llegue la plata, regístrela en «Registrar ingreso» con concepto Depósito y luego enlácela con «Recibido» en la tarjeta del contrato.</div>' : '';
 }
 $('gnTipo').onchange = gaTipoCambia; $('gnK').onchange = gaTipoCambia;
 $('gnVal').addEventListener('input', e => { const n = num(e.target.value); e.target.value = n ? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
@@ -4804,6 +4805,11 @@ function gaAccion(acc, kId, gId, mId){
   const anula = acc === 'anularG' || acc === 'anularM';
   $('gmT').textContent = { recibido:'Depósito recibido', aplicado:'Aplicar depósito a un cobro', devuelto:'Devolver depósito', anularG:'Anular garantía', anularM:'Anular movimiento' }[acc];
   $('gmS').innerHTML = `${esc(c.contrato)} · ${esc(c.arrendatario||'')}<br>${GA_TIPO[g.tipo]}${g.tipo === 'deposito_dinero' ? ' · saldo ' + fmt(g.saldo) : ''}`;
+  const ings = c.ingresos_deposito || [];
+  $('gmLin').innerHTML = ings.map(x => `<option value="${x.linea_id}" data-v="${x.valor}">${esc(x.comprobante)} · ${fecha(x.fecha)} · ${fmt(x.valor)}</option>`).join('')
+    + '<option value="hist">Se recibió antes de usar el sistema (sin comprobante)</option>';
+  $('gmLin').value = ings.length ? String(ings[0].linea_id) : 'hist';
+  show($('gmLinW'), acc === 'recibido');
   show($('gmCarW'), acc === 'aplicado'); show($('gmValW'), !anula); show($('gmFecW'), !anula);
   $('gmCar').innerHTML = (c.pendientes||[]).map(x => `<option value="${x.cargo_id}" data-p="${x.pendiente}">${x.tipo === 'canon' ? 'Canon' : x.tipo === 'ajuste_migracion' ? 'Saldo anterior' : esc(x.tipo)} ${esc(fCorta(x.periodo).replace(/^\d+ /,''))} · pendiente ${fmt(x.pendiente)}</option>`).join('');
   const sug = acc === 'recibido' ? Number(g.valor||0) - Number(g.saldo||0) : acc === 'devuelto' ? Number(g.saldo||0) : acc === 'aplicado' ? Math.min(Number(g.saldo||0), Number((c.pendientes||[])[0]?.pendiente||0)) : 0;
@@ -4814,13 +4820,25 @@ function gaAccion(acc, kId, gId, mId){
   $('gmSi').textContent = anula ? 'Anular' : 'Guardar';
   $('gmSi').style.background = anula ? 'var(--bad)' : '';
   $('gmAv').innerHTML = acc === 'aplicado' ? '<div class="reAv i">El valor se descuenta del depósito y queda como abono al cobro escogido en la cuenta del arrendatario.</div>'
-    : acc === 'recibido' ? '<div class="reAv w">Registre aquí solo el depósito. Si la plata entró a una cuenta de la empresa, el ingreso también va en Registrar ingreso.</div>'
+    : acc === 'recibido' ? '' : acc === 'devuelto' ? '<div class="reAv i">Escriba en la observación cómo se devolvió (transferencia, cheque o comprobante de egreso).</div>'
     : acc === 'anularG' ? '<div class="reAv i">Para corregir una garantía se anula y se registra otra. No se borra nada.</div>' : '';
   if(acc === 'aplicado' && !(c.pendientes||[]).length) $('gmAv').innerHTML = '<div class="reAv w">Este contrato no tiene cobros pendientes.</div>';
+  if(acc === 'recibido') gaLinCambia();
   msg($('gmMsg'), '');
   show($('mGaM'), true);
 }
 $('gmVal').addEventListener('input', e => { const n = num(e.target.value); e.target.value = n ? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
+// Fuente única: el depósito que entra hoy se registra en «Registrar ingreso» (concepto Depósito) y aquí solo se enlaza;
+// sin comprobante solo los depósitos recibidos antes de usar el sistema, con explicación.
+function gaLinCambia(){
+  const h = $('gmLin').value === 'hist', o = $('gmLin').selectedOptions[0];
+  show($('gmValW'), h); show($('gmFecW'), h);
+  if(!h) $('gmVal').value = Number(o.dataset.v).toLocaleString('es-CO').replace(/,/g,'.');
+  $('gmObsL').textContent = h ? 'Explique cuándo y cómo se recibió (obligatorio)' : 'Observación';
+  $('gmAv').innerHTML = h ? '<div class="reAv w">Solo para depósitos recibidos antes de usar el sistema. Uno que llegue ahora se registra primero en «Registrar ingreso» con concepto Depósito y luego se escoge aquí, para no digitarlo dos veces.</div>'
+    : '<div class="reAv i">El valor y la fecha salen del comprobante de ingreso. El depósito queda como plata que se le debe al arrendatario, no como canon.</div>';
+}
+$('gmLin').onchange = gaLinCambia;
 $('gmNo').onclick = () => show($('mGaM'), false);
 $('gmSi').onclick = async () => {
   const { acc, c, g, mId } = GA.mov || {}; if(!g) return;
@@ -4832,9 +4850,13 @@ $('gmSi').onclick = async () => {
     r = await sb.rpc('pg_garantia_anular', { p: acc === 'anularG' ? { garantia_id:g.id, motivo } : { movimiento_id:mId, motivo } });
   } else {
     const valor = num($('gmVal').value);
+    const lin = acc === 'recibido' && $('gmLin').value !== 'hist' ? Number($('gmLin').value) : null;
+    const hist = acc === 'recibido' && !lin;
+    if(hist && $('gmObs').value.trim().length < 10){ $('gmSi').disabled = false; return msg($('gmMsg'), 'Explique cuándo y cómo se recibió el depósito.'); }
+    if(acc === 'devuelto' && $('gmObs').value.trim().length < 5){ $('gmSi').disabled = false; return msg($('gmMsg'), 'Escriba cómo se devolvió.'); }
     if(!valor){ $('gmSi').disabled = false; return msg($('gmMsg'), 'Escriba el valor.'); }
     if(acc !== 'recibido' && valor > Number(g.saldo)){ $('gmSi').disabled = false; return msg($('gmMsg'), `El depósito solo tiene ${fmt(g.saldo)}.`); }
-    r = await sb.rpc('pg_garantia_movimiento', { p:{ garantia_id:g.id, tipo:acc, valor, fecha:$('gmFec').value, cargo_id: acc === 'aplicado' ? $('gmCar').value : null, observacion:$('gmObs').value.trim() } });
+    r = await sb.rpc('pg_garantia_movimiento', { p:{ garantia_id:g.id, tipo:acc, valor, fecha:$('gmFec').value, cargo_id: acc === 'aplicado' ? $('gmCar').value : null, comprobante_linea_id:lin, historico:hist, observacion:$('gmObs').value.trim() } });
   }
   $('gmSi').disabled = false;
   if(r.error) return msg($('gmMsg'), limpiaErr(r.error));
