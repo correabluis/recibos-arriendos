@@ -428,6 +428,42 @@
   .iniR .dc b{font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
   .iniR .chip{font-size:10.5px;padding:1px 6px;border-radius:10px;background:var(--brand2);color:var(--brandtx);margin-left:4px;font-weight:600}
   @media (max-width:560px){.iniFl{height:170px;gap:2px}.iniFl .lb{font-size:9.5px}.iniR .t b{white-space:normal}.iniR .v{font-size:13px}.iniDh{grid-template-columns:1fr 1fr}.iniDh>div:last-child{grid-column:1/-1}}
+  /* Colores de las gráficas de Inicio (paleta validada para daltonismo, claro y oscuro) */
+  :root{--c-ing:#257de0;--c-noi:#00b894;--c-gas:#f47230;--c-inv:#6a4ce2;--c-nog:#f2a600;--c-otr:#a7b0ac}
+  @media (prefers-color-scheme: dark){:root{--c-ing:#338ced;--c-noi:#00a888;--c-gas:#e76624;--c-inv:#9887ef;--c-nog:#d28e05;--c-otr:#5d6863}}
+  .iniFl .st{gap:2px;background:transparent;border-radius:4px 4px 0 0}
+  .iniFl .st i:last-child{border-radius:4px 4px 0 0}
+  /* Tablero del periodo */
+  #inTab{margin-top:14px}
+  .tbN{font-size:11.5px;margin:2px 0 8px}
+  .tbK{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 4px}
+  .tbK>div{border:1px solid var(--line);border-radius:10px;padding:13px 15px;min-width:0;display:flex;flex-direction:column;gap:3px}
+  .tbK .l{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:6px}
+  .tbK .l i{width:9px;height:9px;border-radius:2px;display:inline-block}
+  .tbK .v{font-size:clamp(20px,1.9vw,26px);font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tbK .v small{font-size:.55em;font-weight:500;color:var(--muted);margin-left:3px}
+  .tbK .s{font-size:12.5px;color:var(--muted);line-height:1.35}
+  .tbK .d{font-weight:600;font-variant-numeric:tabular-nums}.tbK .d.bien{color:var(--brandtx)}.tbK .d.mal{color:var(--bad)}.tbK .d.neu{color:var(--ink)}
+  .tbG{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+  .tbG h3{margin:0 0 4px}
+  .tbRw{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr) auto;align-items:center;gap:4px 10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+  .tbRw:last-child{border-bottom:0}
+  .tbRw .n{min-width:0;line-height:1.25}.tbRw .n b{font-weight:600;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+  .tbRw .n small{display:block;color:var(--muted);font-size:11.5px}
+  .tbRw .v{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;color:var(--ink)}
+  .tbRw .v small{display:block;font-weight:500;color:var(--muted);font-size:11px}
+  .tbBar{height:14px;display:flex;align-items:center}
+  .tbBar i{display:block;height:100%;border-radius:0 4px 4px 0;min-width:2px}
+  .tbDv{height:14px;display:grid;grid-template-columns:1fr 1fr;position:relative}
+  .tbDv::after{content:'';position:absolute;left:50%;top:-4px;bottom:-4px;width:1px;background:var(--muted);opacity:.6}
+  .tbDv span{display:flex;align-items:center}.tbDv span:first-child{justify-content:flex-end}
+  .tbDv i{display:block;height:100%;min-width:2px}
+  .tbDv .neg i{background:var(--c-gas);border-radius:4px 0 0 4px}.tbDv .pos i{background:var(--c-ing);border-radius:0 4px 4px 0}
+  .tbRw .vn{color:var(--bad)}
+  .tbMas{margin-top:8px}
+  @media (max-width:760px){.tbG{grid-template-columns:1fr}.tbK{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:560px){.tbK{grid-template-columns:1fr;gap:8px}.tbK>div{padding:11px 12px}.tbK .v{font-size:22px}
+    .tbRw{grid-template-columns:minmax(0,1fr) auto}.tbRw .tbBar,.tbRw .tbDv{grid-column:1/-1;grid-row:2}}
   .iniP{display:flex;flex-direction:column}
   .iniP button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line)}
   .iniP button:last-child{border-bottom:0}
@@ -624,6 +660,19 @@
           </div>
           <div class="iniBox"><h3>Pendientes</h3><div id="inPend"></div></div>
         </div>
+      </div>
+      <!-- Tablero (2026-12-07, SQL 0071): mismo periodo, vista y empresa de la gráfica; solo administrador; se oculta si la función no existe -->
+      <div class="card hide" id="inTab">
+        <div class="tbH"><div><h2 style="margin:0">Tablero del periodo</h2><div class="muted" id="tbSub"></div></div></div>
+        <div id="tbMsg"></div>
+        <div class="tbK" id="tbK"></div>
+        <div class="tbG">
+          <div class="iniBox"><h3>Gastos por tipo</h3><div class="iniLg" id="tbTipL"></div><div id="tbTip"></div></div>
+          <div class="iniBox"><h3>Resultado por inmueble</h3><div class="muted tbN">Ingresos menos gastos de cada inmueble. Obra e inversión aparte.</div><div id="tbInm"></div></div>
+          <div class="iniBox"><h3 id="tbTiT">Principales arrendatarios</h3><div id="tbTi"></div></div>
+          <div class="iniBox"><h3 id="tbTeT">Principales proveedores</h3><div id="tbTe"></div></div>
+        </div>
+        <div class="muted tbN" id="tbPie"></div>
       </div>
     </div>
 
@@ -5356,7 +5405,7 @@ let IF = { d:null, vista:(store.getItem('ini_vista') === 'causado' ? 'causado' :
 // Rango escogido (atajo del catálogo 'rango_inicio' o desde/hasta); sin escoger, el defecto de la base (parámetro inicio_meses_defecto)
 const ifRango = () => { try { const r = JSON.parse(store.getItem('ini_rango') || 'null'); return r && (r.atajo || r.desde) ? r : {}; } catch(e){ return {}; } };
 const IF_ING = ['ingreso','no_ingreso'], IF_EGR = ['gasto','inversion','no_gasto'];
-const IF_COL = { ingreso:'var(--ing)', no_ingreso:'color-mix(in srgb,var(--ing) 35%,var(--card))', gasto:'var(--egr)', inversion:'#d9822b', no_gasto:'color-mix(in srgb,var(--muted) 55%,var(--card))' };
+const IF_COL = { ingreso:'var(--c-ing)', no_ingreso:'var(--c-noi)', gasto:'var(--c-gas)', inversion:'var(--c-inv)', no_gasto:'var(--c-nog)' };
 const ifSuma = (o, ks) => ks.reduce((a, k) => a + (Number(o?.[k]) || 0), 0);
 const ifNom = c => (IF.d?.clases || []).find(x => x.codigo === c)?.nombre || c;
 const ifMesTxt = m => { const [y, mm] = String(m).split('-').map(Number); return `${MES_L[mm-1]} ${y}`; };
@@ -5376,7 +5425,7 @@ async function inFlujo(){
   if(!IF.d.ingresos) IF.lado = 'egr'; else if(!IF.d.egresos) IF.lado = 'ing';
   $('inSerieT').textContent = IF.d.ingresos && IF.d.egresos ? 'Ingresos y egresos por mes' : (IF.d.egresos ? 'Egresos por mes' : 'Ingresos por mes');
   show($('inSerieB'), true); show($('inVista'), true);
-  ifPinta(); return true;
+  ifPinta(); tbCarga(); return true;
 }
 function ifPinta(){
   const d = IF.d, v = IF.vista, M = d.meses, ult = d.mes_actual, varios = new Set(M.map(m => String(m.mes).slice(0,4))).size > 1;
@@ -5433,7 +5482,7 @@ async function ifDet(){
     if(r.error) return pon(`<p class="muted">${esc(limpiaErr(r.error))}</p>`);
     det = IF.cache[k] = r.data;
   }
-  const F = det.filas || [], cons = esConsolidado(), lim = IF.mas ? F.length : 12;
+  const F = det.filas || [], cons = esConsolidado(), lim = IF.mas ? F.length : (Number(IF.d.filas_detalle) || 12);
   if(!F.length) return pon(`<p class="muted" style="margin:6px 0">${IF.lado === 'ing' ? 'No hubo ingresos' : 'No hubo egresos'} en este mes.</p>`);
   pon(F.slice(0, lim).map(f => { const cl = Object.keys(f.clases || {}).sort((a, b) => f.clases[b] - f.clases[a]);
       return `<details class="iniR"><summary><span class="dot" style="background:${IF_COL[cl[0]] || 'var(--muted)'}" title="${esc(cl.map(ifNom).join(' · '))}"></span>
@@ -5463,7 +5512,7 @@ async function ifCambiaRango(r){
   IF.d = x.data; IF.cache = {}; IF.mas = false; IF.mes = null;
   const M = IF.d.meses;
   IF.mes = M[M.length > 1 && M[M.length-1].mes === IF.d.mes_actual ? M.length - 2 : M.length - 1].mes;
-  ifPintaRango(); ifPinta();
+  ifPintaRango(); ifPinta(); tbCarga();
 }
 $('inAtajo').onchange = () => { const v = $('inAtajo').value;
   if(v === 'otro'){ show($('inOtro'), true); $('inDesde').focus(); return; }
@@ -5473,7 +5522,79 @@ $('inVer').onclick = () => { const de = $('inDesde').value, ha = $('inHasta').va
   ifCambiaRango({ desde: de, hasta: ha }); };
 $('inVista').querySelectorAll('button').forEach(b => b.onclick = () => {
   if(!IF.d || IF.vista === b.dataset.v) return;
-  IF.vista = b.dataset.v; IF.mas = false; store.setItem('ini_vista', IF.vista); ifPinta(); });
+  IF.vista = b.dataset.v; IF.mas = false; store.setItem('ini_vista', IF.vista); ifPinta(); tbPinta(); });
+// ---------- Inicio (2026-12-07): tablero del periodo (pg_inicio_tablero, SQL 0071). Mismo rango, vista y empresa de la gráfica; solo administrador ----------
+let TB = { d:null, k:'', tok:0, masInm:false };
+async function tbCarga(){
+  const r = ifRango(), k = JSON.stringify([socActual(), r]);
+  if(TB.d && TB.k === k) return tbPinta();
+  const tok = ++TB.tok, x = await sb.rpc('pg_inicio_tablero', { p:{ sociedad: socActual(), ...r } });
+  if(tok !== TB.tok) return;
+  if(x.error || !x.data){ TB.d = null; return show($('inTab'), false); }   // sin 0071 o sin permiso: no se muestra
+  TB.d = x.data; TB.k = k; TB.masInm = false; tbPinta();
+}
+const tbFecha = f => { const [y, m, d] = String(f).split('-').map(Number); return `${d} de ${MES_L[m-1]} de ${y}`; };
+// Cambio contra el año anterior: flecha, porcentaje y si es bueno o malo (para gastos, subir es malo)
+function tbDelta(act, ant, subirEsBueno){
+  act = Number(act) || 0; ant = Number(ant) || 0;
+  if(!ant) return `<span class="s">${act ? 'Sin cifras del año anterior para comparar' : 'Sin movimiento'}</span>`;
+  const p = (act - ant) * 100 / Math.abs(ant), sube = p >= 0;
+  const cls = Math.abs(p) < 0.5 || subirEsBueno === null ? 'neu' : (sube === subirEsBueno ? 'bien' : 'mal');
+  const txt = Math.abs(p) >= 1000 ? Math.round(p / 100) / 10 + ' veces' : p.toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' %';
+  return `<span class="s"><span class="d ${cls}">${sube ? '▲' : '▼'} ${Math.abs(p) >= 1000 ? (act/ant).toLocaleString('es-CO',{maximumFractionDigits:1}) + ' veces' : txt.replace('-', '')}</span> frente a ${fmtIn(ant)} hace un año</span>`;
+}
+function tbPinta(){
+  const d = TB.d; if(!d || !IF.d) return;
+  const v = IF.vista, K = d.kpi?.[v] || {}, A = K.act || {}, P = K.ant || {}, cons = esConsolidado();
+  const ing = Number(A.ingreso) || 0, gas = Number(A.gasto) || 0, inv = Number(A.inversion) || 0, res = ing - gas;
+  const ingA = Number(P.ingreso) || 0, gasA = Number(P.gasto) || 0, resA = ingA - gasA;
+  const caja = v === 'caja';
+  $('tbSub').textContent = `Del ${tbFecha(d.desde)} al ${tbFecha(d.fin)} · ${caja ? 'cobrado y pagado' : 'facturado y causado'} · comparado con el mismo periodo del año anterior` + (cons ? ' · todas las empresas' : '');
+  const tile = (l, col, val, sub) => `<div><span class="l">${col ? `<i style="background:${col}"></i>` : ''}${l}</span><span class="v">${val}</span>${sub}</div>`;
+  const mg = ing ? (res * 100 / ing).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' %' : '–';
+  $('tbK').innerHTML =
+      tile(caja ? 'Ingresos cobrados' : 'Ingresos causados', IF_COL.ingreso, fmtV(ing), tbDelta(ing, ingA, true))
+    + tile(caja ? 'Gastos pagados' : 'Gastos causados', IF_COL.gasto, fmtV(gas), tbDelta(gas, gasA, false))
+    + tile('Resultado operativo', '', `<span class="${res < 0 ? 'bad' : ''}">${fmtV(res)}</span>`, `<span class="s">Margen <b style="color:var(--ink)">${mg}</b> de los ingresos</span>` + tbDelta(res, resA, true))
+    + tile(esc(ifNom('inversion')), IF_COL.inversion, fmtV(inv), tbDelta(inv, Number(P.inversion) || 0, null));
+  // Gastos por tipo (gasto e inversión); el último renglón sin nombre es «Otros»
+  const otr = esc(d.textos?.otros_tipos || '–');
+  const T = d.tipos?.[v] || [], mT = Math.max(1, ...T.map(t => Number(t.valor) || 0)), sT = T.reduce((a, t) => a + (Number(t.valor) || 0), 0);
+  const cls = [...new Set(T.filter(t => t.clase).map(t => t.clase))];
+  $('tbTipL').innerHTML = cls.map(c => `<span><i style="background:${IF_COL[c]}"></i>${esc(ifNom(c))}</span>`).join('') + (T.some(t => !t.nombre) ? `<span><i style="background:var(--c-otr)"></i>${otr}</span>` : '');
+  $('tbTip').innerHTML = T.length ? T.map(t => { const val = Number(t.valor) || 0;
+      return `<div class="tbRw" title="${(t.nombre ? esc(t.nombre) : otr)}: ${fmt(val)} · ${t.n} documento${t.n == 1 ? '' : 's'}"><span class="n"><b>${(t.nombre ? esc(t.nombre) : otr)}</b><small>${t.n} documento${t.n == 1 ? '' : 's'}</small></span>
+        <span class="tbBar"><i style="width:${val * 100 / mT}%;background:${t.clase ? IF_COL[t.clase] : 'var(--c-otr)'}"></i></span>
+        <span class="v">${fmtIn(val)}<small>${sT ? Math.round(val * 100 / sT) : 0} %</small></span></div>`; }).join('')
+    : '<p class="muted">Sin gastos en el periodo.</p>';
+  // Resultado por inmueble: barras divergentes desde cero (azul gana, naranja pierde)
+  // Lo que no tiene inmueble (gastos generales) va al final y no cambia la escala de los inmuebles
+  const I0 = (d.inmuebles?.[v] || []).filter(x => Number(x.ingreso) || Number(x.gasto) || Number(x.inversion));
+  const I = [...I0.filter(x => x.codigo), ...I0.filter(x => !x.codigo)];
+  const mI = Math.max(1, ...I.filter(x => x.codigo).map(x => Math.abs(Number(x.resultado) || 0))), limI = TB.masInm ? I.length : (Number(d.filas_inmuebles) || 10), tx = d.textos || {};
+  $('tbInm').innerHTML = I.length ? I.slice(0, limI).map(x => { const r = Number(x.resultado) || 0, w = Math.min(100, Math.abs(r) * 100 / mI);
+      const nom = x.codigo ? `${esc(x.codigo)} · ${esc(x.nombre || '')}` : esc(tx.sin_inmueble || '–');
+      const det = [x.adquirido ? 'adquirido el ' + x.adquirido : '', 'ingresos ' + fmtIn(x.ingreso), 'gastos ' + fmtIn(x.gasto), Number(x.inversion) ? esc(ifNom('inversion')).toLowerCase() + ' ' + fmtIn(x.inversion) : ''].filter(Boolean).join(' · ');
+      return `<div class="tbRw" title="${nom}: ingresos ${fmt(x.ingreso)}, gastos ${fmt(x.gasto)}, resultado ${fmt(r)}${Number(x.inversion) ? ', obra e inversión ' + fmt(x.inversion) : ''}"><span class="n"><b>${nom}</b><small>${det}</small></span>
+        <span class="tbDv"><span class="neg">${r < 0 ? `<i style="width:${w}%"></i>` : ''}</span><span class="pos">${r > 0 ? `<i style="width:${w}%"></i>` : ''}</span></span>
+        <span class="v${r < 0 ? ' vn' : ''}">${r > 0 ? '+' : ''}${fmtIn(r)}</span></div>`; }).join('')
+      + (I.length > limI ? `<button class="link tbMas" type="button" id="tbMasI">Ver los ${I.length - limI} restantes</button>` : '')
+    : '<p class="muted">Sin movimientos asociados a inmuebles.</p>';
+  const mb = $('tbMasI'); if(mb) mb.onclick = () => { TB.masInm = true; tbPinta(); };
+  // Principales terceros: medidor = parte del total del lado
+  const ter = (lado, tot, col, el) => { const L = d.terceros?.[v]?.[lado] || [];
+    $(el).innerHTML = L.length ? L.map(t => { const val = Number(t.valor) || 0;
+        return `<div class="tbRw"><span class="n"><b>${esc(t.tercero)}${cons && t.sociedad ? `<span class="chip">${esc(t.sociedad)}</span>` : ''}</b><small>${t.n} documento${t.n == 1 ? '' : 's'}</small></span>
+          <span class="tbBar" title="${tot ? Math.round(val * 100 / tot) : 0} % del total"><i style="width:${tot ? Math.min(100, val * 100 / tot) : 0}%;background:${col}"></i></span>
+          <span class="v">${fmtIn(val)}<small>${tot ? Math.round(val * 100 / tot) : 0} %</small></span></div>`; }).join('')
+      : '<p class="muted">Sin movimientos en el periodo.</p>'; };
+  $('tbTiT').textContent = caja ? 'Quiénes más pagaron' : 'A quiénes más se facturó';
+  $('tbTeT').textContent = caja ? 'A quiénes más se pagó' : 'Quiénes más facturaron';
+  ter('ing', ing, IF_COL.ingreso, 'tbTi'); ter('egr', gas + inv, IF_COL.gasto, 'tbTe');
+  $('tbPie').textContent = 'Resultado operativo = ingresos menos gastos, sin obra e inversión ni lo que no es gasto (créditos, socios, impuestos declarados). No es la utilidad contable. '
+    + 'La comparación con el año anterior es tan completa como lo registrado de ese año en el sistema. El porcentaje de cada tercero es sobre el total de su lado.';
+  show($('inTab'), true);
+}
 async function inCarga(){
   msg($('inMsg'), '');
   const cons = esConsolidado();
