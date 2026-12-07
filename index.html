@@ -6016,10 +6016,30 @@ function tsCre(){
         ${viejo ? `<div class="reAv w">El último extracto es de hace ${c.dias_desde_corte} días: saldo y cuota pueden haber cambiado. Cargue el más reciente.</div>` : ''}
         <div class="row" style="margin-top:8px;gap:8px;justify-content:flex-start"><button class="btn2 pcReg" type="button" data-id="${c.id}" style="flex:none;padding:6px 12px;font-size:13px">Registrar pago</button>
           <button class="link pcVer" type="button" data-id="${c.id}" style="flex:none">Pagos registrados</button></div>
-        <div id="pcL${c.id}"></div></div>`;
+        <div id="pcAv${c.id}"></div><div id="pcL${c.id}"></div></div>`;
     }).join('');
   $('tsCre').querySelectorAll('.pcReg').forEach(b => b.onclick = () => pcAbrir(Number(b.dataset.id)));
   $('tsCre').querySelectorAll('.pcVer').forEach(b => b.onclick = () => pcLista(Number(b.dataset.id), true));
+  cs.forEach(c => pcAvisoSinCe(c.id));
+}
+// Aviso visible en la tarjeta (Luis 2026-12-07): pagos sin comprobante de egreso, con el botón a la vista
+async function pcAvisoSinCe(id){
+  const el = $('pcAv' + id); if(!el) return;
+  let d; try { d = await pcDatos(id); } catch(e){ return; }
+  const sin = (d.pagos || []).filter(p => !p.anulado && !(p.ce && p.ce_estado === 'emitido'));
+  if(!sin.length){ el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="reAv w" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <span>${sin.length === 1 ? `El pago del ${esc(fecha(sin[0].fecha))} por ${fmt(sin[0].valor)} no tiene comprobante de egreso.` : `${sin.length} pagos no tienen comprobante de egreso.`}</span>
+      ${d.puede ? (sin.length === 1 ? `<button class="btn2 pcEmiAv" type="button" data-p="${sin[0].id}" style="flex:none;padding:6px 12px;font-size:13px">Emitir comprobante</button>`
+        : `<button class="btn2 pcVerAv" type="button" style="flex:none;padding:6px 12px;font-size:13px">Ver y emitir</button>`) : ''}</div>`;
+  const b1 = el.querySelector('.pcEmiAv');
+  if(b1) b1.onclick = async () => {
+    b1.disabled = true; b1.textContent = 'Emitiendo…';
+    const { data, error } = await sb.rpc('pg_credito_pago_emitir', { p: { id: Number(b1.dataset.p) } });
+    if(error){ b1.disabled = false; b1.textContent = 'Emitir comprobante'; return alert(limpiaErr(error)); }
+    el.innerHTML = ''; pcLista(id, false, `Comprobante de egreso ${data.ce} emitido.`);
+  };
+  const b2 = el.querySelector('.pcVerAv'); if(b2) b2.onclick = () => pcLista(id, false);
 }
 // Pagos de créditos con comprobante (0042): el comprobante se guarda y se sube solo a Drive
 // (Egresos <año> > «<m>. Egresos <mes>» > «4. Pagos de créditos»). Capital / intereses / seguros se proponen con el último extracto.
@@ -6169,6 +6189,7 @@ async function pcLista(id, alternar, aviso){
   el.dataset.abierto = '1'; el.innerHTML = '<div class="muted" style="padding:6px 0">Cargando…</div>';
   let d; try { d = await pcDatos(id); } catch(e){ el.innerHTML = `<div class="msg">${esc(e.message)}</div>`; return; }
   const ps = d.pagos || [];
+  if(aviso) pcAvisoSinCe(id);
   el.innerHTML = (aviso ? `<div class="msg ok">${esc(aviso)}</div>` : '')
     + (ps.length ? ps.map(p => `<div class="sub" style="border-top:1px solid var(--line);padding:6px 0;${p.anulado ? 'opacity:.55;text-decoration:line-through' : ''}">
         <b>${esc(fecha(p.fecha))} · ${fmt(p.valor)}</b>${p.medio ? ' · ' + esc(PC_MED[p.medio] || p.medio) : ''}${p.cuenta ? ' desde ' + esc(ctaLbl(p.cuenta)) : ''}
