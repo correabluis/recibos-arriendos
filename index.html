@@ -1813,7 +1813,10 @@ async function abrir(id){
   if (DET.carpeta_drive) $('kTit').innerHTML = `<a href="https://drive.google.com/drive/folders/${encodeURIComponent(DET.carpeta_drive)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-decoration-color:var(--brandtx);text-underline-offset:3px">${esc(K.codigo)} · ${esc(K.arrendatario||'')} ↗</a>`;
   const cz = DET.causacion, MES_L = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   const fLarga = s => { const [y,m,d] = String(s).split('-').map(Number); return `${d} de ${MES_L[m-1]} de ${y}`; };
-  $('kCaus').innerHTML = cz && cz.dia ? `<b>Causación:</b> día ${cz.dia} de cada mes` + (cz.proxima ? ` · próxima: ${fLarga(cz.proxima)}` : '') : '<b>Causación:</b> sin cánones mensuales';
+  const ac = DET.acuerdo; // 0101: contrato que se cobra por cuotas de un acuerdo de pago
+  $('kCaus').innerHTML = ac ? `<b>Acuerdo de pago ${esc(ac.radicado)}:</b> ${ac.cuotas} cuotas de ${fmt(ac.valor_cuota)} · paga ${esc(ac.pagador||'')} · ${ac.pagadas} pagadas`
+      + (ac.proxima ? ` · cuota ${ac.proxima.numero}: ${fLarga(ac.proxima.vencimiento)}${Number(ac.proxima.pendiente) < Number(ac.valor_cuota) ? ' (falta ' + fmt(ac.proxima.pendiente) + ')' : ''}` : '')
+    : cz && cz.dia ? `<b>Causación:</b> día ${cz.dia} de cada mes` + (cz.proxima ? ` · próxima: ${fLarga(cz.proxima)}` : '') : '<b>Causación:</b> sin cánones mensuales';
   const adm = DET.administrador, des = DET.descuentos||[];
   $('kSub').textContent += adm ? ` · Administración: por agencia (${adm.nombre}); no se le escribe al arrendatario` : ' · Administración: directa';
   show($('detAdm'), !!adm && CTX.rol==='admin'); $('detAdm').open = des.length>0;
@@ -1826,6 +1829,8 @@ async function abrir(id){
   const chips = [];
   if(s>0) chips.push(['Saldo', s]);
   if(DET.canon_actual && Number(DET.canon_actual)!==s) chips.push(['Canon', DET.canon_actual]);
+  if(ac && Number(ac.vencidas) > 1) chips.push([`${ac.vencidas} cuotas vencidas`, ac.vencido]);
+  else if(ac && ac.proxima) chips.push([`Cuota ${ac.proxima.numero} de ${ac.cuotas}`, ac.proxima.pendiente]);
   if(DET.liquidacion_agencia) chips.unshift(['Debe llegar de la agencia', DET.liquidacion_agencia.debe_llegar]);
   $('chips').innerHTML = chips.map(([t,v])=>`<button type="button" data-v="${v}">${t}: ${fmt(v)}</button>`).join('');
   $('chips').querySelectorAll('button').forEach(b=>b.onclick=()=>{ $('valor').value = fmt(b.dataset.v).replace(' COP',''); costoAuto(); });
