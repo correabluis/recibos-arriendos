@@ -96,13 +96,6 @@
       "plan": "Auditoría H-26, fase 5"
     },
     {
-      "regla": "correo",
-      "tipo": "pendiente",
-      "archivo": "supabase/functions/facturas-gmail/index.ts",
-      "motivo": "Remitente de la DIAN en el filtro de correos de facturas",
-      "plan": "Auditoría H-14, fase 3"
-    },
-    {
       "regla": "municipio",
       "tipo": "pendiente",
       "archivo": "cotizar.html",
