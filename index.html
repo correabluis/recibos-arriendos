@@ -1697,6 +1697,12 @@ $('cSi').onclick = async () => {
 };
 
 // ---------- PDF y WhatsApp (función recibo-ci) ----------
+// «Ver PDF» abre el documento en pantalla (Luis 2026-12-07): el enlace firmado trae «download=…», que obliga a guardarlo.
+// Sin ese parámetro el navegador lo muestra en su visor; se conserva el enlace de descarga en url_descarga.
+function pdfEnPantalla(j){
+  if(j && j.url){ try { const u = new URL(j.url); if(u.searchParams.has('download')){ j.url_descarga = j.url; u.searchParams.delete('download'); j.url = u.toString(); } } catch(e){} }
+  return j;
+}
 async function procesarRecibo(id, soloPdf, avisarAnulacion){
   const { data:{ session } } = await sb.auth.getSession();
   const r = await fetch(SB_URL + '/functions/v1/recibo-ci', { method:'POST',
@@ -1704,7 +1710,7 @@ async function procesarRecibo(id, soloPdf, avisarAnulacion){
     body: JSON.stringify({ id, soloPdf: !!soloPdf, avisarAnulacion: !!avisarAnulacion }) });
   const j = await r.json().catch(()=>({ error:'Respuesta inválida' }));
   if(!r.ok || j.error) throw new Error(j.error || ('Error ' + r.status));
-  return j;
+  return pdfEnPantalla(j);
 }
 function textoEnvio(e){
   if(!e) return '';
@@ -2460,7 +2466,7 @@ async function procesarEntrega(id, soloPdf){
     body: JSON.stringify({ entrega_id: id, soloPdf: !!soloPdf }) });
   const j = await r.json().catch(()=>({ error:'Respuesta inválida' }));
   if(!r.ok || j.error) throw new Error(j.error || ('Error ' + r.status));
-  return j;
+  return pdfEnPantalla(j);
 }
 
 // Tarjeta de recibo (igual a la del formulario anterior): número, estado, custodia, WhatsApp, inquilino, valor y detalle
@@ -3018,7 +3024,7 @@ async function procesarEgreso(id, extra){
     body: JSON.stringify({ id, ...(extra||{}) }) });
   const j = await r.json().catch(()=>({ error:'Respuesta inválida' }));
   if(!r.ok || j.error) throw new Error(j.error || ('Error ' + r.status));
-  return j;
+  return pdfEnPantalla(j);
 }
 $('gSi').onclick = async () => {
   $('gSi').disabled = true;
