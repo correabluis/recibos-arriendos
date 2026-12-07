@@ -1173,6 +1173,28 @@
   <div class="row"><button class="btn2" id="egNo" type="button">Cancelar</button><button class="no hide" id="egForzar" type="button">Crear de todos modos</button><button class="btn" id="egSi" type="button">Emitir egreso y conciliar</button></div>
 </div></div>
 
+<div class="modal hide" id="mPcr"><div class="card">
+  <h2>Registrar pago de crédito</h2>
+  <div class="muted" id="pcS"></div>
+  <div class="row"><div><label for="pcFec">Fecha del pago</label><input id="pcFec" type="date"></div>
+    <div><label for="pcVal">Valor pagado (COP)</label><input id="pcVal" inputmode="decimal" autocomplete="off" placeholder="0"></div></div>
+  <label for="pcCta">¿De qué cuenta salió?</label><select id="pcCta"></select>
+  <div id="pcOtra"></div>
+  <label for="pcMed">¿Cómo se pagó?</label>
+  <select id="pcMed"><option value="">Escoja…</option><option value="pse">PSE</option><option value="transferencia">Transferencia</option><option value="debito_automatico">Débito automático</option><option value="consignacion">Consignación</option><option value="efectivo">Efectivo</option><option value="otro">Otro</option></select>
+  <div class="sub" style="margin-top:12px;font-weight:600">Cómo se reparte</div>
+  <div class="muted" id="pcDivAy" style="font-size:12.5px"></div>
+  <div class="row"><div><label for="pcCap">Abono a capital</label><input id="pcCap" inputmode="decimal" autocomplete="off"></div>
+    <div><label for="pcInt">Intereses</label><input id="pcInt" inputmode="decimal" autocomplete="off"></div>
+    <div><label for="pcSeg">Seguros</label><input id="pcSeg" inputmode="decimal" autocomplete="off"></div></div>
+  <label for="pcSop" id="pcSopL">Comprobante (foto o PDF del pago)</label><input id="pcSop" type="file" accept="image/*,application/pdf">
+  <label for="pcRef">Referencia del banco (opcional)</label><input id="pcRef" maxlength="120" autocomplete="off" placeholder="Ej.: CUS 123456789">
+  <label for="pcNot">Nota (opcional)</label><input id="pcNot" maxlength="300" autocomplete="off">
+  <div id="pcMsg"></div>
+  <div style="height:12px"></div>
+  <div class="row"><button class="btn2" id="pcNo" type="button">Cancelar</button><button class="no hide" id="pcForzar" type="button">Guardar de todos modos</button><button class="btn" id="pcSi" type="button">Guardar pago</button></div>
+</div></div>
+
 <div class="modal hide" id="mFlu"><div class="card">
   <h2 id="fpT">Partida del flujo de caja</h2>
   <div class="muted" id="fpS">Lo que el sistema no sabe: la compra o venta de un inmueble, el predial, un aporte esperado, una obra… Se puede anular, pero no editar.</div>
@@ -5905,8 +5927,126 @@ function tsCre(){
           Próxima cuota ${c.proxima_fecha ? esc(fecha(c.proxima_fecha)) : '—'}: ${cuota}<br>
           ${c.extracto_url ? `<a href="${esc(c.extracto_url)}" target="_blank" rel="noopener">Ver último extracto</a> (corte ${esc(fecha(c.fecha_corte))})` : 'Sin extracto cargado'}
         </div>
-        ${viejo ? `<div class="reAv w">El último extracto es de hace ${c.dias_desde_corte} días: saldo y cuota pueden haber cambiado. Cargue el más reciente.</div>` : ''}</div>`;
+        ${viejo ? `<div class="reAv w">El último extracto es de hace ${c.dias_desde_corte} días: saldo y cuota pueden haber cambiado. Cargue el más reciente.</div>` : ''}
+        <div class="row" style="margin-top:8px;gap:8px;justify-content:flex-start"><button class="btn2 pcReg" type="button" data-id="${c.id}" style="flex:none;padding:6px 12px;font-size:13px">Registrar pago</button>
+          <button class="link pcVer" type="button" data-id="${c.id}" style="flex:none">Pagos registrados</button></div>
+        <div id="pcL${c.id}"></div></div>`;
     }).join('');
+  $('tsCre').querySelectorAll('.pcReg').forEach(b => b.onclick = () => pcAbrir(Number(b.dataset.id)));
+  $('tsCre').querySelectorAll('.pcVer').forEach(b => b.onclick = () => pcLista(Number(b.dataset.id), true));
+}
+// Pagos de créditos con comprobante (0042): el comprobante se guarda y se sube solo a Drive
+// (Egresos <año> > «<m>. Egresos <mes>» > «4. Pagos de créditos»). Capital / intereses / seguros se proponen con el último extracto.
+let PC = { c:null, d:null, forzar:false };
+const pcNum = s => { const t = String(s||'').trim().replace(/\s/g,''); if(!t) return null; const n = Number(t.replace(/\./g,'').replace(',', '.')); return isFinite(n) ? n : NaN; };
+const pcFmt = n => n == null ? '' : Number(n).toLocaleString('es-CO', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const PC_MED = { pse:'PSE', transferencia:'Transferencia', debito_automatico:'Débito automático', consignacion:'Consignación', efectivo:'Efectivo', otro:'Otro' };
+async function pcDatos(id){
+  const { data, error } = await sb.rpc('pg_credito_pagos', { p_obligacion: id });
+  if(error) throw new Error(limpiaErr(error));
+  return data;
+}
+async function pcAbrir(id){
+  const c = tsCreDe(id); if(!c) return;
+  PC = { c, d:null, forzar:false };
+  $('pcS').textContent = `${c.codigo}${c.banco ? ' · ' + c.banco : ''}${c.numero ? ' · N.º ' + c.numero : ''}`;
+  $('pcFec').value = new Date(Date.now() - 5*3600e3).toISOString().slice(0,10);
+  $('pcVal').value = c.valor_cuota != null ? pcFmt(c.valor_cuota) : '';
+  ['pcRef','pcNot','pcSop'].forEach(x => $(x).value = ''); $('pcMed').value = '';
+  show($('pcForzar'), false); msg($('pcMsg'), ''); $('pcOtra').innerHTML = '';
+  $('pcCta').innerHTML = '<option value="">Cargando…</option>';
+  show($('mPcr'), true);
+  pcReparte();
+  try {
+    PC.d = await pcDatos(id);
+    if(!PC.d.puede){ msg($('pcMsg'), 'Solo el administrador o el contador registran pagos de créditos.'); $('pcSi').disabled = true; }
+    else $('pcSi').disabled = false;
+    $('pcCta').innerHTML = '<option value="">Escoja…</option>' + (PC.d.cuentas || []).map(k => `<option value="${k.id}">${esc(k.codigo)}${k.sociedad_id !== PC.d.sociedad_id ? ' (' + esc(k.sociedad) + ')' : ''}</option>`).join('') + '<option value="otra">Otra cuenta (no está en la lista)</option>';
+  } catch(e){ msg($('pcMsg'), e.message); }
+}
+// Propone la división con el último extracto: intereses y seguros del extracto, el resto a capital
+function pcReparte(){
+  const c = PC.c, v = pcNum($('pcVal').value);
+  if(!c) return;
+  if(c.intereses == null){
+    $('pcDivAy').textContent = 'El último extracto no separa capital e intereses. Escríbalos si los conoce o déjelos en blanco.';
+    ['pcCap','pcInt','pcSeg'].forEach(x => $(x).value = ''); return;
+  }
+  const i = Number(c.intereses || 0), s = Number(c.seguros || 0);
+  $('pcDivAy').textContent = `Propuesto con el extracto de corte ${fecha(c.fecha_corte)}: intereses y seguros del extracto, y el resto a capital. Puede corregirlo.`;
+  if(v == null || isNaN(v) || v < i + s){ ['pcCap','pcInt','pcSeg'].forEach(x => $(x).value = ''); return; }
+  $('pcInt').value = pcFmt(i); $('pcSeg').value = pcFmt(s); $('pcCap').value = pcFmt(Math.round((v - i - s) * 100) / 100);
+}
+$('pcVal').addEventListener('input', pcReparte);
+$('pcMed').addEventListener('change', () => { $('pcSopL').textContent = $('pcMed').value === 'debito_automatico' ? 'Comprobante (opcional en débito automático)' : 'Comprobante (foto o PDF del pago)'; });
+$('pcCta').addEventListener('change', () => {
+  const k = (PC.d && PC.d.cuentas || []).find(x => String(x.id) === $('pcCta').value);
+  $('pcOtra').innerHTML = $('pcCta').value === 'otra' ? '<div class="reAv w">Se guarda sin cuenta. Diga en la nota de cuál cuenta salió.</div>'
+    : k && k.sociedad_id !== PC.d.sociedad_id ? `<div class="reAv w">La cuenta es de ${esc(k.sociedad)} y el crédito es de ${esc(PC.c.sociedad || '')}: ese pago es un préstamo entre las dos (revisar art. 35 del Estatuto Tributario). Se registra aquí el pago; el préstamo se registra aparte.</div>` : '';
+});
+$('pcNo').onclick = () => show($('mPcr'), false);
+$('pcForzar').onclick = () => { PC.forzar = true; $('pcSi').onclick(); };
+$('pcSi').onclick = async () => {
+  const v = pcNum($('pcVal').value), cap = pcNum($('pcCap').value), int = pcNum($('pcInt').value), seg = pcNum($('pcSeg').value);
+  if(!v || isNaN(v) || v <= 0) return msg($('pcMsg'), 'Escriba el valor pagado.');
+  if(!$('pcFec').value) return msg($('pcMsg'), 'Escriba la fecha del pago.');
+  if(!$('pcCta').value) return msg($('pcMsg'), 'Escoja de qué cuenta salió.');
+  if(!$('pcMed').value) return msg($('pcMsg'), 'Escoja cómo se pagó.');
+  if([cap, int, seg].some(x => x != null && (isNaN(x) || x < 0))) return msg($('pcMsg'), 'Revise capital, intereses y seguros.');
+  const algun = [cap, int, seg].some(x => x != null);
+  if(algun && Math.abs((cap||0) + (int||0) + (seg||0) - v) > 0.004) return msg($('pcMsg'), `Capital + intereses + seguros (${pcFmt((cap||0)+(int||0)+(seg||0))}) no suman el valor pagado (${pcFmt(v)}).`);
+  const p = { obligacion_id: PC.c.id, fecha: $('pcFec').value, valor: v, medio: $('pcMed').value,
+    cuenta_id: /^\d+$/.test($('pcCta').value) ? Number($('pcCta').value) : null,
+    referencia: $('pcRef').value, nota: $('pcNot').value, forzar: PC.forzar };
+  if(algun){ p.abono_capital = cap || 0; p.intereses = int || 0; p.seguros = seg || 0; }
+  try { const s = await leerSoporte($('pcSop')); if(s) p.soporte = s; } catch(e){ return msg($('pcMsg'), e.message); }
+  if(!p.soporte && p.medio !== 'debito_automatico') return msg($('pcMsg'), 'Adjunte el comprobante (foto o PDF).');
+  $('pcSi').disabled = true;
+  const { data, error } = await sb.rpc('pg_credito_pago_registrar', { p });
+  $('pcSi').disabled = false; PC.forzar = false;
+  if(error){
+    const m = limpiaErr(error);
+    show($('pcForzar'), /^Ya hay un pago/.test(m));
+    return msg($('pcMsg'), m + (/^Ya hay un pago/.test(m) ? ' Si de verdad son dos pagos, use «Guardar de todos modos».' : ''));
+  }
+  show($('mPcr'), false);
+  await pcLista(PC.c.id, false, data.division === 'sin_division' ? 'Pago guardado sin división de capital e intereses.' : `Pago guardado: capital ${fmt(data.abono_capital)} · intereses ${fmt(data.intereses)}${Number(data.seguros) ? ' · seguros ' + fmt(data.seguros) : ''}. El comprobante se está subiendo a Drive.`);
+};
+async function pcLista(id, alternar, aviso){
+  const el = $('pcL' + id); if(!el) return;
+  if(alternar && el.dataset.abierto === '1'){ el.innerHTML = ''; el.dataset.abierto = ''; return; }
+  el.dataset.abierto = '1'; el.innerHTML = '<div class="muted" style="padding:6px 0">Cargando…</div>';
+  let d; try { d = await pcDatos(id); } catch(e){ el.innerHTML = `<div class="msg">${esc(e.message)}</div>`; return; }
+  const ps = d.pagos || [];
+  el.innerHTML = (aviso ? `<div class="msg ok">${esc(aviso)}</div>` : '')
+    + (ps.length ? ps.map(p => `<div class="sub" style="border-top:1px solid var(--line);padding:6px 0;${p.anulado ? 'opacity:.55;text-decoration:line-through' : ''}">
+        <b>${esc(fecha(p.fecha))} · ${fmt(p.valor)}</b> · ${esc(PC_MED[p.medio] || p.medio)}${p.cuenta ? ' desde ' + esc(p.cuenta) : ''}${p.cuenta_sociedad_id && p.cuenta_sociedad_id !== d.sociedad_id ? ' <span class="chip pend">otra empresa</span>' : ''}<br>
+        ${p.division === 'sin_division' ? 'Sin división de capital e intereses' : `capital ${fmt(p.abono_capital)} · intereses ${fmt(p.intereses)}${Number(p.seguros) ? ' · seguros ' + fmt(p.seguros) : ''}${p.division === 'manual' ? ' (escrita a mano)' : ''}`}
+        ${p.referencia ? ' · ref. ' + esc(p.referencia) : ''}${p.nota ? ' · ' + esc(p.nota) : ''}<br>
+        ${p.drive_url ? `<a href="${esc(p.drive_url)}" target="_blank" rel="noopener">Comprobante en Drive ↗</a>` : p.tiene_archivo ? `<button class="link pcArc" data-p="${p.id}">Ver comprobante</button> <span class="muted">(subiendo a Drive)</span>${d.puede ? ` <button class="link pcDrv" data-p="${p.id}">Reintentar</button>` : ''}` : '<span class="muted">Sin comprobante</span>'}
+        ${p.anulado ? ` · Anulado: ${esc(p.motivo_anulacion || '')}` : d.admin ? ` · <button class="link pcAnu" data-p="${p.id}">anular</button>` : ''}</div>`).join('')
+      : '<div class="muted" style="padding:6px 0">Todavía no hay pagos registrados.</div>');
+  el.querySelectorAll('.pcArc').forEach(b => b.onclick = async () => {
+    const w = window.open('', '_blank');
+    const { data, error } = await sb.rpc('pg_credito_pago_archivo', { p_id: Number(b.dataset.p) });
+    if(error){ if(w) w.close(); return alert(limpiaErr(error)); }
+    const bin = Uint8Array.from(atob(data.base64), ch => ch.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bin], { type: data.mime }));
+    if(w) w.location = url; else window.open(url, '_blank');
+  });
+  el.querySelectorAll('.pcDrv').forEach(b => b.onclick = async () => {
+    const { error } = await sb.rpc('pg_credito_pago_drive', { p_id: Number(b.dataset.p) });
+    if(error) return alert(limpiaErr(error));
+    setTimeout(() => pcLista(id, false), 8000); b.textContent = 'subiendo…'; b.disabled = true;
+  });
+  el.querySelectorAll('.pcAnu').forEach(b => b.onclick = async () => {
+    const motivo = prompt('Motivo de la anulación (queda registrado):'); if(!motivo) return;
+    const { error } = await sb.rpc('pg_credito_pago_anular', { p: { id: Number(b.dataset.p), motivo } });
+    if(error) return alert(limpiaErr(error));
+    pcLista(id, false, 'Pago anulado.');
+  });
+  if(ps.some(p => p.subiendo) && !aviso) return;
+  if(ps.some(p => p.subiendo)) setTimeout(() => { if(el.dataset.abierto === '1') pcLista(id, false); }, 10000);
 }
 $('tsDias').querySelectorAll('button').forEach(b => b.onclick = () => { $('tsDias').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); TS.dias = Number(b.dataset.d); tsCarga(); });
 $('tsFil').querySelectorAll('button').forEach(b => b.onclick = () => { $('tsFil').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); TS.fil = b.dataset.f; if(TS.datos) tsVen(); });
