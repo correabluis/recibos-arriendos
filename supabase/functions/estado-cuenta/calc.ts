@@ -23,13 +23,14 @@ export function etiqueta(x: J): string {
   return "Pago recibido" + (MED[x.medio] ?? "") + (x.codigo ? ` · comprobante ${x.codigo}` : "");
 }
 
-export function calcular(movs: J[], periodo: string, corte: string, desdeContrato: string | null) {
+// tope: ajustes de migración o redondeo menores que este valor no se muestran (tesoreria.parametro.tope_ajuste_al_peso)
+export function calcular(movs: J[], periodo: string, corte: string, desdeContrato: string | null, tope: number) {
   const [cy, cm] = corte.split("-").map(Number);
   let desde = "0000-00-00";
   if (periodo === "6m") desde = new Date(Date.UTC(cy, cm - 6, 1)).toISOString().slice(0, 10);
   if (periodo === "12m") desde = new Date(Date.UTC(cy, cm - 12, 1)).toISOString().slice(0, 10);
   if (desdeContrato && desdeContrato > desde) desde = desdeContrato;
-  const oculto = (x: J) => (x.tipo === "ajuste_migracion" || x.tipo === "AJ") && Math.abs(Number(x.v)) < 1000;
+  const oculto = (x: J) => (x.tipo === "ajuste_migracion" || x.tipo === "AJ") && Math.abs(Number(x.v)) < tope;
   let saldo = 0, anterior = 0, redondeo = 0;
   const filas: J[] = [];
   for (const x of movs) {
