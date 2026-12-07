@@ -437,6 +437,69 @@
     .modal{background:rgba(0,0,0,.65)}
     .pr-fase td{background:var(--brand2)}
   }
+  /* ---------- Menú por secciones (2026-12-07, Luis: «se ve un listado muy plano»): cada sección con su color e ícono,
+     encabezado que se pliega y se recuerda, sección activa marcada y contadores sumados cuando está plegada. Solo apariencia. ---------- */
+  .tabs{--sc:var(--brand);--sct:var(--brandtx)}
+  [data-sec="ini"]{--sc:var(--brand);--sct:var(--brandtx)}
+  [data-sec="ing"]{--sc:#0a7a52;--sct:#086342}
+  [data-sec="arr"]{--sc:#0b72a8;--sct:#095d8a}
+  [data-sec="egr"]{--sc:#c0362c;--sct:#a12a21}
+  [data-sec="ban"]{--sc:#4f46e5;--sct:#4038c4}
+  [data-sec="obr"]{--sc:#b8620b;--sct:#934e08}
+  [data-sec="inf"]{--sc:#8b3fc9;--sct:#7332a8}
+  [data-sec="adm"]{--sc:#5b6b7a;--sct:#475563}
+  .tabs .tgrp{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;-webkit-user-select:none;color:var(--ink);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-radius:8px;-webkit-tap-highlight-color:transparent}
+  .tabs .tgrp .tg-i{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--sc) 15%,transparent);color:var(--sc)}
+  .tabs .tgrp .tg-i svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .tabs .tgrp .tg-l{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tabs .tgrp.act .tg-l{color:var(--sct)}
+  .tabs .tgrp .tg-c{width:15px;height:15px;flex:none;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+  .tabs .tgrp.pleg .tg-c{transform:rotate(-90deg)}
+  .tabs .tgrp .tg-n{display:none;font-style:normal;font-size:11px;font-weight:700;letter-spacing:0;min-width:20px;padding:1px 7px;border-radius:20px;background:var(--warnbg);color:var(--warn);text-align:center;line-height:1.5}
+  .tabs .tgrp .tg-n.b{background:var(--badbg);color:var(--bad)}
+  .tabs .tgrp.pleg .tg-n:not(:empty){display:inline-block}
+  .tabs .tgrp:hover{background:var(--hover)}
+  .tabs .tgrp:focus-visible{outline:2px solid var(--sc);outline-offset:1px}
+  .tabs button.colap{display:none!important}
+  .tabs button[data-sec] svg{color:var(--sc);opacity:1}
+  .tabs button[data-sec].on{background:color-mix(in srgb,var(--sc) 12%,var(--card));color:var(--sct);border-color:color-mix(in srgb,var(--sc) 35%,transparent)}
+  @media (min-width:1024px){
+    #vApp:not(.hide){grid-template-columns:260px minmax(0,1fr)}
+    #vApp>.tabs .tgrp{padding:9px 8px 5px 6px;margin-top:6px;border-top:1px solid var(--line);border-radius:0 0 8px 8px;font-size:11px;letter-spacing:.035em;gap:7px}
+    #vApp>.tabs .tgrp:hover{border-radius:8px}
+    #vApp>.tabs button[data-sec]:not([data-sec="ini"]){padding-left:34px}
+    #vApp>.tabs button[data-sec]:not([data-sec="ini"])::after{content:"";position:absolute;left:17px;top:0;bottom:0;width:2px;background:color-mix(in srgb,var(--sc) 22%,transparent)}
+    #vApp>.tabs button[data-sec].on::before{display:none}
+    #vApp>.tabs button[data-sec].on::after{background:var(--sc);left:16px;width:4px;border-radius:2px;top:3px;bottom:3px}
+    #vApp>.tabs button[data-sec="ini"].on::before{display:block;background:var(--sc)}
+    #vApp>.tabs button[data-sec].on{background:color-mix(in srgb,var(--sc) 11%,var(--card));color:var(--sct)}
+    #vApp>.tabs button[data-sec]:hover:not(.on){background:color-mix(in srgb,var(--sc) 6%,var(--card))}
+    #vApp>.tabs button.egr.on{background:color-mix(in srgb,var(--sc) 11%,var(--card));color:var(--sct)}
+  }
+  @media (min-width:1024px) and (max-height:640px){
+    #vApp>.tabs .tgrp{font-size:10.5px;padding:4px 8px 2px 6px;margin:2px 0 0}
+    #vApp>.tabs .tgrp .tg-i{width:20px;height:20px}
+  }
+  @media (max-width:1023px){
+    #vApp>.tabs.abierto{gap:6px}
+    .tabs .tgrp{padding:10px 6px 4px;margin-top:4px;border-top:1px solid var(--line);border-radius:0;font-size:12px}
+    .tabs .tgrp:first-of-type{border-top:0}
+    .tabs button[data-sec]:not([data-sec="ini"]){border-left:3px solid var(--sc);justify-content:flex-start;padding-left:12px}
+    .tabs button[data-sec]:not([data-sec="ini"])>span{text-align:left}
+    #menuBtn .mi>span{text-align:left}
+    #menuBtn[data-sec]:not([data-sec=""]) small{color:var(--sct);font-weight:600}
+    #menuBtn[data-sec]:not([data-sec=""]) .mi svg{color:var(--sc)}
+  }
+  @media (prefers-color-scheme: dark){
+    [data-sec="ing"]{--sc:#3fbf88;--sct:#7fd6ad}
+    [data-sec="arr"]{--sc:#38a9dc;--sct:#8ccdee}
+    [data-sec="egr"]{--sc:#e0675c;--sct:#ff9a8f}
+    [data-sec="ban"]{--sc:#8b8cf5;--sct:#b7b8ff}
+    [data-sec="obr"]{--sc:#e39a3b;--sct:#f2c07a}
+    [data-sec="inf"]{--sc:#b57be8;--sct:#d6b2f7}
+    [data-sec="adm"]{--sc:#93a3b3;--sct:#c3cdd7}
+    .tabs button[data-sec].on,#vApp>.tabs button[data-sec].on,#vApp>.tabs button.egr.on{background:color-mix(in srgb,var(--sc) 18%,var(--card))}
+  }
 </style>
 </head>
 <body>
@@ -1782,6 +1845,57 @@ $('tSoc').onclick = () => tab('tSoc');
     while(n && !n.classList.contains('tgrp')){ if(!n.classList.contains('hide')) ve = true; n = n.nextElementSibling; }
     h.classList.toggle('hide', !ve); });
   new MutationObserver(ajusta).observe(nav, { subtree:true, attributes:true, attributeFilter:['class'] }); ajusta();
+})();
+
+// Menú por secciones (2026-12-07): color e ícono por sección; cada encabezado pliega su bloque y el estado se recuerda en este equipo.
+// No cambia permisos ni pantallas: usa su propia clase «colap» (la clase «hide» sigue siendo la de los permisos).
+(function(){
+  const nav = document.querySelector('#vApp>.tabs'); if(!nav) return;
+  const I = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+  const SEC = {
+    'Ingresos':            ['ing', I('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>')],
+    'Arriendos':           ['arr', I('<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><circle cx="12" cy="14" r="2"/>')],
+    'Egresos':             ['egr', I('<path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/>')],
+    'Bancos':              ['ban', I('<path d="M3 10h18"/><path d="M12 3 3 8v2h18V8z"/><path d="M6 10v8M12 10v8M18 10v8"/><path d="M3 21h18"/>')],
+    'Obras y socios':      ['obr', I('<path d="M2 18h20"/><path d="M4 18v-2a8 8 0 0 1 16 0v2"/><path d="M10 8.3V5h4v3.3"/><path d="M4 18v2h16v-2"/>')],
+    'Informes y consultas':['inf', I('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>')],
+    'Administración':      ['adm', I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')]
+  };
+  let pleg; try { pleg = new Set(JSON.parse(store.getItem('menu_pleg') || '[]')); } catch(e){ pleg = new Set(); }
+  const grupos = [];
+  let sec = 'ini';
+  [...nav.children].forEach(el => {
+    if(el.classList.contains('tgrp')){
+      const l = el.textContent.trim(), d = SEC[l] || ['otr', I('<circle cx="12" cy="12" r="3"/>')];
+      sec = d[0]; el.dataset.l = l; el.dataset.sec = sec;
+      el.setAttribute('role', 'button'); el.tabIndex = 0;
+      el.innerHTML = `<span class="tg-i">${d[1]}</span><span class="tg-l">${esc(l)}</span><em class="tg-n" title="Pendientes por decidir"></em><svg class="tg-c" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+      grupos.push({ h: el, sec, items: [] });
+    } else if(el.tagName === 'BUTTON'){
+      el.dataset.sec = sec; if(grupos.length) grupos[grupos.length-1].items.push(el);
+    }
+  });
+  const refresca = () => grupos.forEach(g => {
+    const act = g.items.some(b => b.classList.contains('on')), p = pleg.has(g.sec);
+    g.h.classList.toggle('pleg', p); g.h.classList.toggle('act', act);
+    if(g.h.getAttribute('aria-expanded') !== String(!p)) g.h.setAttribute('aria-expanded', String(!p));
+    g.items.forEach(b => b.classList.toggle('colap', p && !b.classList.contains('on')));
+    // Plegada: el encabezado suma los contadores de sus opciones (rojo si alguno es de prioridad alta)
+    let n = 0, rojo = false;
+    g.items.forEach(b => { if(b.classList.contains('hide')) return; const c = b.querySelector('.cnt'); if(!c) return;
+      n += parseInt(c.textContent, 10) || 0; if(c.classList.contains('b')) rojo = true; });
+    const e = g.h.querySelector('.tg-n'), t = n ? (n > 99 ? '99+' : String(n)) : '';
+    if(e.textContent !== t) e.textContent = t;
+    e.classList.toggle('b', rojo);
+  });
+  const alterna = h => { const s = h.dataset.sec; pleg.has(s) ? pleg.delete(s) : pleg.add(s);
+    store.setItem('menu_pleg', JSON.stringify([...pleg])); refresca(); };
+  grupos.forEach(g => {
+    g.h.addEventListener('click', () => alterna(g.h));
+    g.h.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); alterna(g.h); } });
+  });
+  new MutationObserver(refresca).observe(nav, { subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['class'] });
+  refresca();
 })();
 
 $('tCor').onclick = () => tab('tCor');
@@ -4937,7 +5051,8 @@ async function pintaLogo(){
   const b = document.createElement('button'); b.type = 'button'; b.id = 'menuBtn'; b.setAttribute('aria-expanded','false');
   nav.parentNode.insertBefore(b, nav);
   const pinta = () => {
-    const on = nav.querySelector('button.on'), grp = on ? (()=>{ let e = on.previousElementSibling; while(e && !e.classList.contains('tgrp')) e = e.previousElementSibling; return e ? e.textContent : ''; })() : '';
+    const on = nav.querySelector('button.on'), grp = on ? (()=>{ let e = on.previousElementSibling; while(e && !e.classList.contains('tgrp')) e = e.previousElementSibling; return e ? (e.dataset.l || e.textContent) : ''; })() : '';
+    b.dataset.sec = on && on.dataset.sec || '';
     b.innerHTML = `<span class="mi">${on ? on.querySelector('svg').outerHTML : ''}<span><small>${esc(grp)}</small><b>${esc(on ? (on.querySelector('span')||on).textContent.trim() : 'Menú')}</b></span></span><span class="muted">${nav.classList.contains('abierto') ? 'Cerrar' : 'Menú'}</span>`;
   };
   b.onclick = () => { nav.classList.toggle('abierto'); b.setAttribute('aria-expanded', nav.classList.contains('abierto')); pinta(); };
