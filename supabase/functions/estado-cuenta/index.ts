@@ -33,19 +33,40 @@ async function bird(body: Record<string, unknown>, idem: string): Promise<{ id?:
   const r = await fetch(`https://${region}.platform.bird.com/v1/whatsapp/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": idem },
-    body: JSON.stringify({ from: p.whatsapp_remitente, tags: [{ name: "tipo", value: "estado_cuenta" }], ...body }),
+    body: JSON.stringify({ from: String(p.whatsapp_remitente ?? "").split(",")[0].trim(), tags: [{ name: "tipo", value: "estado_cuenta" }], ...body }),
   });
   const res = await r.json().catch(() => ({}));
   return r.ok ? { id: res.id || "aceptado" } : { error: `Bird ${r.status}: ${(res?.detail || res?.message || res?.title || JSON.stringify(res)).toString().slice(0, 300)}` };
 }
 
+// Línea de WhatsApp para mostrar: «+57XXXYYYZZZZ» → «+57 XXX YYY ZZZZ» (si hay varias, la primera)
+function lineaTxt(v: string): string {
+  const n = String(v).split(",")[0].trim();
+  const m = n.match(/^\+57(\d{3})(\d{3})(\d{4})$/);
+  return m ? `+57 ${m[1]} ${m[2]} ${m[3]}` : n;
+}
+const marcas = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (x, k) => v[k] ?? x);
+const TEXTOS = ["pdf_ec_pie_efectivo", "pdf_ec_pie_sin_efectivo", "pdf_ec_elaborado", "pdf_ec_generado", "pdf_ec_privacidad", "whatsapp_remitente", "pdf_ciudad_expedicion"];
+
 async function datosPdf(contratoId: number, periodo: string) {
+  // Textos, línea, ciudad y tope salen de la base (fase 1 regla de oro, 0056). Si falta uno, no se genera el PDF.
+  const tx = Object.fromEntries((await sql`select clave, valor from maestros.parametro_texto where clave = any(${TEXTOS})`).map((r) => [r.clave, r.valor]));
+  const falta = TEXTOS.filter((k) => !tx[k]);
+  if (falta.length) throw new Error(`Faltan textos en maestros.parametro_texto: ${falta.join(", ")}`);
+  const [{ tope }] = await sql`select privado.fn_parametro('tope_ajuste_al_peso', current_date) as tope`;
+  if (tope == null) throw new Error("Falta tope_ajuste_al_peso en tesoreria.parametro");
+  // Quién recibe efectivo: responsables de las cajas marcadas de la sociedad arrendadora
+  const [rec] = await sql`select string_agg(distinct t.nombre_mostrar, ' o ') as nombres
+    from arriendos.contrato_parte p join maestros.entidad_propia e on e.tercero_id = p.tercero_id
+    join maestros.cuenta c on c.entidad_propia_id = e.id and c.recibe_efectivo_arrendatarios and c.fecha_cierre is null
+    join maestros.tercero t on t.id = c.responsable_tercero_id
+    where p.contrato_id = ${contratoId} and p.rol = 'arrendador'`;
   const [k] = await sql`select k.id, k.codigo, k.fecha_inicio, k.dia_pago, k.estado_cuenta_desde from arriendos.contrato k where k.id = ${contratoId}`;
   const partes = await sql`select p.rol, t.tipo_persona, t.tipo_doc, t.num_doc, t.dv, t.nombre_mostrar, e.codigo as ep, e.logo, e.logo_mime
     from arriendos.contrato_parte p join maestros.tercero t on t.id = p.tercero_id left join maestros.entidad_propia e on e.tercero_id = t.id
     where p.contrato_id = ${contratoId} and p.rol in ('arrendador','arrendatario') order by p.rol, t.id`;
   const arr = partes.find((p) => p.rol === "arrendador"), inq = partes.filter((p) => p.rol === "arrendatario");
-  const inm = await sql`select i.codigo, i.direccion, coalesce(i.municipio,'Medellín') as municipio from arriendos.contrato_inmueble ci join maestros.inmueble i on i.id = ci.inmueble_id where ci.contrato_id = ${contratoId} order by i.codigo`;
+  const inm = await sql`select i.codigo, i.direccion, coalesce(i.municipio, ${tx.pdf_ciudad_expedicion}) as municipio from arriendos.contrato_inmueble ci join maestros.inmueble i on i.id = ci.inmueble_id where ci.contrato_id = ${contratoId} order by i.codigo`;
   const movs = await sql`
     select * from (
       select g.fecha_desde::text as fecha, g.fecha_hasta::text as hasta, 'cargo' as clase, g.tipo, (g.valor + g.iva)::bigint as v, g.iva::bigint as iva,
@@ -63,7 +84,7 @@ async function datosPdf(contratoId: number, periodo: string) {
        where l.contrato_id = ${contratoId}) x
     order by fecha, ord, id`;
   const ahora = bogota();
-  const c = calcular(movs as never, periodo, ahora.fecha, k.estado_cuenta_desde ? String(k.estado_cuenta_desde).slice(0, 10) : null);
+  const c = calcular(movs as never, periodo, ahora.fecha, k.estado_cuenta_desde ? String(k.estado_cuenta_desde).slice(0, 10) : null, Number(tope));
   const juridica = arr?.tipo_persona === "juridica";
   const d = {
     contrato: { codigo: k.codigo },
@@ -73,8 +94,13 @@ async function datosPdf(contratoId: number, periodo: string) {
     contratoTxt: `${k.codigo} · iniciado el ${fe(String(k.fecha_inicio))}${k.dia_pago ? ` · canon pagadero el día ${k.dia_pago} de cada mes` : ""}`,
     corteTxt: fe(ahora.fecha), generadoTxt: ahora.ts, ...c, saldoAnterior: c.anterior,
   };
+  const v = { recaudador: rec?.nombres ?? "", linea: lineaTxt(tx.whatsapp_remitente), arrendador: d.arrendador.nombre, fecha: ahora.ts };
+  const textos = {
+    pie: marcas(rec?.nombres ? tx.pdf_ec_pie_efectivo : tx.pdf_ec_pie_sin_efectivo, v),
+    elaborado: marcas(tx.pdf_ec_elaborado, v), generado: marcas(tx.pdf_ec_generado, v), privacidad: marcas(tx.pdf_ec_privacidad, v),
+  };
   const logo = juridica && arr?.logo ? { bytes: new Uint8Array(arr.logo), mime: arr.logo_mime || "image/jpeg" } : null;
-  return { d, logo, ahora, direccion: inm.map((i) => `${i.direccion}, ${i.municipio}`).join(" y ") };
+  return { d: { ...d, textos }, logo, ahora, direccion: inm.map((i) => `${i.direccion}, ${i.municipio}`).join(" y ") };
 }
 
 Deno.serve(async (req) => {
@@ -88,7 +114,8 @@ Deno.serve(async (req) => {
   const tel: string = data?.from?.phone_number;
   const slug: string = data?.interactive_reply?.button?.slug ?? "";
   const remitente = (await sql`select valor from maestros.parametro_texto where clave = 'whatsapp_remitente'`)[0]?.valor;
-  if (!tel || data?.to?.phone_number !== remitente) return json({ resultado: "no_aplica" });
+  const lineas = String(remitente ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (!tel || !lineas.includes(data?.to?.phone_number)) return json({ resultado: "no_aplica" });
   if ((await sql`select 1 from arriendos.estado_cuenta_envio where captura_id = ${capturaId}`).length) return json({ resultado: "ya_atendido" });
 
   // Paso 1: menú de periodos

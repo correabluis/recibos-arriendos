@@ -4,10 +4,19 @@
 // base, exige que venga de un anuncio (referral.source_type = 'ad') y responde UNA sola vez por contacto.
 import postgres from "npm:postgres@3.4.5";
 
-const LINEA = "+573337657258";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 });
+// Línea(s) de la empresa en Bird: maestros.parametro_texto.whatsapp_remitente (fase 1 regla de oro, 0056).
+// Se relee cada minuto; varias líneas van separadas por coma.
+let lineasCache: { v: string[]; t: number } | null = null;
+async function lineas(): Promise<string[]> {
+  if (lineasCache && Date.now() - lineasCache.t < 60_000) return lineasCache.v;
+  const [p] = await sql`select valor from maestros.parametro_texto where clave = 'whatsapp_remitente'`;
+  const v = String(p?.valor ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  lineasCache = { v, t: Date.now() };
+  return v;
+}
 
-async function enviar(to: string, contenido: Record<string, unknown>, citar?: string) {
+async function enviar(linea: string, to: string, contenido: Record<string, unknown>, citar?: string) {
   const llave = Deno.env.get("BIRD_API_KEY");
   if (!llave) return { ok: false, error: "sin_llave" };
   const region = llave.match(/^b[km]_(us1|eu1)_/)?.[1] ?? "us1";
@@ -15,7 +24,7 @@ async function enviar(to: string, contenido: Record<string, unknown>, citar?: st
     method: "POST",
     headers: { Authorization: `Bearer ${llave}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      to, from: LINEA, ...contenido,
+      to, from: linea, ...contenido,
       ...(citar ? { in_reply_to_message_id: citar } : {}),
       tags: [{ name: "tipo", value: "interesado_locales" }],
     }),
@@ -36,7 +45,7 @@ Deno.serve(async (req) => {
   if (!ev) return new Response("no existe", { status: 404 });
   const d = ev.payload?.data ?? {};
   const ref = d.referral ?? {};
-  if (ev.payload?.type !== "whatsapp.received" || d?.to?.phone_number !== LINEA || ref.source_type !== "ad") {
+  if (ev.payload?.type !== "whatsapp.received" || !(await lineas()).includes(d?.to?.phone_number) || ref.source_type !== "ad") {
     return new Response("no aplica", { status: 200 });
   }
   const telefono: string | null = d?.from?.phone_number ?? null;
@@ -61,8 +70,8 @@ Deno.serve(async (req) => {
   const fotos = await sql`select url from arriendos.anuncio_foto where activa order by orden`;
 
   const resultados: unknown[] = [];
-  resultados.push({ texto: await enviar(destino, { text: { body: texto, preview_url: true } }, d.whatsapp_id) });
-  for (const f of fotos) resultados.push({ foto: f.url, ...(await enviar(destino, { image: { url: f.url } })) });
+  resultados.push({ texto: await enviar(d.to.phone_number, destino, { text: { body: texto, preview_url: true } }, d.whatsapp_id) });
+  for (const f of fotos) resultados.push({ foto: f.url, ...(await enviar(d.to.phone_number, destino, { image: { url: f.url } })) });
 
   const todoOk = resultados.every((r: any) => (r.texto ?? r).ok);
   await sql`update arriendos.interesado

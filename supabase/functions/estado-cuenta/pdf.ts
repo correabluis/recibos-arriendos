@@ -135,12 +135,13 @@ export async function generarEstadoCuenta(d: J, logo?: { bytes: Uint8Array; mime
   }
 
   // Cierre
-  const pie = partir("Puede pagar en efectivo con Jesús Antonio Ospina, o por transferencia o consignación a la cuenta del arrendador, y enviarnos el soporte por WhatsApp a la línea +57 333 765 7258. Si ya pagó y el pago no aparece aquí, envíenos el comprobante para actualizar su cuenta.", R, 8.5, AN);
+  // Textos del pie y de la firma: vienen de la base ya con las marcas reemplazadas (d.textos, ver index.ts)
+  const pie = partir(d.textos.pie, R, 8.5, AN);
   const firma = [
     ["ELABORADO POR", B, NEGRO],
     ["FIRMADO ELECTRÓNICAMENTE", B, VERDE],
-    [`Sistema de Administración Inmobiliaria Constante, por cuenta de ${d.arrendador.nombre}`, B, VERDE],
-    [`${d.generadoTxt} (hora Colombia) · generado automáticamente desde la base de datos a solicitud del arrendatario por WhatsApp`, B, VERDE],
+    [d.textos.elaborado, B, VERDE],
+    [d.textos.generado, B, VERDE],
   ] as [string, PDFFont, J][];
   const lineasFirma = firma.flatMap(([t, f, c]) => partir(t, f, 8, AN - 16).map((l) => [l, f, c] as [string, PDFFont, J]));
   const alto = pie.length * 11 + 10 + lineasFirma.length * 10.5 + 14 + 30;
@@ -151,7 +152,7 @@ export async function generarEstadoCuenta(d: J, logo?: { bytes: Uint8Array; mime
   page.drawRectangle({ x: M, y: y - hF, width: AN, height: hF, borderColor: VERDE, borderWidth: 0.9 });
   lineasFirma.forEach(([l, f, c], i) => txt(l, M + 8, y - 12 - i * 10.5, { f, size: 8, color: c }));
   y -= hF + 10;
-  partir(`Este estado de cuenta se envía únicamente al celular registrado en el contrato. Tratamiento de datos conforme a la Ley 1581 de 2012 y a la política de ${d.arrendador.nombre}.`, R, 7, AN)
+  partir(d.textos.privacidad, R, 7, AN)
     .forEach((l) => { txt(l, M, y, { size: 7, color: GRIS }); y -= 9; });
 
   paginas.forEach((p, i) => {
