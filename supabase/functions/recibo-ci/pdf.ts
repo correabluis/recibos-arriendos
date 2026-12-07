@@ -13,20 +13,37 @@ const BLANCO = rgb(1, 1, 1);
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const MES3 = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-const MEDIOS: Record<string, string> = { transferencia: "Transferencia", consignacion: "Consignación", pse: "PSE", efectivo: "Efectivo", cheque: "Cheque", cruce: "Cruce de cuentas" };
 
 // deno-lint-ignore no-explicit-any
 type J = any;
+
+// ---- Textos y listas de la base (tesoreria.fn_textos_pdf; regla de Luis: ninguna lista ni texto de negocio en el código) ----
+let CFG: J = null;
+export function usarTextos(cfg: J) { CFG = cfg; }
+// Valor de una lista del catálogo (maestros.catalogo, nombre para documentos)
+function lista(nombre: string, codigo: string): string {
+  const v = CFG?.listas?.[nombre]?.[String(codigo ?? "").toLowerCase()];
+  if (v === undefined || v === null) throw new Error(`Falta «${codigo}» en la lista «${nombre}» de maestros.catalogo`);
+  return v;
+}
+// Texto de maestros.parametro_texto con sus marcas {clave} reemplazadas
+function texto(clave: string, vars: Record<string, string> = {}): string {
+  const t = CFG?.textos?.[clave];
+  if (t === undefined || t === null) throw new Error(`Falta el texto «${clave}» en maestros.parametro_texto`);
+  return plantilla(t, vars);
+}
+function plantilla(t: string, vars: Record<string, string>): string {
+  return String(t).replace(/\{(\w+)\}/g, (_m, k) => vars[k] ?? "");
+}
 
 export const puntos = (n: number | string) => Math.round(Number(n || 0)).toLocaleString("en-US").replace(/,/g, ".");
 export const cop = (n: number | string) => { const v = Math.round(Number(n || 0)); return (v < 0 ? "-" : "") + puntos(Math.abs(v)) + " COP"; };
 
 function doc(t: J): string {
   if (!t || !t.num_doc) return "";
-  const tipo: Record<string, string> = { CC: "C.C.", NIT: "NIT", CE: "C.E.", PP: "Pasaporte" };
   let num = /^\d+$/.test(String(t.num_doc)) ? puntos(t.num_doc) : String(t.num_doc);
   if (t.tipo_doc === "NIT" && t.dv !== null && t.dv !== undefined) num += `-${t.dv}`;
-  return `${tipo[t.tipo_doc] ?? t.tipo_doc ?? ""} ${num}`.trim();
+  return `${t.tipo_doc ? lista("tipo_documento", t.tipo_doc) : ""} ${num}`.trim();
 }
 
 const ymd = (s: string) => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return { y, m, d }; };
@@ -56,14 +73,16 @@ function incremento(k: J, fpago: string): string | null {
   if (!regla || regla === "sin_regla" || !mes) return null;
   const pts = Number(k.puntos_reajuste || 0) * 100;
   const ptsT = String(Number(pts.toFixed(2))).replace(".", ",");
-  const txt: Record<string, string> = { pct_fijo: `${ptsT} %`, ipc: "IPC", ipc_mas_puntos: `IPC + ${ptsT} puntos`, ipc_tope_vivienda: "IPC (tope legal de vivienda, Ley 820 de 2003)" };
+  // Texto de la regla en el catálogo «regla_reajuste»; sin texto (p. ej. sin incremento) no se muestra la línea
+  const plant = CFG?.listas?.regla_reajuste?.[regla];
+  if (!plant) return null;
   const fp = ymd(fpago);
   const dia = k.fecha_inicio ? ymd(k.fecha_inicio).d : 1;
   const en = (anio: number) => { const ult = new Date(Date.UTC(anio, mes, 0)).getUTCDate(); return { y: anio, m: mes, d: Math.min(dia, ult) }; };
   const cmp = (a: J, b: J) => (a.y - b.y) || (a.m - b.m) || (a.d - b.d);
   let prox = en(fp.y);
   if (cmp(prox, fp) <= 0) prox = en(fp.y + 1);
-  return `${txt[regla] ?? regla} · próximo incremento: ${MESES[prox.m - 1]} de ${prox.y}`;
+  return `${plantilla(plant, { puntos: ptsT })} · próximo incremento: ${MESES[prox.m - 1]} de ${prox.y}`;
 }
 
 export function aparato(ua?: string | null): string {
@@ -137,6 +156,9 @@ export async function generarPdf(d: J, logo?: { bytes: Uint8Array; mime: string 
   let y = H - M;
 
   const tit = d.titular;
+  // Textos según el concepto, leídos de tesoreria.concepto (regla de Luis, 2026-12-04: ningún texto de lista en el código)
+  const tx = d.textos || {};
+  if (!tx.titulo || !tx.finalidad) throw new Error(`El concepto ${tx.concepto ?? "?"} no tiene sus textos en tesoreria.concepto`);
   const esSoc = tit.tipo_persona === "juridica";
   let x0 = M;
   const conLogo = !!(logo && esSoc);
@@ -148,11 +170,15 @@ export async function generarPdf(d: J, logo?: { bytes: Uint8Array; mime: string 
   }
   if (d.es_prueba) der("RECIBO DE PRUEBA · SIN VALIDEZ", W - M, H - M + 3 * MM, B, 9, NARANJA);
   txt(tit.nombre, x0, y - 6 * MM, B, 15);
-  txt(`${doc(tit)} · COMPROBANTE DE INGRESO · ${(d.lineas || []).some((l: J) => l.concepto === "prestamo_socio") ? "PRÉSTAMO DE SOCIO" : "ARRENDAMIENTO"}`, x0, y - 11 * MM, R, 8.5, GRIS);
+  txt(doc(tit), x0, y - 11 * MM, R, 8.5, GRIS);
   der(d.codigo, W - M, y - 6 * MM, B, 15);
   const cb = bogota(d.creado_en);
-  der(`Medellín, ${cb.d} de ${MESES[cb.m - 1]} de ${cb.y}`, W - M, y - 11 * MM, R, 8.5, GRIS);
-  y -= conLogo ? 26 * MM : 15 * MM;
+  der(`${texto("pdf_ciudad_expedicion")}, ${cb.d} de ${MESES[cb.m - 1]} de ${cb.y}`, W - M, y - 11 * MM, R, 8.5, GRIS);
+  // Título centrado y en negrilla encima de la línea: tipo de comprobante y concepto (2026-12-04, pedido de Luis)
+  y -= conLogo ? 27 * MM : 18 * MM;
+  const titulo = `COMPROBANTE DE INGRESO · ${tx.titulo}`;
+  txt(titulo, (W - B.widthOfTextAtSize(titulo, 11)) / 2, y, B, 11);
+  y -= 3.5 * MM;
   page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 1.2, color: TINTA });
   y -= 8 * MM;
 
@@ -161,24 +187,23 @@ export async function generarPdf(d: J, logo?: { bytes: Uint8Array; mime: string 
   const l0 = (d.lineas || [{}])[0] || {};
   const inm = l0.inmueble || (k.inmuebles || [])[0];
   const cta = d.cuenta || {};
-  let medio = MEDIOS[d.medio] ?? d.medio;
+  let medio = lista("medio_pago", d.medio);
   if ((cta.tipo === "ahorros" || cta.tipo === "corriente") && cta.banco) {
     const ult = cta.ultimos4 || String(cta.codigo || "").replace(/\D/g, "").slice(-4);
-    medio += ` a la cuenta de ${cta.tipo} ${cta.banco} ****${ult}`;
+    medio += ` a la ${lista("tipo_producto", cta.tipo)} ${cta.banco} ****${ult}`;
   }
   const campos: [string, string][] = [
     ["Fecha del pago:", fechaLarga(d.fecha_pago)],
     ["Recibido de:", d.pagador.nombre],
     ["Cédula o NIT:", doc(d.pagador)],
   ];
-  if (inm) campos.push(["Inmueble:", `${inm.codigo} - ${inm.direccion}, ${inm.municipio || "Medellín"}`]);
+  if (inm) campos.push(["Inmueble:", `${inm.codigo} - ${inm.direccion}, ${inm.municipio || texto("pdf_ciudad_expedicion")}`]);
   if (k.codigo) campos.push(["Contrato:", k.codigo]);
   const inc = k.codigo ? incremento(k, d.fecha_pago) : null;
   if (inc) campos.push(["Incremento:", inc]);
   campos.push(["Forma de pago:", medio]);
   if (d.referencia) campos.push(["Referencia:", d.referencia]);
-  const esPrestamo = (d.lineas || []).some((l: J) => l.concepto === "prestamo_socio");
-  if (esSoc && !esPrestamo) {
+  if (esSoc && tx.lleva_factura) {
     const facts = [...new Set(((d.cobertura || {}).cubre || []).map((g: J) => g.factura).filter(Boolean).map(String))].sort();
     campos.push(["Factura que cancela:", facts.length ? facts.join(", ") : "pendiente de enlazar"]);
   }
@@ -208,7 +233,7 @@ export async function generarPdf(d: J, logo?: { bytes: Uint8Array; mime: string 
   let aplicado = 0;
   for (const g of cob.cubre || []) {
     const a = Math.round(Number(g.aplicado)); aplicado += a;
-    const nombre = g.tipo === "canon" ? "Canon de arrendamiento" : String(g.tipo).replace(/_/g, " ").replace(/^./, (c: string) => c.toUpperCase());
+    const nombre = CFG?.conceptos?.[g.tipo] ?? String(g.tipo).replace(/_/g, " ").replace(/^./, (c: string) => c.toUpperCase());
     let det = periodo(g.desde, g.hasta);
     const totG = Math.round(Number(g.total)), pend = Math.round(Number(g.pendiente_antes ?? totG));
     if (a < pend) det += ` (abono parcial; quedan ${cop(pend - a)})`;
@@ -247,7 +272,8 @@ export async function generarPdf(d: J, logo?: { bytes: Uint8Array; mime: string 
   if (ret) tot("Retención en la fuente practicada", cop(-ret));
   if (descuentos) tot("Descontado por el administrador", cop(-descuentos));
   if (ret || descuentos) tot("Total recibido", cop(recibido), true);
-  if (cob.saldo_antes !== null && cob.saldo_antes !== undefined && k.codigo) {
+  // Recibo sin canon (p. ej. depósito de garantía, 2026-12-06): no mueve el saldo del contrato, no se muestra
+  if (cob.saldo_antes !== null && cob.saldo_antes !== undefined && k.codigo && canonTotal > 0) {
     const sa = Number(cob.saldo_antes), sd = sa - canonTotal;
     const fmt = (s: number) => s > 0 ? "debe " + cop(s) : s < 0 ? cop(-s) + " a favor" : "0 COP";
     tot("Saldo antes del pago", fmt(sa));
@@ -256,12 +282,13 @@ export async function generarPdf(d: J, logo?: { bytes: Uint8Array; mime: string 
   y -= 3 * MM;
   txt(`Son: ${letras(descuentos ? recibido : total)} PESOS M/CTE.`, M, y, R, 9);
   y -= 7 * MM;
-  const decl = esPrestamo
-    ? `${tit.nombre} declara haber recibido de ${d.pagador.nombre}, socio de la sociedad, la suma de ${cop(total)} a título de préstamo del socio a la sociedad (mutuo), con destino a la obra indicada en el detalle. La sociedad reconoce ese valor como una obligación a favor del socio, que se pagará en los términos que acuerde la asamblea de accionistas.`
+  // Declaración propia del concepto (tesoreria.concepto.texto_declaracion) o la genérica
+  const decl = tx.declaracion
+    ? plantilla(tx.declaracion, { titular: tit.nombre, pagador: d.pagador.nombre, valor: cop(total) })
     : `${tit.nombre} declara haber recibido de ${d.pagador.nombre} la suma de ${cop(total)}` +
     (ret ? `, de los cuales ${cop(ret)} corresponden a la retención en la fuente practicada por el arrendatario` : "") +
-    (descuentos ? `; de esa suma, ${cop(descuentos)} los descontó ${cruces[0].tercero}, administrador del inmueble, por su comisión y gastos, y ${cop(recibido)} ingresaron por ${(MEDIOS[d.medio] ?? d.medio).toLowerCase()}` : "") +
-    ", por los conceptos y periodos indicados.";
+    (descuentos ? `; de esa suma, ${cop(descuentos)} los descontó ${cruces[0].tercero}, administrador del inmueble, por su comisión y gastos, y ${cop(recibido)} ingresaron por ${lista("medio_pago", d.medio).toLowerCase()}` : "") +
+    (tx.lleva_factura ? ", por los conceptos y periodos indicados." : ", por el concepto indicado.");
   for (const f of partir(decl, R, 9, W - 2 * M)) { txt(f, M, y, R, 9); y -= 4.3 * MM; }
   y -= 6 * MM;
 
@@ -271,10 +298,11 @@ export async function generarPdf(d: J, logo?: { bytes: Uint8Array; mime: string 
   const ap = aparato(d.firma_user_agent);
   const ua = String(d.firma_user_agent || "");
   const navegador = /mozilla|applewebkit|android|iphone/i.test(ua);
-  const medioForm = esPrestamo ? "Aplicativo «Administración Constante», módulo Proyectos · Aportes de socios" + (ap ? ` desde ${ap}` : "") + ". Usuario verificado con código enviado a su correo"
-    : ua.startsWith("Tarea") ? `${ua}: registro automático a nombre del administrador`
-    : (ua && !navegador) ? `Registro a nombre del administrador (${ua})`
-    : "Formulario «Recibos de arriendo»" + (ap ? ` desde ${ap}` : "") + ". Usuario verificado con código enviado a su correo";
+  const desde = ap ? ` desde ${ap}` : "";
+  const medioForm = tx.medio_firma ? plantilla(tx.medio_firma, { app: texto("nombre_aplicativo"), aparato: desde })
+    : ua.startsWith("Tarea") ? texto("pdf_medio_tarea", { ua })
+    : (ua && !navegador) ? texto("pdf_medio_admin", { ua })
+    : texto("pdf_medio_formulario_recibos", { aparato: desde });
   const cajas: [string, string, string, string | null, string][] = [["ELABORADO POR", el.nombre || "", doc(el), tsBogota(d.creado_en), medioForm]];
   if (d.medio === "efectivo") {
     const resp = cta.responsable || el.nombre;
@@ -303,7 +331,7 @@ export async function generarPdf(d: J, logo?: { bytes: Uint8Array; mime: string 
     for (const f of partir(`Medio: ${mf}`, R, 8, bw - 6 * MM)) { txt(f, bx + 3 * MM, yy, R, 8); yy -= 3.8 * MM; }
   });
   y -= bh + 6 * MM;
-  const pie = "Comprobante registrado y firmado electrónicamente (Ley 527 de 1999). Los datos personales se tratan para " + (esPrestamo ? "el registro de los aportes de los socios" : "la administración del contrato de arrendamiento") + " (Ley 1581 de 2012).";
+  const pie = texto("pdf_pie_firma", { finalidad: tx.finalidad });
   for (const f of partir(pie, R, 7.5, W - 2 * M)) { txt(f, M, y, R, 7.5, GRIS); y -= 3.6 * MM; }
 
   if (d.estado === "anulado") {
@@ -343,7 +371,7 @@ export async function generarPdfEntrega(d: J, logo?: { bytes: Uint8Array; mime: 
   txt(`${doc(tit)} · COMPROBANTE DE ENTREGA DE EFECTIVO`, x0, y - 11 * MM, R, 8.5, GRIS);
   der(d.codigo, W - M, y - 6 * MM, B, 15);
   const cb = bogota(d.creado_en);
-  der(`Medellín, ${cb.d} de ${MESES[cb.m - 1]} de ${cb.y}`, W - M, y - 11 * MM, R, 8.5, GRIS);
+  der(`${texto("pdf_ciudad_expedicion")}, ${cb.d} de ${MESES[cb.m - 1]} de ${cb.y}`, W - M, y - 11 * MM, R, 8.5, GRIS);
   y -= conLogo ? 26 * MM : 15 * MM;
   page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 1.2, color: TINTA });
   y -= 8 * MM;
@@ -351,7 +379,7 @@ export async function generarPdfEntrega(d: J, logo?: { bytes: Uint8Array; mime: 
   const en = d.entrega || {}, rc = d.recibe || {}, de = d.destino || {};
   let destino: string;
   if (de.tipo === "caja") destino = `Efectivo entregado a ${rc.nombre} (caja ${de.codigo})`;
-  else destino = `Consignado en la cuenta de ${de.tipo} ${de.banco || ""} ****${de.ultimos4 || String(de.codigo || "").replace(/\D/g, "").slice(-4)}`;
+  else destino = `Consignado en la ${lista("tipo_producto", de.tipo)} ${de.banco || ""} ****${de.ultimos4 || String(de.codigo || "").replace(/\D/g, "").slice(-4)}`;
   const campos: [string, string][] = [
     ["Fecha de la entrega:", fechaLarga(d.fecha)],
     ["Entregó:", `${en.nombre || ""}${en.num_doc ? " · " + doc(en) : ""}`],
@@ -400,8 +428,8 @@ export async function generarPdfEntrega(d: J, logo?: { bytes: Uint8Array; mime: 
   const ap = aparato(d.firma_user_agent);
   const cajas: [string, string, string, string | null, string][] = [
     ["ENTREGADO POR", en.nombre || "", doc(en), d.confirmado_en ? tsBogota(d.confirmado_en) : null,
-      d.confirmado_en ? "Botón RECIBIDO por WhatsApp al comprobante de entrega" : "Confirma con el botón RECIBIDO del mensaje de WhatsApp que acompaña este comprobante"],
-    ["RECIBIDO POR", rc.nombre || "", doc(rc), tsBogota(d.creado_en), "Formulario «Recibos de arriendo»" + (ap ? ` desde ${ap}` : "") + ". Usuario verificado con código enviado a su correo"],
+      d.confirmado_en ? texto("pdf_en_confirmado") : texto("pdf_en_por_confirmar")],
+    ["RECIBIDO POR", rc.nombre || "", doc(rc), tsBogota(d.creado_en), texto("pdf_medio_formulario_recibos", { aparato: ap ? ` desde ${ap}` : "" })],
   ];
   cajas.forEach(([cab, nom, dc, cuando, mf], i) => {
     const bx = M + i * (bw + 6 * MM);
@@ -426,7 +454,7 @@ export async function generarPdfEntrega(d: J, logo?: { bytes: Uint8Array; mime: 
     for (const f of partir(`Medio: ${mf}`, R, 8, bw - 6 * MM)) { txt(f, bx + 3 * MM, yy, R, 8); yy -= 3.8 * MM; }
   });
   y -= bh + 6 * MM;
-  const pie = "Comprobante registrado y firmado electrónicamente (Ley 527 de 1999). Los datos personales se tratan para la administración de los contratos de arrendamiento (Ley 1581 de 2012).";
+  const pie = texto("pdf_pie_firma", { finalidad: texto("pdf_en_finalidad") });
   for (const f of partir(pie, R, 7.5, W - 2 * M)) { txt(f, M, y, R, 7.5, GRIS); y -= 3.6 * MM; }
   if (d.estado === "anulado") {
     const t = "ANULADO", size = 110, w = B.widthOfTextAtSize(t, size);
@@ -446,10 +474,9 @@ export async function unirSoportes(base: Uint8Array, soportes: J[], codigo: stri
   const R = await pdf.embedFont(StandardFonts.Helvetica);
   const B = await pdf.embedFont(StandardFonts.HelveticaBold);
   const W = 612, H = 792, M = 18 * MM;
-  const ORIGEN: Record<string, string> = { whatsapp: "recibido por WhatsApp", correo: "recibido por correo", alerta_banco: "alerta del banco", formulario: "adjuntado en el formulario", otro: "" };
   const cabeza = (page: PDFPage, s: J, n: number) => {
     page.drawText(`SOPORTE DEL PAGO ${soportes.length > 1 ? n + " " : ""}· ${codigo}`, { x: M, y: H - M, size: 11, font: B, color: TINTA });
-    const o = [ORIGEN[s.origen] ?? "", s.creado_en ? `registrado el ${tsBogota(s.creado_en)} (hora Colombia)` : ""].filter(Boolean).join(" · ");
+    const o = [s.origen ? lista("origen_soporte", s.origen) : "", s.creado_en ? `registrado el ${tsBogota(s.creado_en)} (hora Colombia)` : ""].filter(Boolean).join(" · ");
     if (o) page.drawText(o.charAt(0).toUpperCase() + o.slice(1), { x: M, y: H - M - 5 * MM, size: 8.5, font: R, color: GRIS });
     page.drawLine({ start: { x: M, y: H - M - 8 * MM }, end: { x: W - M, y: H - M - 8 * MM }, thickness: 0.8, color: TINTA });
     return H - M - 12 * MM;
