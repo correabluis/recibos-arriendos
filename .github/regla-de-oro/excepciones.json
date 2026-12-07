@@ -98,22 +98,6 @@
     {
       "regla": "municipio",
       "tipo": "pendiente",
-      "archivo": "cotizar.html",
-      "fragmento": "Medellín",
-      "motivo": "Ciudad escrita en el texto",
-      "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
-    },
-    {
-      "regla": "municipio",
-      "tipo": "pendiente",
-      "archivo": "index.html",
-      "fragmento": "Medellín",
-      "motivo": "Ciudad escrita en el texto",
-      "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
-    },
-    {
-      "regla": "municipio",
-      "tipo": "pendiente",
       "archivo": "privacidad.html",
       "fragmento": "Medellín",
       "motivo": "Ciudad escrita en el texto",
@@ -150,22 +134,6 @@
       "fragmento": "Medellín",
       "motivo": "Ciudad escrita en el texto",
       "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
-    },
-    {
-      "regla": "marca",
-      "tipo": "pendiente",
-      "archivo": "cotizar.html",
-      "fragmento": "Administración Constante",
-      "motivo": "Nombre comercial escrito en el texto",
-      "plan": "Auditoría H-19, fase 4"
-    },
-    {
-      "regla": "marca",
-      "tipo": "pendiente",
-      "archivo": "index.html",
-      "fragmento": "Administración Constante",
-      "motivo": "Nombre comercial escrito en el texto",
-      "plan": "Auditoría H-19, fase 4"
     },
     {
       "regla": "marca",
