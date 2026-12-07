@@ -461,6 +461,29 @@
   .tbDv .neg i{background:var(--c-gas);border-radius:4px 0 0 4px}.tbDv .pos i{background:var(--c-ing);border-radius:0 4px 4px 0}
   .tbRw .vn{color:var(--bad)}
   .tbMas{margin-top:8px}
+  :root{--c-t1:#84b9f3;--c-t2:#257de0;--c-t3:#0f4a96}
+  @media (prefers-color-scheme: dark){:root{--c-t1:#1757ac;--c-t2:#338ced;--c-t3:#9dc8f7}}
+  .tbFull{margin-top:14px}
+  .tbOc{display:flex;align-items:stretch;gap:6px;height:120px;margin-top:6px}
+  .tbOc>div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+  .tbOc .tk{flex:1;min-height:0;width:100%;display:flex;align-items:flex-end;justify-content:center}
+  .tbOc .b{width:60%;max-width:24px;background:var(--c-ing);border-radius:4px 4px 0 0;min-height:2px}
+  .tbOc .n{font-size:10.5px;color:var(--ink);font-variant-numeric:tabular-nums;margin-bottom:4px;white-space:nowrap}
+  .tbOc .m{font-size:11px;color:var(--muted);margin-top:6px;text-transform:capitalize;line-height:1.1;text-align:center}
+  .tbOc .m small{display:block;font-size:9.5px}
+  .tbOc.muchos{overflow-x:auto}.tbOc.muchos>div{flex:0 0 44px}
+  #tbOcuV .tbRw{grid-template-columns:minmax(0,1fr) auto}
+  @media (max-width:560px){.tbOc{gap:2px}.tbOc .n{font-size:9.5px;visibility:hidden}.tbOc>div:last-child .n,.tbOc>div:first-child .n{visibility:visible}}
+  .tbCa{display:flex;align-items:stretch;gap:6px;height:170px;margin-top:6px}
+  .tbCa>div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+  .tbCa .tk{flex:1;min-height:0;width:100%;display:flex;align-items:flex-end;justify-content:center}
+  .tbCa .st{width:60%;max-width:24px;display:flex;flex-direction:column-reverse;gap:2px;min-height:2px}
+  .tbCa .st i{display:block;width:100%}.tbCa .st i:last-child{border-radius:4px 4px 0 0}
+  .tbCa .n{font-size:10.5px;color:var(--ink);font-variant-numeric:tabular-nums;margin-bottom:4px;white-space:nowrap}
+  .tbCa .m{font-size:11px;color:var(--muted);margin-top:6px;text-transform:capitalize;line-height:1.1;text-align:center}
+  .tbCa .m small{display:block;font-size:9.5px}
+  .tbCa.muchos{overflow-x:auto}.tbCa.muchos>div{flex:0 0 44px}
+  @media (max-width:560px){.tbCa{gap:2px}.tbCa .n{font-size:10px;visibility:hidden}.tbCa>div:last-child .n,.tbCa>div:first-child .n{visibility:visible}.tbCa>div:last-child .n{align-self:flex-end}.tbCa>div:first-child .n{align-self:flex-start}}
   @media (max-width:760px){.tbG{grid-template-columns:1fr}.tbK{grid-template-columns:repeat(2,minmax(0,1fr))}}
   @media (max-width:560px){.tbK{grid-template-columns:1fr;gap:8px}.tbK>div{padding:11px 12px}.tbK .v{font-size:22px}
     .tbRw{grid-template-columns:minmax(0,1fr) auto}.tbRw .tbBar,.tbRw .tbDv{grid-column:1/-1;grid-row:2}}
@@ -672,6 +695,8 @@
           <div class="iniBox"><h3 id="tbTiT">Principales arrendatarios</h3><div id="tbTi"></div></div>
           <div class="iniBox"><h3 id="tbTeT">Principales proveedores</h3><div id="tbTe"></div></div>
         </div>
+        <div class="iniBox hide tbFull" id="tbOcuB"><h3>Ocupación</h3><div class="muted tbN" id="tbOcuS"></div><div id="tbOcu"></div><div id="tbOcuV"></div></div>
+        <div class="iniBox hide tbFull" id="tbCarB"><h3>Cartera vencida al cierre de cada mes</h3><div class="muted tbN" id="tbCarS"></div><div class="iniLg" id="tbCarL"></div><div id="tbCar"></div></div>
         <div class="muted tbN" id="tbPie"></div>
       </div>
     </div>
@@ -5532,6 +5557,46 @@ async function tbCarga(){
   if(tok !== TB.tok) return;
   if(x.error || !x.data){ TB.d = null; return show($('inTab'), false); }   // sin 0071 o sin permiso: no se muestra
   TB.d = x.data; TB.k = k; TB.masInm = false; tbPinta();
+  const c = await sb.rpc('pg_inicio_cartera', { p:{ sociedad: socActual(), ...r } });   // SQL 0073; sin permiso o sin la función, no se muestra
+  if(tok !== TB.tok) return;
+  TB.car = c.error ? null : c.data; tbPintaCar();
+  const o = await sb.rpc('pg_inicio_ocupacion', { p:{ sociedad: socActual(), ...r } });   // SQL 0075
+  if(tok !== TB.tok) return;
+  TB.ocu = o.error ? null : o.data; tbPintaOcu();
+}
+// Ocupación: inmuebles que se arriendan (marcados en la base) y cuántos tienen contrato en cada corte; hoy, los vacíos
+function tbPintaOcu(){
+  const d = TB.ocu, M = (d?.meses || []).filter(m => Number(m.unidades) > 0);
+  show($('tbOcuB'), M.length > 0); if(!M.length) return;
+  const pc = m => Math.round(Number(m.ocupadas) * 100 / Number(m.unidades)), varios = new Set(M.map(m => String(m.mes).slice(0,4))).size > 1;
+  const u = M[M.length - 1], dias = f => Math.round((new Date(d.hoy) - new Date(f)) / 864e5);
+  $('tbOcuS').innerHTML = `Al ${tbFecha(u.corte)}: <b style="color:var(--ink)">${u.ocupadas} de ${u.unidades}</b> inmuebles arrendados (${pc(u)} %). Cuentan los inmuebles marcados como «se arrienda».`;
+  $('tbOcu').innerHTML = `<div class="tbOc${M.length > 12 ? ' muchos' : ''}">${M.map(m => { const mm = Number(String(m.mes).slice(5,7));
+      return `<div title="${ifMesTxt(m.mes)} (al ${m.corte}): ${m.ocupadas} de ${m.unidades} arrendados"><span class="n">${pc(m)} %</span>
+        <span class="tk"><span class="b" style="height:${Math.max(1, pc(m))}%"></span></span><span class="m">${MES_L[mm-1].slice(0,3)}${varios ? `<small>${String(m.mes).slice(2,4)}</small>` : ''}</span></div>`; }).join('')}</div>`;
+  const V = d.vacios || [];
+  $('tbOcuV').innerHTML = V.length ? `<div class="tbN muted" style="margin-top:10px">Vacíos hoy</div>` + V.map(x =>
+      `<div class="tbRw"><span class="n"><b>${esc(x.codigo)} · ${esc(x.nombre || '')}</b><small>${x.vacio_desde ? 'vacío desde el ' + x.vacio_desde : ''}</small></span>
+        <span class="v">${x.vacio_desde ? dias(x.vacio_desde).toLocaleString('es-CO') + ' días' : ''}</span></div>`).join('')
+    : '<div class="tbN muted" style="margin-top:10px">Hoy no hay inmuebles vacíos.</div>';
+}
+// Cartera vencida al cierre de cada mes, por tramos de edad (nombres de los tramos desde la base)
+function tbPintaCar(){
+  const d = TB.car; show($('tbCarB'), !!(d && (d.meses || []).length)); if(!d || !(d.meses || []).length) return;
+  const M = d.meses, T = d.tramos || [], col = { t1:'var(--c-t1)', t2:'var(--c-t2)', t3:'var(--c-t3)' };
+  const mx = Math.max(1, ...M.map(m => Number(m.vencido) || 0)), varios = new Set(M.map(m => String(m.mes).slice(0,4))).size > 1;
+  const nomT = c => T.find(t => t.codigo === c)?.nombre || c;
+  $('tbCarL').innerHTML = T.map(t => `<span><i style="background:${col[t.codigo]}"></i>${esc(t.nombre)}</span>`).join('');
+  $('tbCar').innerHTML = `<div class="tbCa${M.length > 12 ? ' muchos' : ''}">${M.map(m => { const v = Number(m.vencido) || 0, mm = Number(String(m.mes).slice(5,7));
+      return `<div title="${ifMesTxt(m.mes)} (al ${m.corte}): ${fmt(v)}${T.map(t => ' · ' + nomT(t.codigo) + ' ' + fmt(m[t.codigo])).join('')}">
+        <span class="n">${v ? fmtIn(v) : '–'}</span>
+        <span class="tk"><span class="st" style="height:${Math.max(1, v * 100 / mx)}%">${T.map(t => t.codigo).filter(c => Number(m[c]) > 0).map(c => `<i style="height:${Number(m[c]) * 100 / v}%;background:${col[c]}"></i>`).join('')}</span></span>
+        <span class="m">${MES_L[mm-1].slice(0,3)}${varios ? `<small>${String(m.mes).slice(2,4)}</small>` : ''}</span></div>`; }).join('')}</div>`;
+  const u = M[M.length - 1], v = Number(u.vencido) || 0, ult = [...M].reverse().find(m => m.corte !== d.hoy) || u, cau = Number(ult.causado) || 0;
+  const t3 = T.length ? T[T.length - 1].codigo : 't3';
+  $('tbCarS').innerHTML = v ? `Al ${tbFecha(u.corte)}: <b style="color:var(--ink)">${fmt(v)}</b> vencidos, ${Math.round((Number(u[t3]) || 0) * 100 / v)} % en «${esc(nomT(t3))}»`
+      + (cau ? ` · equivale a ${(v / cau).toLocaleString('es-CO', { maximumFractionDigits: 1 })} veces lo causado en ${ifMesTxt(ult.mes)}` : '') + '.'
+    : `Al ${tbFecha(u.corte)} no hay arriendos vencidos.`;
 }
 const tbFecha = f => { const [y, m, d] = String(f).split('-').map(Number); return `${d} de ${MES_L[m-1]} de ${y}`; };
 // Cambio contra el año anterior: flecha, porcentaje y si es bueno o malo (para gastos, subir es malo)
