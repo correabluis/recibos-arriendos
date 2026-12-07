@@ -1,6 +1,6 @@
 // Sube a Drive la cuenta de cobro firmada (permiso de Luis guardado en Vault por «google-auth»).
 // Carpeta: «Egresos <año>» de la sociedad > «MM. Egresos <mes>» > «1. Documento de cobro».
-const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+// 2026-12-07 (regla de oro, 0062/0063): nombres de carpeta y de los meses desde la base (los mismos de facturas-gmail).
 const FOLDER = "application/vnd.google-apps.folder";
 const API = "https://www.googleapis.com/drive/v3/files";
 let cache: { token: string; vence: number } | null = null;
@@ -43,8 +43,12 @@ export async function subirADrive(sql: any, entidadId: number, fecha: string, no
     const anio = Number(fecha.slice(0, 4)), mes = Number(fecha.slice(5, 7)) - 1;
     const [raiz] = await sql`select drive_id from tesoreria.carpeta_egresos_drive where entidad_propia_id = ${entidadId} and anio = ${anio}`;
     if (!raiz) throw new Error(`falta la carpeta de egresos ${anio} de la sociedad en tesoreria.carpeta_egresos_drive`);
-    const idMes = await carpeta(tk, raiz.drive_id, `${String(mes + 1).padStart(2, "0")}. Egresos ${MESES[mes]}`);
-    const destino = await carpeta(tk, idMes, "1. Documento de cobro");
+    const [c] = await sql`select (select valor from maestros.parametro_texto where clave = 'facturas_drive_carpeta_mes') as mes_pat,
+        (select valor from maestros.parametro_texto where clave = 'facturas_drive_carpeta_cobro') as cobro,
+        (select nombre from captura.mes_nombre where idioma = 'es' and mes = ${mes + 1} and nombre is not null) as mes_nombre`;
+    if (!c?.mes_pat || !c?.cobro || !c?.mes_nombre) throw new Error("Faltan facturas_drive_carpeta_* o el nombre del mes en la base");
+    const idMes = await carpeta(tk, raiz.drive_id, c.mes_pat.replace("{mm}", String(mes + 1).padStart(2, "0")).replace("{mes}", c.mes_nombre));
+    const destino = await carpeta(tk, idMes, c.cobro);
     const ya = (await buscar(tk, destino, nombre, false)).find((x) => Number(x.size) === pdf.length);
     if (ya) return ya.id;
     const lim = "lim" + crypto.randomUUID();
