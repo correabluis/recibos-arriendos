@@ -5,6 +5,9 @@
 // aquí solo se ejecuta en Drive: mover y renombrar, dejar en «Por revisar» o mandar a la papelera una copia verificada.
 // Solo código: rutas, tipos, reglas y patrones salen de la base (captura.bandeja_*, maestros.parametro_texto).
 // Nunca se mueve ni se borra un archivo nativo de Google ni uno protegido (0090): la base responde «nada».
+// v2 (0092): si la base encuentra el comprobante ya emitido, responde «junto_a» (PDF del comprobante) y el soporte se archiva
+// en la misma carpeta; cada corrida primero recruza lo que está por revisar (privado.fn_bandeja_recruzar). PDF con poco texto
+// (escaneados o hechos de imágenes): se suma el texto del OCR de Drive.
 import postgres from "npm:postgres@3.4.4";
 import * as mupdf from "npm:mupdf@1.26.4";
 import { Buffer } from "node:buffer";
@@ -15,6 +18,7 @@ const CARPETA = "application/vnd.google-apps.folder";
 const MAX_BYTES = 25 * 1024 * 1024;        // más grande: se registra sin texto y queda por revisar
 const MAX_CONTENIDO = 8 * 1024 * 1024;     // hasta aquí se guarda el archivo en comprobante_entrante (pagos)
 const MAX_ARCHIVOS = 10, PLAZO_MS = 110000;
+const OCR_SI_MENOS_DE = 300;              // caracteres (sin espacios) del PDF por debajo de los cuales se suma el OCR
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 type Archivo = { id: string; name: string; mimeType: string; size?: string; md5Checksum?: string; createdTime?: string; parents?: string[] };
@@ -147,6 +151,7 @@ Deno.serve(async (req) => {
       if (f.id === revisar || !codigos.has(cod)) continue;
       for (const h of await listar(tk, `'${f.id}' in parents and trashed = false and mimeType != '${CARPETA}' and not name contains 'ocr-'`)) pend.push({ f: h, empresa: cod });
     }
+    await sql`select privado.fn_bandeja_recruzar()`;
     const reasignados = await sql`select drive_id, carpeta_empresa from captura.bandeja_archivo where estado = 'reintentar' and anulado_en is null order by id limit ${MAX_ARCHIVOS}`;
     for (const r of reasignados) {
       if (pend.some((x) => x.f.id === r.drive_id)) continue;
@@ -170,8 +175,10 @@ Deno.serve(async (req) => {
           const bytes = new Uint8Array(await (await g(tk, `${API}/${f.id}?alt=media&supportsAllDrives=true`)).arrayBuffer());
           if (bytes.length <= MAX_CONTENIDO) contenido = bytes;
           if (f.mimeType === "application/pdf") { try { texto = textoPdf(bytes, cl); } catch { texto = ""; } }
-          if ((f.mimeType === "application/pdf" && texto.replace(/\s/g, "").length < 40) || f.mimeType.startsWith("image/")) {
+          if (f.mimeType.startsWith("image/")) {
             try { texto = await ocr(tk, f.id, revisar); } catch { /* sin texto: la base lo deja por revisar */ }
+          } else if (f.mimeType === "application/pdf" && texto.replace(/\s/g, "").length < OCR_SI_MENOS_DE) {
+            try { texto = `${texto}\n${await ocr(tk, f.id, revisar)}`; } catch { /* se queda con el texto del PDF */ }
           }
           if (f.mimeType.startsWith("text/")) texto = new TextDecoder().decode(bytes);
         }
@@ -179,7 +186,11 @@ Deno.serve(async (req) => {
           md5: f.md5Checksum ?? null, texto: texto.slice(0, 150000), carpeta_empresa: empresa, creado: f.createdTime ?? null })}, ${contenido ? Buffer.from(contenido) : null}) as r`;
         id = r.id ?? null;
         if (r.accion === "mover") {
-          const destino = await carpeta(tk, r.ruta);
+          // Junto al comprobante ya emitido: la carpeta donde está su PDF
+          const destino = r.junto_a
+            ? (await (await g(tk, `${API}/${r.junto_a}?fields=parents&supportsAllDrives=true`)).json()).parents?.[0]
+            : await carpeta(tk, r.ruta);
+          if (!destino) throw new Error(`No se encontró la carpeta del ${r.comprobante ?? "comprobante"}`);
           await mover(tk, f, destino, r.nombre);
           await sql`select privado.fn_bandeja_archivado(${id}, 'movido', ${destino}, null)`;
         } else if (r.accion === "revisar") {
@@ -190,7 +201,7 @@ Deno.serve(async (req) => {
           await g(tk, `${API}/${f.id}?supportsAllDrives=true&fields=id`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }) });
           await sql`select privado.fn_bandeja_archivado(${id}, 'papelera', null, null)`;
         }
-        res.push({ archivo: f.name, estado: r.estado, accion: r.accion, tipo: r.tipo ?? null, empresa: r.empresa ?? null, destino: r.ruta ?? null, nombre: r.nombre ?? null });
+        res.push({ archivo: f.name, estado: r.estado, accion: r.accion, tipo: r.tipo ?? null, empresa: r.empresa ?? null, destino: r.ruta ?? (r.comprobante ? `junto a ${r.comprobante}` : null), nombre: r.nombre ?? null });
       } catch (e) {
         const msg = String((e as Error)?.message || e).slice(0, 500);
         // Se deja donde está para reintentar en la siguiente corrida; si la carpeta no existe, a «Por revisar»
