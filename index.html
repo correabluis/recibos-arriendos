@@ -604,6 +604,7 @@
         <div class="seg" id="tsFil" style="margin:6px 0 8px"><button data-f="todos" class="on">Todos</button><button data-f="sale">Por pagar</button><button data-f="entra">Por cobrar</button></div>
         <div id="tsVen"></div>
         <div id="tsPre"></div>
+        <div id="tsCreW" class="hide"><h3 class="caja-h" style="margin-top:16px">Créditos</h3><div id="tsCre"></div></div>
       </div>
     </div>
     <div id="pFlu" class="hide">
@@ -5849,6 +5850,7 @@ function tsPinta(){
       ${neg ? '<div class="reAv w">Saldo negativo: falta registrar un ingreso, el pago salió de otra cuenta o la cuenta está en sobregiro.</div>' : ''}</div>`;
   }).join('') || '<p class="muted">Esta empresa no tiene cuentas registradas.</p>');
   tsVen();
+  tsCre();
   const pre = d.prestamos_socios || [], cs = d.creditos_sin_datos || [];
   $('tsPre').innerHTML = (cs.length ? `<div class="reAv i">Créditos sin extracto (no se puede proyectar la cuota): ${cs.map(esc).join('; ')}.</div>` : '')
     + (pre.length ? `<details style="margin-top:12px"><summary>Préstamos de socios a la empresa: ${fmt(pre.reduce((a, p) => a + Number(p.valor||0), 0))} (sin fecha de pago)</summary>`
@@ -5865,10 +5867,46 @@ function tsVen(){
     return `<div class="sub" style="display:flex;justify-content:space-between;margin:12px 0 4px;font-weight:600"><span>${t} (${ls.length})</span><span>${tot < 0 ? '−' : '+'} ${fmt(Math.abs(tot))}</span></div>`
       + ls.map(v => `<div class="reC" style="padding:8px 12px"><div class="t"><div style="min-width:0">
           <b>${esc(v.tercero || TS_CAT[v.categoria] || '')}</b>
-          <div class="sub">${esc(fecha(v.fecha))}${v.estimada ? ' (estimada)' : ''}${v.dias < 0 ? ` · hace ${-v.dias} día(s)` : v.dias === 0 ? ' · hoy' : ` · en ${v.dias} día(s)`} · ${cons ? esc(v.sociedad) + ' · ' : ''}${esc(v.detalle || '')}</div></div>
+          <div class="sub">${esc(fecha(v.fecha))}${v.estimada ? ' (estimada)' : ''}${v.dias < 0 ? ` · hace ${-v.dias} día(s)` : v.dias === 0 ? ' · hoy' : ` · en ${v.dias} día(s)`} · ${cons ? esc(v.sociedad) + ' · ' : ''}${esc(v.detalle || '')}${tsCreLinea(v)}</div></div>
           <div style="text-align:right"><span class="chip ${v.categoria === 'laboral' || v.dias < 0 ? 'mal' : v.sentido > 0 ? 'ok' : 'pend'}">${esc(TS_CAT[v.categoria] || v.categoria)}</span>
           <div style="font-weight:700;font-size:14.5px;margin-top:2px;white-space:nowrap;color:${v.sentido > 0 ? 'var(--brand)' : 'var(--bad)'}">${v.sentido > 0 ? '+' : '−'} ${fmt(v.valor)}</div></div></div></div>`).join('');
   }).join('') || '<p class="muted">No hay vencimientos en este periodo.</p>';
+}
+// Créditos (0039): saldo, tasa, cuota (capital / intereses / seguros), plazo y enlace al PDF del último extracto.
+// Todo sale de la obligación y de su último extracto; cuota n de N y restantes son estimadas por fechas.
+const tsCreDe = id => (TS.datos && TS.datos.creditos || []).find(c => String(c.id) === String(id));
+const tsPct = n => n == null ? '—' : Number(n).toLocaleString('es-CO', { maximumFractionDigits:2 }) + ' %';
+function tsCreLinea(v){
+  if(v.categoria !== 'credito') return '';
+  const c = tsCreDe(v.origen_id); if(!c) return '';
+  const partes = [];
+  if(c.abono_capital != null || c.intereses != null) partes.push(`capital ${fmt(c.abono_capital || 0)} · intereses ${fmt(c.intereses || 0)}${Number(c.seguros) ? ` · seguros ${fmt(c.seguros)}` : ''}`);
+  if(c.extracto_url) partes.push(`<a href="${esc(c.extracto_url)}" target="_blank" rel="noopener">extracto</a>`);
+  return partes.length ? '<br>' + partes.join(' · ') : '';
+}
+function tsCre(){
+  const cs = (TS.datos && TS.datos.creditos) || [], cons = esConsolidado();
+  show($('tsCreW'), cs.length > 0);
+  if(!cs.length){ $('tsCre').innerHTML = ''; return; }
+  const deuda = cs.reduce((a, c) => a + Number(c.saldo || 0), 0);
+  $('tsCre').innerHTML = `<div class="sub" style="display:flex;justify-content:space-between;margin:6px 0 4px;font-weight:600"><span>Deuda total (${cs.length} crédito${cs.length > 1 ? 's' : ''})</span><span>${fmt(deuda)}</span></div>`
+    + cs.map(c => {
+      const viejo = c.dias_desde_corte != null && Number(c.dias_desde_corte) > 45;
+      const plazo = c.plazo_meses ? (c.cuota_no != null ? `cuota ${c.cuota_no} de ${c.plazo_meses} · quedan ${c.cuotas_restantes} (estimado)` : `${c.plazo_meses} meses`) : 'plazo sin dato';
+      const cuota = c.valor_cuota == null ? 'sin extracto'
+        : (c.abono_capital == null && c.intereses == null) ? `${fmt(c.valor_cuota)} (el extracto no separa capital e intereses)`
+        : `${fmt(c.valor_cuota)} = capital ${fmt(c.abono_capital || 0)} + intereses ${fmt(c.intereses || 0)}${Number(c.seguros) ? ` + seguros ${fmt(c.seguros)}` : ''}`;
+      return `<div class="reC"><div class="t"><div style="min-width:0"><b>${cons ? esc(c.sociedad) + ' · ' : ''}${esc(c.codigo)}</b>
+        <div class="sub">${[c.banco, c.tipo && c.tipo.replace(/_/g, ' '), c.numero && 'N.º ' + c.numero].filter(Boolean).map(esc).join(' · ')}</div></div>
+        <div style="text-align:right"><div class="muted" style="font-size:11.5px">${c.saldo_es_total ? 'saldo total' : 'saldo de capital'}</div>
+        <div style="font-weight:700;font-size:15px;white-space:nowrap">${c.saldo == null ? '—' : fmt(c.saldo)}</div></div></div>
+        <div class="sub" style="margin-top:6px;line-height:1.55">
+          ${c.tasa_ea != null ? `Tasa ${tsPct(c.tasa_ea)} E.A. (${tsPct(c.tasa_mensual)} mensual)` : 'Tasa sin dato'} · ${plazo}<br>
+          Próxima cuota ${c.proxima_fecha ? esc(fecha(c.proxima_fecha)) : '—'}: ${cuota}<br>
+          ${c.extracto_url ? `<a href="${esc(c.extracto_url)}" target="_blank" rel="noopener">Ver último extracto</a> (corte ${esc(fecha(c.fecha_corte))})` : 'Sin extracto cargado'}
+        </div>
+        ${viejo ? `<div class="reAv w">El último extracto es de hace ${c.dias_desde_corte} días: saldo y cuota pueden haber cambiado. Cargue el más reciente.</div>` : ''}</div>`;
+    }).join('');
 }
 $('tsDias').querySelectorAll('button').forEach(b => b.onclick = () => { $('tsDias').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); TS.dias = Number(b.dataset.d); tsCarga(); });
 $('tsFil').querySelectorAll('button').forEach(b => b.onclick = () => { $('tsFil').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); TS.fil = b.dataset.f; if(TS.datos) tsVen(); });
