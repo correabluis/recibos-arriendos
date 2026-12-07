@@ -28,7 +28,7 @@ function celularE164(v?: string | null): string | null {
 async function datos(versionId: number): Promise<any> {
   const [v] = await sql`
     select v.id as version_id, v.version, v.pdf_sha256, c.id as corte_id, c.numero, c.fecha_corte, c.historico, k.id as contrato_id, vk.codigo as contrato,
-           k.objeto, k.pct_garantia, o.codigo as obra_codigo, o.nombre_interno as obra, i.codigo as inmueble, i.direccion, coalesce(i.municipio, 'Medellín') as municipio,
+           k.objeto, k.pct_garantia, o.codigo as obra_codigo, o.nombre_interno as obra, i.codigo as inmueble, i.direccion, i.municipio,
            ep.codigo as soc_codigo, ep.logo, ep.logo_mime, ep.id as entidad_id,
            jsonb_build_object('nombre', ts.nombre_mostrar, 'tipo_doc', ts.tipo_doc, 'num_doc', ts.num_doc, 'dv', ts.dv, 'tipo_persona', ts.tipo_persona) as sociedad,
            jsonb_build_object('id', t.id, 'nombre', t.nombre_mostrar, 'trato', coalesce(t.nombre_trato, t.primer_nombre, t.nombre_mostrar), 'tipo_persona', t.tipo_persona,
@@ -52,6 +52,8 @@ async function datos(versionId: number): Promise<any> {
   v.telefono_contratista = e?.telefono ?? null;
   const [m] = await sql`select valor from maestros.parametro_texto where clave = 'medio_firma_cortes'`;
   v.medio_formulario = m?.valor ?? null;
+  // 2026-12-07 (regla de oro, 0063): textos, listas y meses de los PDF
+  v.tx = (await sql`select tesoreria.fn_textos_pdf() as t`)[0].t;
   // 2026-12-05: anticipo pendiente del contrato (se descuenta al pagar el corte, después de las retenciones)
   const [a] = await sql`select privado.fn_anticipo_disponible(${v.contrato_id}) as disponible`;
   v.anticipo_pendiente = Number(a?.disponible ?? 0);
@@ -88,6 +90,7 @@ async function enviar(d: any, ruta: string) {
   if (!para) error = "El contratista no tiene celular de WhatsApp en Terceros";
   else if (!key) error = "Falta BIRD_API_KEY";
   else if (!f?.signedUrl) error = "No se pudo crear el enlace del PDF";
+  else if (!p.plantilla_cuenta_cobro) error = "Falta plantilla_cuenta_cobro en maestros.parametro_texto";
   else if (!(await sql`select privado.fn_whatsapp_en_horario() as ok`)[0].ok) error = "fuera_de_horario";
   else {
     const region = String(key).match(/^b[km]_(\w+?)_/)?.[1] || p.bird_region || "us1";
@@ -97,7 +100,7 @@ async function enviar(d: any, ruta: string) {
       body: JSON.stringify({
         from: p.whatsapp_remitente, to: para, reference: `${d.contrato}-C${String(d.numero).padStart(2, "0")}`,
         tags: [{ name: "tipo", value: "cuenta_cobro_firma" }],
-        template: { slug: p.plantilla_cuenta_cobro || "cuenta_cobro_firma_ac", language: "es", parameters: {
+        template: { slug: p.plantilla_cuenta_cobro, language: "es", parameters: {
           header_url: f.signedUrl, header_filename: nombreArchivo(d),
           nombre: String(d.contratista.trato || "").toLowerCase().replace(/^./, (x: string) => x.toUpperCase()),
           corte: `corte N.º ${d.numero} del contrato ${d.contrato}`,

@@ -18,11 +18,11 @@ function bogota(d = new Date()) {
   const h = t.getUTCHours(), h12 = h % 12 || 12;
   return { fecha: t.toISOString().slice(0, 10), ts: `${t.toISOString().slice(0, 10)} ${h12}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())} ${h < 12 ? "a. m." : "p. m."}` };
 }
-function docTxt(t: { tipo_doc?: string; num_doc?: string; dv?: number | null }) {
+// 2026-12-07 (regla de oro, 0063): nombres de los tipos de documento desde maestros.catalogo (tesoreria.fn_textos_pdf)
+function docTxt(t: { tipo_doc?: string; num_doc?: string; dv?: number | null }, tipo: Record<string, string>) {
   if (!t?.num_doc) return "";
   const n = /^\d+$/.test(t.num_doc) ? Number(t.num_doc).toLocaleString("en-US").replace(/,/g, ".") : t.num_doc;
-  const tipo: Record<string, string> = { CC: "C.C.", NIT: "NIT", CE: "C.E.", PP: "Pasaporte" };
-  return `${tipo[t.tipo_doc ?? ""] ?? t.tipo_doc ?? ""} ${n}${t.tipo_doc === "NIT" && t.dv != null ? "-" + t.dv : ""}`.trim();
+  return `${tipo[(t.tipo_doc ?? "").toLowerCase()] ?? t.tipo_doc ?? ""} ${n}${t.tipo_doc === "NIT" && t.dv != null ? "-" + t.dv : ""}`.trim();
 }
 
 async function bird(body: Record<string, unknown>, idem: string): Promise<{ id?: string; error?: string }> {
@@ -66,6 +66,8 @@ async function datosPdf(contratoId: number, periodo: string) {
     from arriendos.contrato_parte p join maestros.tercero t on t.id = p.tercero_id left join maestros.entidad_propia e on e.tercero_id = t.id
     where p.contrato_id = ${contratoId} and p.rol in ('arrendador','arrendatario') order by p.rol, t.id`;
   const arr = partes.find((p) => p.rol === "arrendador"), inq = partes.filter((p) => p.rol === "arrendatario");
+  const [{ td }] = await sql`select tesoreria.fn_textos_pdf()->'listas'->'tipo_documento' as td`;
+  const tiposDoc: Record<string, string> = td ?? {};
   const inm = await sql`select i.codigo, i.direccion, coalesce(i.municipio, ${tx.pdf_ciudad_expedicion}) as municipio from arriendos.contrato_inmueble ci join maestros.inmueble i on i.id = ci.inmueble_id where ci.contrato_id = ${contratoId} order by i.codigo`;
   const movs = await sql`
     select * from (
@@ -88,8 +90,8 @@ async function datosPdf(contratoId: number, periodo: string) {
   const juridica = arr?.tipo_persona === "juridica";
   const d = {
     contrato: { codigo: k.codigo },
-    arrendador: { nombre: arr?.nombre_mostrar ?? "", doc: docTxt(arr), juridica },
-    arrendatario: { nombre: inq.map((t) => t.nombre_mostrar).join(" / "), doc: inq.map(docTxt).filter(Boolean).join(" / ") },
+    arrendador: { nombre: arr?.nombre_mostrar ?? "", doc: docTxt(arr, tiposDoc), juridica },
+    arrendatario: { nombre: inq.map((t) => t.nombre_mostrar).join(" / "), doc: inq.map((t) => docTxt(t, tiposDoc)).filter(Boolean).join(" / ") },
     inmuebles: inm.map((i) => `${i.codigo} · ${i.direccion}, ${i.municipio}`).join(" | "),
     contratoTxt: `${k.codigo} · iniciado el ${fe(String(k.fecha_inicio))}${k.dia_pago ? ` · canon pagadero el día ${k.dia_pago} de cada mes` : ""}`,
     corteTxt: fe(ahora.fecha), generadoTxt: ahora.ts, ...c, saldoAnterior: c.anterior,

@@ -1,5 +1,7 @@
-// PDF de la oferta firmada por el proponente (cotización). Mismo estilo de los documentos de Administración Constante:
+// PDF de la oferta firmada por el proponente (cotización). Mismo estilo de los demás documentos del aplicativo:
 // logo de la sociedad que solicita, cuadro de precios, totales con AIU/IVA y recuadro de firma tipo ISO (verde y negrilla).
+// 2026-12-07 (regla de oro, fase 4a, SQL 0063): ciudad, municipio de la obra, forma de precio, medio de firma, pie legal, tipos de
+// documento y meses salen de tesoreria.fn_textos_pdf() (d.tx). Si falta un texto, el PDF no se genera.
 import { PDFDocument, StandardFonts, rgb, PDFFont, PDFPage } from "npm:pdf-lib@1.17.1";
 
 const MM = 72 / 25.4;
@@ -9,19 +11,18 @@ const LINEA = rgb(0xc9 / 255, 0xcf / 255, 0xcc / 255);
 const TINTA = rgb(0x1d / 255, 0x23 / 255, 0x21 / 255);
 const FONDO = rgb(0.95, 0.97, 0.96);
 const BLANCO = rgb(1, 1, 1);
-const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 // deno-lint-ignore no-explicit-any
 type J = any;
 
 export const puntos = (n: number | string) => Math.round(Number(n || 0)).toLocaleString("en-US").replace(/,/g, ".");
 const cop = (n: number | string) => puntos(n) + " COP";
 const cant = (n: number | string) => { const v = Number(n || 0); return Number.isInteger(v) ? puntos(v) : v.toLocaleString("es-CO", { maximumFractionDigits: 3 }); };
-export function doc(t: J): string {
+export function doc(t: J, tx: J): string {
   if (!t?.num_doc) return "";
-  const tipo: Record<string, string> = { CC: "C.C.", NIT: "NIT", CE: "C.E.", PP: "Pasaporte" };
+  const tipo: Record<string, string> = tx.listas?.tipo_documento ?? {};
   let num = /^\d+$/.test(String(t.num_doc)) ? puntos(t.num_doc) : String(t.num_doc);
   if (t.tipo_doc === "NIT" && t.dv != null) num += `-${t.dv}`;
-  return `${tipo[t.tipo_doc] ?? t.tipo_doc ?? ""} ${num}`.trim();
+  return `${tipo[String(t.tipo_doc ?? "").toLowerCase()] ?? t.tipo_doc ?? ""} ${num}`.trim();
 }
 export function tsBogota(s: string | Date): string {
   const t = new Date(new Date(s).getTime() - 5 * 3600 * 1000);
@@ -29,10 +30,10 @@ export function tsBogota(s: string | Date): string {
   const h = t.getUTCHours(), h12 = h % 12 || 12;
   return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())} ${h12}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())} ${h < 12 ? "a. m." : "p. m."}`;
 }
-export function fechaHoraLarga(s: string | Date): string {
+export function fechaHoraLarga(s: string | Date, meses: string[]): string {
   const t = new Date(new Date(s).getTime() - 5 * 3600 * 1000);
   const h = t.getUTCHours(), h12 = h % 12 || 12;
-  return `${t.getUTCDate()} de ${MESES[t.getUTCMonth()]} de ${t.getUTCFullYear()} a las ${h12}:${String(t.getUTCMinutes()).padStart(2, "0")} ${h < 12 ? "a. m." : "p. m."}`;
+  return `${t.getUTCDate()} de ${meses[t.getUTCMonth()]} de ${t.getUTCFullYear()} a las ${h12}:${String(t.getUTCMinutes()).padStart(2, "0")} ${h < 12 ? "a. m." : "p. m."}`;
 }
 function partir(texto: string, font: PDFFont, size: number, ancho: number): string[] {
   const out: string[] = [];
@@ -44,19 +45,18 @@ function partir(texto: string, font: PDFFont, size: number, ancho: number): stri
   out.push(linea);
   return out;
 }
-const FORMA: Record<string, string> = {
-  todo_incluido: "Precios con todo incluido (no cobra IVA aparte)",
-  mas_iva: "Precios antes de IVA; se suma el IVA sobre el total",
-  aiu: "Precios a costo directo, con Administración, Imprevistos y Utilidad (AIU); IVA sobre la utilidad",
-};
 
-// d = respuesta de privado.fn_cot_publica_ver + { proponente_doc, firmado_en, telefono, logo }
+// d = respuesta de privado.fn_cot_publica_ver + { proponente_doc, firmado_en, telefono, logo, tx = tesoreria.fn_textos_pdf() }
 export async function generarOferta(d: J): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   const s = d.solicitud, o = d.oferta, pr = d.proponente;
   pdf.setTitle(`Oferta ${o.codigo}`);
   pdf.setAuthor(pr.nombre);
-  pdf.setProducer("Administración Constante · ERP multiempresa");
+  const tx = d.tx;
+  const T = (k: string): string => { const v = tx?.textos?.[k]; if (v == null) throw new Error(`Falta el texto «${k}» en maestros.parametro_texto`); return v; };
+  if (!Array.isArray(tx?.meses) || tx.meses.length !== 12) throw new Error("Faltan los nombres de los meses (captura.mes_nombre)");
+  const app = T("nombre_aplicativo");
+  pdf.setProducer(T("pdf_ot_productor").replace("{app}", app));
   const R = await pdf.embedFont(StandardFonts.Helvetica);
   const B = await pdf.embedFont(StandardFonts.HelveticaBold);
   const W = 612, H = 792, M = 16 * MM;
@@ -77,17 +77,17 @@ export async function generarOferta(d: J): Promise<Uint8Array> {
   txt("OFERTA ECONÓMICA", x0, y - 6 * MM, B, 15);
   txt(`Respuesta a la solicitud de cotización ${s.codigo} · ${s.tipo === "materiales" ? "materiales" : "mano de obra"}`, x0, y - 11 * MM, R, 9, GRIS);
   der(o.codigo, W - M, y - 6 * MM, B, 13);
-  der(`Medellín, ${fechaHoraLarga(d.firmado_en).replace(/ a las.*/, "")}`, W - M, y - 11 * MM, R, 9, GRIS);
+  der(`${T("pdf_ciudad_expedicion")}, ${fechaHoraLarga(d.firmado_en, tx.meses).replace(/ a las.*/, "")}`, W - M, y - 11 * MM, R, 9, GRIS);
   y -= d.logo ? 24 * MM : 15 * MM;
   page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 1.2, color: TINTA });
   y -= 7 * MM;
 
   const campos: [string, string][] = [
-    ["Proponente:", `${pr.nombre} · ${doc(pr)}`],
+    ["Proponente:", `${pr.nombre} · ${doc(pr, tx)}`],
     ["Para:", `${s.sociedad} · NIT ${puntos(s.nit)}${s.dv != null ? "-" + s.dv : ""}`],
     ["Objeto:", s.objeto],
-    ["Obra:", s.direccion ? `${s.direccion}, Medellín` : "—"],
-    ["Forma de precio:", FORMA[o.forma_precio] ?? "—"],
+    ["Obra:", s.direccion ? `${s.direccion}, ${s.municipio ?? T("pdf_ciudad_expedicion")}` : "—"],
+    ["Forma de precio:", tx.listas?.forma_precio?.[o.forma_precio] ?? "—"],
   ];
   if (o.plazo_dias) campos.push(["Plazo de ejecución:", `${o.plazo_dias} días`]);
   campos.push(["Validez de la oferta:", `${o.validez_dias} días desde su envío`]);
@@ -164,13 +164,13 @@ export async function generarOferta(d: J): Promise<Uint8Array> {
   txt(sello, bx + 5 * MM, yy, B, 7, BLANCO);
   yy -= 6 * MM;
   for (const l of partir(pr.nombre, B, 9, bw - 6 * MM)) { txt(l, bx + 3 * MM, yy, B, 9, VERDE); yy -= 4 * MM; }
-  txt(doc(pr), bx + 3 * MM, yy, B, 7.5, VERDE); yy -= 3.6 * MM;
+  txt(doc(pr, tx), bx + 3 * MM, yy, B, 7.5, VERDE); yy -= 3.6 * MM;
   txt(`Fecha y hora: ${tsBogota(d.firmado_en)} (hora Colombia)`, bx + 3 * MM, yy, B, 7.5, VERDE); yy -= 3.6 * MM;
-  const medio = `Botón ACEPTO en su enlace personal de cotización${d.telefono ? `, enviado por WhatsApp a ${String(d.telefono).replace(/^\+57(\d{3})(\d{3})(\d{4})$/, "+57 $1 $2 $3")}` : ""} (Administración Constante)`;
+  const envio = d.telefono ? T("pdf_ot_medio_envio").replace("{telefono}", String(d.telefono).replace(/^\+57(\d{3})(\d{3})(\d{4})$/, "+57 $1 $2 $3")) : "";
+  const medio = T("pdf_ot_medio").replace("{envio}", envio).replace("{app}", app);
   for (const l of partir(`Medio: ${medio}`, R, 7, bw - 6 * MM)) { txt(l, bx + 3 * MM, yy, R, 7); yy -= 3.2 * MM; }
   y -= bh + 5 * MM;
-  const pie = "Documento firmado electrónicamente (Ley 527 de 1999 y Decreto 1074 de 2015). El botón ACEPTO en el enlace personal del proponente equivale a su firma; la huella SHA-256 de este PDF queda registrada. " +
-    "Oferta irrevocable durante su validez (arts. 845 y 846 del Código de Comercio). Datos personales tratados conforme a la Ley 1581 de 2012.";
+  const pie = T("pdf_ot_pie");
   for (const l of partir(pie, R, 7, W - 2 * M)) { txt(l, M, y, R, 7, GRIS); y -= 3.3 * MM; }
   pdf.getPages().forEach((p, i, a) => { const t = `${o.codigo} · página ${i + 1} de ${a.length}`; p.drawText(t, { x: W - M - R.widthOfTextAtSize(t, 7), y: 8 * MM, size: 7, font: R, color: GRIS }); });
   return await pdf.save();
