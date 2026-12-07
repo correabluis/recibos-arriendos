@@ -2,6 +2,7 @@
 import * as mupdf from "npm:mupdf@1.26.4";
 import { leerDavivienda } from "./davivienda.ts";
 import { renglones, type Linea } from "./bancolombia.ts";
+import type { Formatos } from "./formato.ts";
 // deno-lint-ignore no-explicit-any
 type Sql = any;
 export function textos(doc: mupdf.PDFDocument): { plano: string; filas: string[] } {
@@ -16,9 +17,9 @@ export function textos(doc: mupdf.PDFDocument): { plano: string; filas: string[]
   }
   return { plano, filas };
 }
-export async function guardarTarjeta(sql: Sql, cuentaId: number, periodo: string, driveId: string, doc: mupdf.PDFDocument) {
+export async function guardarTarjeta(sql: Sql, cuentaId: number, periodo: string, driveId: string, doc: mupdf.PDFDocument, fm: Formatos) {
   const { plano, filas } = textos(doc);
-  const ex = leerDavivienda(plano, filas);
+  const ex = leerDavivienda(plano, filas, fm);
   const [ya] = await sql`select id from tesoreria.extracto_tarjeta where cuenta_id = ${cuentaId} and periodo = ${periodo}`;
   if (ya) return { estado: "ya_cargado", movimientos: 0, ex };
   await sql.begin(async (t: Sql) => {
