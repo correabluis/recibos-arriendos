@@ -2587,7 +2587,7 @@ async function procesarEntrega(id, soloPdf){
 const MED={efectivo:'Efectivo',transferencia:'Transferencia',consignacion:'Consignación',pse:'PSE',cheque:'Cheque'};
 function perTxt(g){ const M=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic']; const [ay,am,ad]=g.desde.split('-').map(Number),[by,bm,bd]=g.hasta.split('-').map(Number); return `${ad} ${M[am-1]} al ${bd} ${M[bm-1]} ${by}`; }
 // Etiquetas de un recibo (las mismas del formulario anterior)
-const SOCIEDADES=['IC','LC','MSL','ITA','MKL'];
+// Las sociedades obligadas a facturar vienen de la base (rc_contexto.facturan, ficha tributaria)
 function chipsRecibo(r, entregado, titular){
   // Solo lo que dice algo: el estado (una sola etiqueta) y las alertas
   const ch=[];
@@ -2595,7 +2595,7 @@ function chipsRecibo(r, entregado, titular){
   else if(entregado) ch.push('<span class="chip ok">Emitido · entregado</span>');
   else ch.push(r.medio==='efectivo'?'<span class="chip pend">Emitido · por entregar</span>':'<span class="chip pend">Emitido · por verificar</span>');
   if(r.es_prueba) ch.push('<span class="chip pend">Prueba</span>');
-  if(r.estado!=='anulado' && titular && SOCIEDADES.includes(titular) && !(r.cubre||[]).some(g=>g.factura)) ch.push('<span class="chip pend">Factura pendiente</span>');
+  if(r.estado!=='anulado' && titular && (CTX?.facturan||[]).includes(titular) && !(r.cubre||[]).some(g=>g.factura)) ch.push('<span class="chip pend">Factura pendiente</span>');
   if(r.estado!=='anulado') ch.push(r.wa_en?'<span class="chip wa">✓ WhatsApp</span>':'<span class="chip mal">WhatsApp no enviado</span>');
   return ch;
 }
@@ -2757,11 +2757,11 @@ function pintaProveedor(){
   document.querySelectorAll('.gRV').forEach(x => x.oninput = () => { sumaFacturas(); clearTimeout(x._t); x._t = setTimeout(() => explicaRet(x.closest('.gR')), 600); });
   avisoMismoDia();
   $('gFecha').value = GCTX.hoy; $('gFecha').max = GCTX.hoy;
-  const cs = (GCTX.cuentas||[]).filter(c => c.sociedad===GP.sociedad || c.de_luis);
+  const cs = (GCTX.cuentas||[]).filter(c => c.sociedad===GP.sociedad || (c.socio_de||[]).includes(GP.sociedad));
   // Con el nombre del banco para escoger mejor (pedido de Luis 2026-11-29). «Bancolombia S.A.» → «Bancolombia».
   const banco = c => String(c.banco||'').replace(/^Banco\s+/i,'').replace(/\s+S\.?A\.?$/i,'').trim();
   const fin = c => c.ultimos4 || (String(c.codigo).match(/(\d{4})$/)||[])[1];
-  $('gCuenta').innerHTML = ctaOptGrupos(cs, c => c.id, c=>`<option value="${c.id}" data-t="${c.tipo}">${c.de_luis && c.sociedad!==GP.sociedad ? 'Luis · ' : ''}${ctaEt(c.id) ? esc(ctaLbl(c.id)) : (c.banco ? esc(banco(c))+' · ' : '') + esc(TIPOS_CTA[c.tipo]||c.tipo) + ' ' + esc(fin(c) ? '****'+fin(c) : c.codigo)}</option>`, (ctaEt((cs.find(c => c.sociedad===GP.sociedad)||{}).id)||{}).sociedad_id);
+  $('gCuenta').innerHTML = ctaOptGrupos(cs, c => c.id, c=>`<option value="${c.id}" data-t="${c.tipo}">${c.sociedad!==GP.sociedad ? esc(c.sociedad)+' · ' : ''}${ctaEt(c.id) ? esc(ctaLbl(c.id)) : (c.banco ? esc(banco(c))+' · ' : '') + esc(TIPOS_CTA[c.tipo]||c.tipo) + ' ' + esc(fin(c) ? '****'+fin(c) : c.codigo)}</option>`, (ctaEt((cs.find(c => c.sociedad===GP.sociedad)||{}).id)||{}).sociedad_id);
   ['gValor','gRef','gObs','gMot'].forEach(id=>$(id).value=''); show($('gMotW'), false); $('gSop').value=''; $('gTotal').textContent = fmt(0); $('gRetT').textContent = fmt(0); $('gNeto').textContent = fmt(0); msg($('gMsg'),'');
   pintaMedioPago();
 }
@@ -3032,7 +3032,7 @@ function pintaRevisar(){
   const l = GCTX?.entrantes || [], pr = GCTX?.preparados || [];
   const facturas = (GCTX?.proveedores || []).flatMap(p => (p.facturas||[]).filter(f=>!f.preparado).map(f => ({ ...f, prov:p.nombre, soc:p.sociedad })));
   const cuentas = (GCTX?.cuentas || []).filter(c => c.tipo !== 'caja');
-  const ctaTxt = c => `${c.de_luis?'Luis · ':c.sociedad+' · '}${ctaEt(c.id) ? esc(ctaLbl(c.id)) : esc(TIPOS_CTA[c.tipo]||c.tipo) + ' ****' + esc(c.ultimos4 || (String(c.codigo).match(/(\d{4})$/)||[])[1] || c.codigo)}`;
+  const ctaTxt = c => `${esc(c.sociedad)+' · '}${ctaEt(c.id) ? esc(ctaLbl(c.id)) : esc(TIPOS_CTA[c.tipo]||c.tipo) + ' ****' + esc(c.ultimos4 || (String(c.codigo).match(/(\d{4})$/)||[])[1] || c.codigo)}`;
   const esperan = l.filter(e=>e.estado==='pendiente_factura'), rev = l.filter(e=>e.estado!=='pendiente_factura');
   const fila = e => `<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px">
       <div><b>${esc(e.nombre||'Comprobante')}</b> · <a href="https://drive.google.com/file/d/${encodeURIComponent(e.drive_id)}/view" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600">Ver ↗</a></div>
