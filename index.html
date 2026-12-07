@@ -511,9 +511,38 @@
   /* Registrar ingreso: «← Contratos» pequeño; en computador, contrato a la izquierda y pago a la derecha */
   .volverK{text-decoration:none!important;display:inline-flex;align-items:center;gap:4px;margin:0 0 8px;padding:4px 0;font-size:13.5px;font-weight:600;color:var(--brandtx);background:none;border:0;cursor:pointer}
   @media (min-width:1024px){
-    #detK:not(.hide){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:16px;align-items:start}
+    #detK:not(.hide){display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
     #detK>.card{margin:0}
     #detK #kTit,#detK #kSub,#detK #kCaus{text-align:left!important}
+    #gDet:not(.hide){display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+    #gDet>.card{margin:0}
+    #gDet #gTit,#gDet #gSub{text-align:left!important}
+  }
+  /* «Ver movimientos» (2026-12-07): rango escogible y saldo acumulado, igual en contrato y proveedor */
+  .rgM{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:8px 0;font-size:13px}
+  .rgM select{width:auto;min-width:160px;padding:6px 8px;font-size:13px}
+  .rgM input[type=date]{width:auto;padding:5px 8px;font-size:13px}
+  .rgO{display:inline-flex;gap:6px;align-items:center}
+  .movT td.r,.movT th.r{white-space:nowrap}
+  .movT tr.movAnt td{color:var(--muted);font-style:italic}
+  .movSub{display:block;color:var(--muted);font-size:11.5px;max-width:220px}
+  .movW{overflow-x:auto}
+  .movT{font-size:12.5px}
+  .movT td,.movT th{padding-left:4px;padding-right:4px;vertical-align:top}
+  .movT td.cA{color:var(--ok,#2e9e6b)}
+  @media (max-width:640px){
+    .movT,.movT tbody{display:block}
+    .movT tr.mhead{display:none}
+    .movT tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+    .movT td{border:0!important;padding:0!important}
+    .movT td.cF{grid-column:1;grid-row:1;font-size:11.5px;color:var(--muted)}
+    .movT td.cD{grid-column:1;grid-row:2}
+    .movT td.cC,.movT td.cA{grid-column:2;grid-row:1;text-align:right;font-weight:600}
+    .movT td.cC:empty,.movT td.cA:empty{display:none}
+    .movT td.cA::before{content:"Abono ";font-weight:400;font-size:11px}
+    .movT td.cC::before{content:"Cargo ";font-weight:400;font-size:11px;color:var(--muted)}
+    .movT td.cS{grid-column:2;grid-row:2;text-align:right;font-size:11.5px;color:var(--muted)}
+    .movT td.cS:not(:empty)::before{content:"Saldo "}
   }
   /* Celular: indicadores uno por fila, con la cifra grande */
   @media (max-width:560px){
@@ -1316,11 +1345,17 @@
         <div id="gLista"></div>
       </div>
       <div id="gDet" class="hide">
-        <div class="card">
-          <button class="btn2" id="gVolver" style="display:block;margin:0 auto 10px;padding:10px 18px;font-size:15px">← Cambiar proveedor</button>
-          <h2 id="gTit" style="font-size:20px;text-align:center;margin:4px 0 4px;line-height:1.25"></h2>
+        <div class="card" id="gFicha">
+          <button class="link volverK" id="gVolver" type="button">← Proveedores</button>
+          <h2 id="gTit" style="font-size:22px;text-align:center;margin:4px 0 6px;line-height:1.25"></h2>
           <div class="muted" id="gSub" style="text-align:center"></div>
-          <div style="text-align:center;margin-top:6px"><button class="link" id="gMov" type="button" style="font-size:13.5px">Ver movimiento del proveedor</button></div>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px;margin-top:10px">
+            <span class="muted">Saldo por pagar</span><span class="amt" id="gSaldo" style="font-size:20px;white-space:normal;text-align:right;margin-left:auto"></span>
+          </div>
+          <div class="grid4" id="gEdades"></div>
+          <div class="muted" id="gPorVencer" style="font-size:12.5px;margin-top:6px"></div>
+          <details id="gMovD" open><summary>Ver movimientos</summary><div id="gRango"></div><div id="gMovs"></div></details>
+          <div style="margin-top:10px"><button class="link" id="gMov" type="button" style="font-size:13px">Relación completa del proveedor (todas las empresas, Excel y PDF) ↗</button></div>
         </div>
         <form class="card" id="gForm" autocomplete="off">
           <h2>Facturas que paga</h2>
@@ -1779,6 +1814,61 @@ function pintaContratos(){
 }
 $('buscar').oninput = pintaContratos;
 
+// «Ver movimientos» del contrato y del proveedor (2026-12-07): atajos de rango desde la base (0110, pg_rangos_movimiento)
+let RGM = null, MOVR = null;
+async function rangosMov(){
+  if(RGM === null){ const r = await sb.rpc('pg_rangos_movimiento'); RGM = r.error ? false : r.data; }
+  if(RGM && !MOVR) MOVR = rangoDe(RGM.defecto);
+  return RGM;
+}
+function rangoDe(c){ const a = ((RGM && RGM.atajos) || []).find(x => x.codigo === c); return a ? { atajo:c, desde:a.desde, hasta:a.hasta } : { atajo:'todo', desde:null, hasta:null }; }
+function barraRango(box, alCambiar){
+  if(!RGM){ box.innerHTML = ''; return; }
+  const r = MOVR, otro = r.atajo === 'otro';
+  box.innerHTML = `<div class="rgM"><span class="muted">Mostrar</span><select class="rgS" aria-label="Rango de movimientos">${RGM.atajos.map(a => `<option value="${esc(a.codigo)}"${a.codigo===r.atajo?' selected':''}>${esc(a.nombre)}</option>`).join('')}<option value="otro"${otro?' selected':''}>Otro rango…</option></select>
+    <span class="rgO${otro?'':' hide'}"><input type="date" class="rgD" aria-label="Desde" value="${esc(r.desde||'')}"><span class="muted">a</span><input type="date" class="rgH" aria-label="Hasta" value="${esc(r.hasta||'')}"></span></div>`;
+  const s = box.querySelector('.rgS'), d = box.querySelector('.rgD'), h = box.querySelector('.rgH');
+  s.onchange = () => { MOVR = s.value === 'otro' ? { atajo:'otro', desde:MOVR.desde, hasta:MOVR.hasta } : rangoDe(s.value); alCambiar(); };
+  d.onchange = h.onchange = () => { MOVR = { atajo:'otro', desde:d.value || null, hasta:h.value || null }; alCambiar(); };
+}
+// Filtra una lista con saldo acumulado (más reciente primero) al rango escogido; el saldo anterior es el del último movimiento antes del rango
+function filtraRango(L){
+  const r = MOVR || { desde:null, hasta:null };
+  const movs = L.filter(m => (!r.desde || m.fecha >= r.desde) && (!r.hasta || m.fecha <= r.hasta));
+  const prev = r.desde ? L.find(m => m.fecha < r.desde) : null;
+  return { movs, ant: r.desde ? (prev ? prev.saldo : 0) : null };
+}
+function tablaMov(movs, ant, enlace){
+  const r = MOVR || {};
+  return `<div class="movW"><table class="movT"><tr class="mhead"><th>Fecha</th><th>Detalle</th><th class="r">Cargo</th><th class="r">Abono</th><th class="r">Saldo</th></tr>`
+    + movs.map(m => { const e = enlace(m); return `<tr><td class="cF">${fecha(m.fecha)}</td><td class="cD">${esc(m.detalle||'')}${e ? ` · ${e}` : ''}${m.sub ? `<span class="movSub" title="${esc(m.sub)}">${esc(String(m.sub).length > 60 ? String(m.sub).slice(0,58) + '…' : m.sub)}</span>` : ''}</td>`
+      + `<td class="r cC">${Number(m.cargo) ? fmt(m.cargo) : ''}</td><td class="r cA">${Number(m.abono) ? fmt(m.abono) : ''}</td><td class="r cS">${m.saldo != null ? fmt(m.saldo) : ''}</td></tr>`; }).join('')
+    + (!movs.length ? '<tr><td colspan="5" class="muted">Sin movimientos en este rango.</td></tr>' : '')
+    + (ant != null ? `<tr class="movAnt"><td class="cF">${fecha(r.desde)}</td><td class="cD">Saldo anterior</td><td class="r cC"></td><td class="r cA"></td><td class="r cS">${fmt(ant)}</td></tr>` : '')
+    + '</table></div>';
+}
+// Movimientos del contrato: rc_contrato_movimientos (0110) con el rango escogido; sin el 0110, los 12 que trae rc_contrato
+function kEnlace(m){
+  const drive = id => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+  return m.factura_drive ? `<a href="${drive(m.factura_drive)}" target="_blank" rel="noopener">Factura ${esc(m.factura||'')}</a>`
+    : m.pdf_drive ? `<a href="${drive(m.pdf_drive)}" target="_blank" rel="noopener">PDF</a>`
+    : m.pdf_guardado ? `<button type="button" class="link" data-pdf="${m.comprobante_id}">PDF</button>`
+    : (m.factura ? `<span class="muted">FV ${esc(m.factura)}</span>` : '');
+}
+async function kMovCarga(){
+  const k = K; if(!k || !DET) return;
+  await rangosMov();
+  let movs = DET.movimientos || [], ant = null;
+  if(RGM){
+    const r = await sb.rpc('rc_contrato_movimientos', { p_id:k.id, p_desde:MOVR.desde || null, p_hasta:MOVR.hasta || null });
+    if(K !== k) return;
+    if(!r.error){ movs = r.data.movimientos || []; ant = MOVR.desde ? Number(r.data.saldo_anterior || 0) : null; }
+  }
+  $('kMov').innerHTML = '<div id="kRango"></div>' + tablaMov(movs, ant, kEnlace) +
+    ((DET.pruebas||[]).length ? '<p class="muted" style="margin-top:8px">Recibos de prueba de este contrato: ' + DET.pruebas.map(p=>`${esc(p.codigo)} (${fmt(p.valor)}${p.estado==='anulado'?', anulado':''})`).join(', ') + '</p>' : '');
+  barraRango($('kRango'), kMovCarga);
+  $('kMov').querySelectorAll('[data-pdf]').forEach(b=>b.onclick=async()=>{ b.textContent='…'; try{ const p=await procesarRecibo(Number(b.dataset.pdf), true); window.open(p.url,'_blank','noopener'); b.textContent='PDF'; }catch(e){ b.textContent='Error'; } });
+}
 async function abrir(id){
   K = CTX.contratos.find(k=>k.id===id);
   show($('selK'),false); show($('detK'),true);
@@ -1801,14 +1891,7 @@ async function abrir(id){
   const e = DET.edades||{};
   $('kEdades').innerHTML = [['0–30 días',e.d0_30],['31–60',e.d31_60],['61–90',e.d61_90],['Más de 90',e.d90]]
     .map(([t,v])=>`<div>${t}<span>${fmt(v||0)}</span></div>`).join('');
-  const drive = id => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
-  const enlace = m => m.factura_drive ? `<a href="${drive(m.factura_drive)}" target="_blank" rel="noopener">Factura ${esc(m.factura||'')}</a>`
-    : m.pdf_drive ? `<a href="${drive(m.pdf_drive)}" target="_blank" rel="noopener">PDF</a>`
-    : m.pdf_guardado ? `<button type="button" class="link" data-pdf="${m.comprobante_id}">PDF</button>`
-    : (m.factura ? `<span class="muted">FV ${esc(m.factura)}</span>` : '');
-  $('kMov').innerHTML = '<table><tr><th>Fecha</th><th>Detalle</th><th class="r">Cargo</th><th class="r">Abono</th><th>Soporte</th></tr>' +
-    (DET.movimientos||[]).map(m=>`<tr><td>${fecha(m.fecha)}</td><td>${esc(m.detalle)}</td><td class="r">${m.cargo?fmt(m.cargo):''}</td><td class="r">${m.abono?fmt(m.abono):''}</td><td>${enlace(m)}</td></tr>`).join('') + '</table>' +
-    ((DET.pruebas||[]).length ? '<p class="muted" style="margin-top:8px">Recibos de prueba de este contrato: ' + DET.pruebas.map(p=>`${esc(p.codigo)} (${fmt(p.valor)}${p.estado==='anulado'?', anulado':''})`).join(', ') + '</p>' : '');
+  kMovCarga();
   // Título enlazado a la carpeta del contrato en Drive (el id vive en la base)
   if (DET.carpeta_drive) $('kTit').innerHTML = `<a href="https://drive.google.com/drive/folders/${encodeURIComponent(DET.carpeta_drive)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-decoration-color:var(--brandtx);text-underline-offset:3px">${esc(K.codigo)} · ${esc(K.arrendatario||'')} ↗</a>`;
   const cz = DET.causacion, MES_L = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -1822,7 +1905,6 @@ async function abrir(id){
     $('admFact').innerHTML = des.length ? des.map(x=>`<label style="display:flex;gap:8px;align-items:flex-start;font-weight:400"><input type="checkbox" class="admX" data-id="${x.id}" data-v="${Number(x.saldo)}" checked style="width:auto;margin-top:3px"><span>${x.numero?('Factura '+esc(x.numero)):esc(x.tipo)} del ${fecha(x.fecha)}: <b>${fmt(x.saldo)}</b><br><span class="muted">${esc(x.descripcion||'')}</span></span></label>`).join('')
       : '<p class="muted">No hay facturas del administrador pendientes por descontar.</p>';
   }
-  $('kMov').querySelectorAll('[data-pdf]').forEach(b=>b.onclick=async()=>{ b.textContent='…'; try{ const p=await procesarRecibo(Number(b.dataset.pdf), true); window.open(p.url,'_blank','noopener'); b.textContent='PDF'; }catch(e){ b.textContent='Error'; } });
   const chips = [];
   if(s>0) chips.push(['Saldo', s]);
   if(DET.canon_actual && Number(DET.canon_actual)!==s) chips.push(['Canon', DET.canon_actual]);
@@ -2936,12 +3018,65 @@ function pintaProveedores(){
 $('gBuscar').addEventListener('input', pintaProveedores);
 function volverPagos(){ GP = null; show($('gSel'),true); show($('gDet'),false); msg($('gMsg'),''); }
 $('gVolver').onclick = volverPagos;
+// Ficha del proveedor (Luis 2026-12-07): misma plantilla que la del contrato en ingresos.
+// Saldo y tramos con las facturas pendientes que ya trae la pantalla; movimientos de pg_proveedor_relacion (fuente única).
+function gFichaPinta(){
+  const F = GP.facturas || [], hoy = new Date((CTX.hoy || new Date().toISOString().slice(0,10)) + 'T00:00:00');
+  const dias = f => Math.round((hoy - new Date(String(f.vence || f.fecha).slice(0,10) + 'T00:00:00')) / 864e5);
+  const s = F.reduce((a,f) => a + Number(f.saldo||0), 0);
+  $('gSaldo').textContent = s > 0 ? 'Le debemos ' + fmt(s) : s < 0 ? fmt(-s) + ' a favor' : 'Al día';
+  $('gSaldo').className = 'amt ' + (s > 0 ? 'debe' : s < 0 ? 'favor' : '');
+  const t = (a, b) => F.filter(f => { const d = dias(f); return d >= a && (b == null || d <= b); }).reduce((x,f) => x + Number(f.saldo||0), 0);
+  $('gEdades').innerHTML = [['0–30 días',t(0,30)],['31–60',t(31,60)],['61–90',t(61,90)],['Más de 90',t(91)]].map(([l,v]) => `<div>${l}<span>${fmt(v)}</span></div>`).join('');
+  const pv = F.filter(f => dias(f) < 0).reduce((x,f) => x + Number(f.saldo||0), 0);
+  $('gPorVencer').textContent = pv > 0 ? `Por vencer (aún no vence): ${fmt(pv)}` : '';
+  GMOV = null; gMovCarga();
+}
+// Movimientos del proveedor: cargo = documento (subtotal + IVA + impoconsumo); abonos = retenciones y pagos (CE o histórico)
+function movsProveedor(data){
+  const L = [], P = new Map();
+  (data.docs || []).forEach(d => {
+    const nom = `${d.tipo_n || d.tipo}${d.numero ? ' ' + d.numero : ''}`;
+    L.push({ fecha:d.f, o:1, detalle:nom, sub:d.descripcion, cargo:Number(d.subtotal) + Number(d.iva) + Number(d.impoconsumo), abono:0, drive:d.soporte_drive_id });
+    const rg = Number(d.ret) + Number(d.gar);
+    if(rg) L.push({ fecha:d.f, o:2, detalle:'Retenciones', sub:nom, cargo:0, abono:rg });
+    let pg = 0;
+    (d.pagos || []).forEach(p => { pg += Number(p.valor);
+      const x = P.get(p.id) || { fecha:p.fecha, o:3, detalle:p.codigo || 'Pago histórico', docs:[], cargo:0, abono:0, pdf:p.pdf };
+      x.abono += Number(p.valor); x.docs.push(nom); P.set(p.id, x); });
+    const sin = Number(d.pagado || 0) - pg;
+    if(sin > 0) L.push({ fecha:d.f, o:3, detalle:'Pagado sin comprobante de egreso', sub:nom, cargo:0, abono:sin });
+  });
+  P.forEach(x => { x.sub = x.docs.join(', '); L.push(x); });
+  L.sort((a,b) => String(a.fecha).localeCompare(String(b.fecha)) || a.o - b.o);
+  let s = 0; L.forEach(m => { s += m.cargo - m.abono; m.saldo = s; });
+  return L.reverse();
+}
+let GMOV = null;
+async function gMovCarga(){
+  const gp = GP; if(!gp) return;
+  if(!GMOV){
+    $('gMovs').innerHTML = '<p class="muted">Cargando…</p>';
+    await rangosMov();
+    const r = await sb.rpc('pg_proveedor_relacion', { p:{ tercero_id:gp.tercero_id, entidad_id:socActual() || null } });
+    if(GP !== gp) return;
+    if(r.error){ $('gMovs').innerHTML = `<p class="muted">No se pudieron leer los movimientos: ${esc(limpiaErr(r.error))}</p>`; return; }
+    GMOV = movsProveedor(r.data);
+  }
+  const { movs, ant } = filtraRango(GMOV);
+  barraRango($('gRango'), gMovCarga);
+  const drive = id => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+  $('gMovs').innerHTML = tablaMov(movs, ant, m => m.drive ? `<a href="${drive(m.drive)}" target="_blank" rel="noopener">Documento</a>`
+    : m.pdf ? `<button type="button" class="link" data-pdf="${esc(m.pdf)}">PDF</button>` : '');
+  $('gMovs').querySelectorAll('[data-pdf]').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); try { w.location = await urlPdf(b.dataset.pdf); } catch(e){ w.close(); alert(e.message); } });
+}
 function pintaProveedor(){
   show($('gSel'),false); show($('gDet'),true);
   const soc = (GCTX.sociedades||[]).find(s=>s.codigo===GP.sociedad);
   $('gTit').textContent = GP.nombre;
   $('gMov').onclick = () => pvAbrir(null, GP.doc);
-  $('gSub').textContent = `Paga: ${soc?.nombre||GP.sociedad}` + (GP.whatsapp ? ` · WhatsApp ****${GP.whatsapp}` : ' · sin WhatsApp registrado');
+  $('gSub').textContent = (GP.doc ? docTer(GP) + ' · ' : '') + `Paga: ${soc?.nombre||GP.sociedad}` + (GP.whatsapp ? ` · WhatsApp ****${GP.whatsapp}` : ' · sin WhatsApp registrado');
+  gFichaPinta();
   $('gFacts').innerHTML = GP.facturas.map(f=>`
     <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:14px;margin:10px 0;cursor:pointer">
       <input type="checkbox" class="gF" data-id="${f.id}" data-s="${Number(f.saldo)}"${f.preparado?' disabled':''} style="width:22px;height:22px;flex:none;margin-top:2px">
@@ -6271,7 +6406,7 @@ $('gaNueva').onclick = () => gaAbrirNueva(null);
 // ---------- Arranque ----------
 // Celular (Luis 2026-12-04): a cada tabla con encabezado se le marcan las columnas para verla como tarjetas
 function etiquetaTablas(){
-  document.querySelectorAll('#vApp table').forEach(t => {
+  document.querySelectorAll('#vApp table:not(.movT)').forEach(t => {
     const h = t.tHead?.rows[0] || [...t.rows].find(r => r.querySelector('th') && !r.querySelector('td'));
     if(!h || h.cells.length < 3) return;
     const nombres = []; let i = 0;
