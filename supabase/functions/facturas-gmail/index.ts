@@ -7,6 +7,9 @@
 // captura.correo_visto. El buzón de Luis (alcance 'modify') sigue con sus etiquetas como antes. recibido_en = hora de llegada a
 // ESE buzón (base del plazo de 3 días hábiles del art. 773 C.Co.). El PDF se busca en Drive con el permiso de Luis.
 // Si un buzón pierde el permiso, queda 'sin_permiso' con el error y los demás siguen.
+// v4 (regla de oro, H-14, SQL 0062): la búsqueda de Gmail, las etiquetas, la fecha inicial, las carpetas de Drive, los meses, el
+// asunto de los eventos DIAN y las horas de espera del PDF salen de la base (maestros.parametro_texto facturas_*,
+// captura.mes_nombre y tesoreria.parametro facturas_espera_pdf_horas). Si falta uno, la función falla en vez de leer mal.
 import postgres from "npm:postgres@3.4.4";
 import { unzipSync } from "npm:fflate@0.8.2";
 import { autorretenedor, leerFactura } from "./parse.ts";
@@ -14,9 +17,20 @@ import { autorretenedor, leerFactura } from "./parse.ts";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 });
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
 const G = "https://gmail.googleapis.com/gmail/v1/users/me";
-const ETIQ_OK = "Facturas electronicas/Procesada", ETIQ_FUERA = "Facturas electronicas/Fuera del grupo";
-const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-const FILTRO = `(filename:zip OR filename:xml) (factura OR subject:";01;" OR subject:";91;" OR subject:";92;" OR subject:";05;" OR subject:";60;" OR from:facturacionelectronica@dian.gov.co)`;
+const CLAVES = ["facturas_gmail_consulta", "facturas_gmail_etiqueta", "facturas_gmail_etiqueta_fuera", "facturas_gmail_desde",
+  "facturas_gmail_asunto_evento", "facturas_drive_carpeta_mes", "facturas_drive_carpeta_cobro"];
+type Config = { p: Record<string, string>; meses: Record<number, string>; esperaMs: number };
+/** Parámetros de la función desde la base (0062). */
+async function config(): Promise<Config> {
+  const p = Object.fromEntries((await sql`select clave, valor from maestros.parametro_texto where clave = any(${CLAVES})`).map((r) => [r.clave, r.valor as string]));
+  const falta = CLAVES.filter((c) => !p[c]);
+  if (falta.length) throw new Error(`Faltan parámetros en maestros.parametro_texto: ${falta.join(", ")}`);
+  const meses = Object.fromEntries((await sql`select mes, nombre from captura.mes_nombre where idioma = 'es' and nombre is not null`).map((r) => [Number(r.mes), r.nombre as string]));
+  if (Object.keys(meses).length !== 12) throw new Error("Faltan los nombres de los meses en captura.mes_nombre");
+  const [h] = await sql`select valor from tesoreria.parametro where clave = 'facturas_espera_pdf_horas' and vigente_desde <= current_date order by vigente_desde desc limit 1`;
+  if (!h) throw new Error("Falta facturas_espera_pdf_horas en tesoreria.parametro");
+  return { p, meses, esperaMs: Number(h.valor) * 3600 * 1000 };
+}
 
 class SinPermiso extends Error {}
 async function token(secreto: string): Promise<string> {
@@ -71,7 +85,7 @@ const textoCorreo = (msg: any): string => {
 const cabecera = (msg: any, n: string): string | null => (msg.payload?.headers ?? []).find((h: { name: string }) => h.name.toLowerCase() === n)?.value ?? null;
 
 // PDF que el Apps Script de Luis ya guardó en «1. Documento de cobro» del mes de la factura (se enlaza, no se duplica)
-async function buscarPdf(tk: string, adquirente: string | null, fecha: string | null, numero: string | null): Promise<string | null> {
+async function buscarPdf(tk: string, cfg: Config, adquirente: string | null, fecha: string | null, numero: string | null): Promise<string | null> {
   if (!adquirente || !fecha || !numero) return null;
   const [r] = await sql`select c.drive_id from tesoreria.carpeta_egresos_drive c join maestros.entidad_propia e on e.id = c.entidad_propia_id
     join maestros.tercero t on t.id = e.tercero_id where t.num_doc = ${adquirente} and c.anio = ${Number(fecha.slice(0, 4))}`;
@@ -79,10 +93,10 @@ async function buscarPdf(tk: string, adquirente: string | null, fecha: string | 
   const q = (s: string) => encodeURIComponent(s);
   const D = "https://www.googleapis.com/drive/v3/files";
   const hijo = async (padre: string, nombre: string, carpeta: boolean) => (await api(tk, `${D}?q=${q(`'${padre}' in parents and trashed=false and ${carpeta ? `mimeType='application/vnd.google-apps.folder' and name='${nombre}'` : `name contains '${nombre.replace(/'/g, "")}'`}`)}&fields=files(id,name)&supportsAllDrives=true&includeItemsFromAllDrives=true`)).files?.[0]?.id ?? null;
-  const mes = Number(fecha.slice(5, 7)) - 1;
-  const idMes = await hijo(r.drive_id, `${String(mes + 1).padStart(2, "0")}. Egresos ${MESES[mes]}`, true);
+  const mes = Number(fecha.slice(5, 7));
+  const idMes = await hijo(r.drive_id, cfg.p.facturas_drive_carpeta_mes.replace("{mm}", String(mes).padStart(2, "0")).replace("{mes}", cfg.meses[mes]), true);
   if (!idMes) return null;
-  const idDoc = await hijo(idMes, "1. Documento de cobro", true);
+  const idDoc = await hijo(idMes, cfg.p.facturas_drive_carpeta_cobro, true);
   return idDoc ? await hijo(idDoc, numero, false) : null;
 }
 
@@ -97,7 +111,10 @@ Deno.serve(async (req) => {
     const { ticket } = await req.json().catch(() => ({}));
     const [ok] = await sql`delete from privado.ticket_facturas_gmail where token = ${String(ticket || "00000000-0000-0000-0000-000000000000")}::uuid and expira > now() returning token`;
     if (!ok) return json({ error: "Boleto no válido o vencido" }, 403);
-    const [desdeLuis] = await sql`select coalesce((select valor from maestros.parametro_texto where clave = 'facturas_gmail_desde'), '2026/12/01') as v`;
+    const cfg = await config();
+    const ETIQ_OK = cfg.p.facturas_gmail_etiqueta, ETIQ_FUERA = cfg.p.facturas_gmail_etiqueta_fuera;
+    const evento = new RegExp(cfg.p.facturas_gmail_asunto_evento);
+    const desdeLuis = { v: cfg.p.facturas_gmail_desde };
     // Buzones: el de Luis usa el parámetro de siempre; los de empresa, su leer_desde o (si ya leyeron) el último correo menos 2 días
     const buzones = await sql<Buzon[]>`select b.id, b.direccion, b.secreto_vault, b.alcance,
         case when b.alcance = 'modify' then ${desdeLuis.v}
@@ -110,7 +127,7 @@ Deno.serve(async (req) => {
         const tk = await token(b.secreto_vault);
         tokens.set(b.id, tk);
         const etiq = b.alcance === "modify";
-        let q = `after:${b.desde} ${FILTRO}`;
+        let q = `after:${b.desde} ${cfg.p.facturas_gmail_consulta}`;
         if (etiq) {
           const labels = (await api(tk, `${G}/labels`)).labels ?? [];
           const e = { ok: await etiqueta(tk, ETIQ_OK, labels), fuera: await etiqueta(tk, ETIQ_FUERA, labels) };
@@ -137,7 +154,7 @@ Deno.serve(async (req) => {
           const f = xmls.map(leerFactura).find((x) => x);
           if (!f) {
             // Acuses, eventos (030-034, 96) o correos sin XML de factura: no son facturas
-            if (xmls.length || /;(0[3]\d|96);/.test(asunto ?? "")) {
+            if (xmls.length || evento.test(asunto ?? "")) {
               await visto("no_factura");
               if (etiq) await api(tk, `${G}/messages/${id}/modify`, { method: "POST", body: JSON.stringify({ addLabelIds: [etiquetas.get(b.id)!.ok] }) });
               anota("no_factura");
@@ -172,10 +189,10 @@ Deno.serve(async (req) => {
       from captura.factura_entrante f where f.estado = 'nueva' order by f.id`;
     for (const n of nuevas) {
       let drive: string | null = null;
-      try { drive = tkLuis ? await buscarPdf(tkLuis, n.adquirente_nit, n.fecha, n.numero) : null; } catch (_e) { drive = null; }
+      try { drive = tkLuis ? await buscarPdf(tkLuis, cfg, n.adquirente_nit, n.fecha, n.numero) : null; } catch (_e) { drive = null; }
       if (drive) await sql`update captura.factura_entrante set drive_id = ${drive} where id = ${n.id}`;
       const [grupo] = await sql`select 1 from maestros.entidad_propia e join maestros.tercero t on t.id = e.tercero_id where t.num_doc = ${n.adquirente_nit}`;
-      if (!drive && grupo && Date.now() - new Date(n.recibido_en).getTime() < 3 * 3600 * 1000) { anota("esperando_pdf"); continue; }
+      if (!drive && grupo && Date.now() - new Date(n.recibido_en).getTime() < cfg.esperaMs) { anota("esperando_pdf"); continue; }
       const [{ e }] = await sql`select privado.fn_procesar_factura_entrante(${n.id}) as e`;
       anota(e);
       const et = etiquetas.get(n.buzon_id), tk = tokens.get(n.buzon_id);
