@@ -1,0 +1,79 @@
+{
+  "_leeme": "Reglas del control de la regla de oro para el código de GitHub (edge functions y app). Cada regla es una expresión regular con un grupo de captura: lo encontrado. Las mismas reglas de la base viven en calidad.codigo_regla; aquí no hay acceso a la base, por eso los códigos de sociedad se listan. Si se crea una sociedad nueva, agréguela en «sociedad».",
+  "archivos": [
+    "supabase/functions/**/*.ts",
+    "*.html",
+    "sw.js"
+  ],
+  "reglas": [
+    {
+      "codigo": "sociedad",
+      "descripcion": "código de sociedad o persona del grupo",
+      "severidad": "alta",
+      "patron": "[\"'`](IC|LC|MSL|ITA|MKL|LCC|ISA|JCM)[\"'`]"
+    },
+    {
+      "codigo": "tercero",
+      "descripcion": "código de tercero",
+      "severidad": "alta",
+      "patron": "[\"'`](T\\d{4})[\"'`]"
+    },
+    {
+      "codigo": "cuenta",
+      "descripcion": "código de cuenta o caja",
+      "severidad": "alta",
+      "patron": "[\"'`]([A-Z]{2,4}-[A-Z]{2,3}\\d{2,6})[\"'`]"
+    },
+    {
+      "codigo": "inmueble",
+      "descripcion": "código de inmueble, edificio, contrato u obra",
+      "severidad": "alta",
+      "patron": "[\"'`]([EICON]\\d{2,3})[\"'`]"
+    },
+    {
+      "codigo": "celular",
+      "descripcion": "número de celular",
+      "severidad": "alta",
+      "patron": "((?<![\\d.])(?:\\+?57\\s?)?3\\d{9}(?!\\d))",
+      "ocultar": true
+    },
+    {
+      "codigo": "documento",
+      "descripcion": "posible cédula o NIT entre comillas",
+      "severidad": "media",
+      "patron": "[\"'`]([1-9]\\d{5,9}(?:-\\d)?)[\"'`]",
+      "ocultar": true
+    },
+    {
+      "codigo": "correo",
+      "descripcion": "dirección de correo",
+      "severidad": "media",
+      "patron": "([A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\\.[A-Za-z.]{2,})",
+      "ocultar": true
+    },
+    {
+      "codigo": "url",
+      "descripcion": "dirección web",
+      "severidad": "baja",
+      "patron": "(https?://[^\\s'\"`)<>]+)"
+    },
+    {
+      "codigo": "fecha",
+      "descripcion": "fecha fija",
+      "severidad": "baja",
+      "patron": "[\"'`](20\\d{2}-\\d{2}-\\d{2})[\"'`]"
+    },
+    {
+      "codigo": "municipio",
+      "descripcion": "nombre de municipio",
+      "severidad": "baja",
+      "patron": "\\b(Medell[ií]n|Envigado|Itag[uü][ií]|Bello|Sabaneta|Rionegro|La Estrella|Copacabana|Girardota|Caldas)\\b"
+    },
+    {
+      "codigo": "marca",
+      "descripcion": "nombre comercial",
+      "severidad": "baja",
+      "patron": "(Administraci[oó]n Constante)"
+    }
+  ]
+}

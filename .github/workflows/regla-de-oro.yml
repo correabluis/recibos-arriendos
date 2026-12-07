@@ -1,0 +1,24 @@
+name: Regla de oro
+
+# Revisa que las edge functions y el app no tengan datos escritos a mano
+# (códigos de sociedad, tercero, cuenta o inmueble, cédulas, celulares, correos, URL, fechas, municipios).
+# Reglas y excepciones: .github/regla-de-oro/. La base tiene su propio control nocturno (calidad.fn_revisar_codigo).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Buscar datos escritos en el código
+        run: node .github/regla-de-oro/revisar.mjs
