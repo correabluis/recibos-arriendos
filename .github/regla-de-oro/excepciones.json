@@ -1,0 +1,194 @@
+{
+  "_leeme": "Hallazgos que no frenan un cambio: «permitido» (correcto) o «pendiente» (conocido, con la fase que lo corrige). Coinciden por regla y, si se dan, archivo, fragmento exacto o prefijo del fragmento. Al corregir un pendiente, quítelo de aquí.",
+  "excepciones": [
+    {
+      "regla": "url",
+      "tipo": "permitido",
+      "prefijo": "https://www.googleapis.com/",
+      "motivo": "Dirección de un servicio externo (API); no es un dato del negocio"
+    },
+    {
+      "regla": "url",
+      "tipo": "permitido",
+      "prefijo": "https://oauth2.googleapis.com/",
+      "motivo": "Dirección de un servicio externo (API); no es un dato del negocio"
+    },
+    {
+      "regla": "url",
+      "tipo": "permitido",
+      "prefijo": "https://gmail.googleapis.com/",
+      "motivo": "Dirección de un servicio externo (API); no es un dato del negocio"
+    },
+    {
+      "regla": "url",
+      "tipo": "permitido",
+      "prefijo": "https://drive.google.com/",
+      "motivo": "Dirección de un servicio externo (API); no es un dato del negocio"
+    },
+    {
+      "regla": "url",
+      "tipo": "permitido",
+      "prefijo": "https://docs.google.com/",
+      "motivo": "Dirección de un servicio externo (API); no es un dato del negocio"
+    },
+    {
+      "regla": "url",
+      "tipo": "permitido",
+      "prefijo": "https://accounts.google.com/",
+      "motivo": "Dirección de un servicio externo (API); no es un dato del negocio"
+    },
+    {
+      "regla": "url",
+      "tipo": "permitido",
+      "prefijo": "https://play.google.com/",
+      "motivo": "Dirección de un servicio externo (API); no es un dato del negocio"
+    },
+    {
+      "regla": "url",
+      "tipo": "permitido",
+      "prefijo": "https://${region}.platform.bird.com/",
+      "motivo": "Dirección de un servicio externo (API); no es un dato del negocio"
+    },
+    {
+      "regla": "url",
+      "tipo": "permitido",
+      "prefijo": "https://wa.me/",
+      "motivo": "Dirección de un servicio externo (API); no es un dato del negocio"
+    },
+    {
+      "regla": "url",
+      "tipo": "permitido",
+      "prefijo": "https://fonts.googleapis.com",
+      "motivo": "Dirección de un servicio externo (API); no es un dato del negocio"
+    },
+    {
+      "regla": "url",
+      "tipo": "permitido",
+      "prefijo": "https://fonts.gstatic.com",
+      "motivo": "Dirección de un servicio externo (API); no es un dato del negocio"
+    },
+    {
+      "regla": "url",
+      "tipo": "permitido",
+      "prefijo": "https://cdn.jsdelivr.net/",
+      "motivo": "Dirección de un servicio externo (API); no es un dato del negocio"
+    },
+    {
+      "regla": "url",
+      "tipo": "permitido",
+      "archivo": "index.html",
+      "prefijo": "https://bnsaibvisauzweopepnp.supabase.co",
+      "motivo": "Dirección del proyecto con que arranca el app; sin ella no puede leer la base"
+    },
+    {
+      "regla": "url",
+      "tipo": "pendiente",
+      "archivo": "cotizar.html",
+      "prefijo": "https://bnsaibvisauzweopepnp.supabase.co",
+      "motivo": "URL del proyecto escrita en la página de cotización",
+      "plan": "Auditoría H-16, fase 5"
+    },
+    {
+      "regla": "url",
+      "tipo": "pendiente",
+      "archivo": "supabase/functions/google-auth/index.ts",
+      "motivo": "URL del app escrita en el inicio de sesión de Google",
+      "plan": "Auditoría H-26, fase 5"
+    },
+    {
+      "regla": "correo",
+      "tipo": "pendiente",
+      "archivo": "supabase/functions/facturas-gmail/index.ts",
+      "motivo": "Remitente de la DIAN en el filtro de correos de facturas",
+      "plan": "Auditoría H-14, fase 3"
+    },
+    {
+      "regla": "municipio",
+      "tipo": "pendiente",
+      "archivo": "cotizar.html",
+      "fragmento": "Medellín",
+      "motivo": "Ciudad escrita en el texto",
+      "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
+    },
+    {
+      "regla": "municipio",
+      "tipo": "pendiente",
+      "archivo": "index.html",
+      "fragmento": "Medellín",
+      "motivo": "Ciudad escrita en el texto",
+      "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
+    },
+    {
+      "regla": "municipio",
+      "tipo": "pendiente",
+      "archivo": "privacidad.html",
+      "fragmento": "Medellín",
+      "motivo": "Ciudad escrita en el texto",
+      "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
+    },
+    {
+      "regla": "municipio",
+      "tipo": "pendiente",
+      "archivo": "supabase/functions/cotizaciones/index.ts",
+      "fragmento": "Medellín",
+      "motivo": "Ciudad escrita en el texto",
+      "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
+    },
+    {
+      "regla": "municipio",
+      "tipo": "pendiente",
+      "archivo": "supabase/functions/cotizaciones/pdf.ts",
+      "fragmento": "Medellín",
+      "motivo": "Ciudad escrita en el texto",
+      "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
+    },
+    {
+      "regla": "municipio",
+      "tipo": "pendiente",
+      "archivo": "supabase/functions/cuenta-cobro/index.ts",
+      "fragmento": "Medellín",
+      "motivo": "Ciudad escrita en el texto",
+      "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
+    },
+    {
+      "regla": "municipio",
+      "tipo": "pendiente",
+      "archivo": "supabase/functions/cuenta-cobro/pdf.ts",
+      "fragmento": "Medellín",
+      "motivo": "Ciudad escrita en el texto",
+      "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
+    },
+    {
+      "regla": "marca",
+      "tipo": "pendiente",
+      "archivo": "cotizar.html",
+      "fragmento": "Administración Constante",
+      "motivo": "Nombre comercial escrito en el texto",
+      "plan": "Auditoría H-19, fase 4"
+    },
+    {
+      "regla": "marca",
+      "tipo": "pendiente",
+      "archivo": "index.html",
+      "fragmento": "Administración Constante",
+      "motivo": "Nombre comercial escrito en el texto",
+      "plan": "Auditoría H-19, fase 4"
+    },
+    {
+      "regla": "marca",
+      "tipo": "pendiente",
+      "archivo": "supabase/functions/cotizaciones/pdf.ts",
+      "fragmento": "Administración Constante",
+      "motivo": "Nombre comercial escrito en el texto",
+      "plan": "Auditoría H-19, fase 4"
+    },
+    {
+      "regla": "marca",
+      "tipo": "pendiente",
+      "archivo": "supabase/functions/cuenta-cobro/pdf.ts",
+      "fragmento": "Administración Constante",
+      "motivo": "Nombre comercial escrito en el texto",
+      "plan": "Auditoría H-19, fase 4"
+    }
+  ]
+}
