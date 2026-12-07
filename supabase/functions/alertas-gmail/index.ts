@@ -7,14 +7,15 @@
 // completarlas una vez) y descarta con motivo los avisos que no son movimientos (rechazos, inscripciones, publicidad).
 // v4 (0050): también guarda los comprobantes de pago de Wompi y PSE en tesoreria.pago_correo; la base los une con la alerta
 // del banco y, si la referencia trae el número de un crédito, marca la cuota pagada (tesoreria.fn_credito_pagos_enlazar).
+// v5 (regla de oro, fase 3a, SQL 0059): los remitentes, el filtro de Gmail, los formatos de las alertas y de los comprobantes
+// de pago y las frases de avisos viven en la base (captura.correo_remitente, alerta_formato, alerta_clase, alerta_frase,
+// pago_formato). La lectura la hacen captura.fn_alerta_leer y captura.fn_pago_leer: si un banco cambia un correo se corrige
+// un renglón, sin publicar código. Esta función solo trae los correos y guarda lo que la base leyó.
 import postgres from "npm:postgres@3.4.4";
-import { bancoDe, leerAlerta, NO_MOVIMIENTO } from "./alerta.ts";
-import { emisorPago, leerPago } from "./pago.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 });
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
 const G = "https://gmail.googleapis.com/gmail/v1/users/me";
-const FILTRO = "(from:notificacionesbancolombia.com OR from:davivienda.com OR from:bancodebogota.net OR from:wompi.co OR from:achcolombia.com.co) -filename:pdf";
 
 class SinPermiso extends Error {}
 async function token(secreto: string): Promise<string> {
@@ -58,18 +59,20 @@ Deno.serve(async (req) => {
     const { ticket } = await req.json().catch(() => ({}));
     const [ok] = await sql`delete from privado.ticket_alertas_gmail where token = ${String(ticket || "00000000-0000-0000-0000-000000000000")}::uuid and expira > now() returning token`;
     if (!ok) return json({ error: "Boleto no válido o vencido" }, 403);
+    const [{ filtro }] = await sql`select captura.fn_filtro_gmail(array['alerta','pago']) as filtro`;
+    if (!filtro) throw new Error("No hay remitentes de alertas en captura.correo_remitente");
     // 1) Relectura de las alertas que quedaron sin leer con el lector anterior
     const pend = await sql`select id, banco, texto from tesoreria.movimiento_alerta
       where estado = 'sin_leer' and fecha_hora is null and valor is null and texto is not null order by id`;
     for (const p of pend) {
       try {
-        if (NO_MOVIMIENTO.test(p.texto)) {
+        const [{ a }] = await sql`select captura.fn_alerta_leer(${p.banco}, ${p.texto}) as a`;
+        if (a.estado === "no_movimiento") {
           await sql`update tesoreria.movimiento_alerta set estado = 'descartada',
               motivo_descarte = 'Aviso del banco sin movimiento (rechazo, inscripción o publicidad)' where id = ${p.id}`;
           anota("descartada"); continue;
         }
-        const a = leerAlerta(p.banco, p.texto);
-        if (!a) continue;
+        if (a.estado !== "alerta") continue;
         const [{ cuenta }] = await sql`select privado.fn_cuenta_por_ultimos4(${a.ultimos4}, ${a.tarjeta}) as cuenta`;
         const [c] = cuenta ? await sql`select entidad_propia_id from maestros.cuenta where id = ${cuenta}` : [];
         try {
@@ -95,7 +98,7 @@ Deno.serve(async (req) => {
     for (const b of buzones) {
       try {
         const tk = await token(b.secreto_vault);
-        const q = `after:${b.desde} ${FILTRO}`;
+        const q = `after:${b.desde} ${filtro}`;
         const lista: { id: string }[] = [];
         let pagina: string | undefined;
         do {
@@ -107,15 +110,14 @@ Deno.serve(async (req) => {
           if (ya) continue;
           const msg = await api(tk, `${G}/messages/${id}?format=full`);
           const recibido = new Date(Number(msg.internalDate)), remitente = cabecera(msg, "from"), asunto = cabecera(msg, "subject");
-          const banco = bancoDe(remitente);
           const txt = texto(msg).replace(/\s+/g, " ").trim();
-          const a = banco ? leerAlerta(banco, txt) : null;
+          const [{ origen }] = await sql`select captura.fn_correo_origen(${remitente}) as origen`;
+          const banco: string | null = origen?.uso === "alerta" ? origen.banco : null;
           let resultado = "no_alerta";
-          const emisor = emisorPago(remitente);
-          if (emisor) {
+          if (origen?.uso === "pago") {
             const local = new Date(recibido.getTime() - 5 * 3600_000).toISOString().slice(0, 19).replace("T", " ");   // Bogotá UTC-5
-            const p = leerPago(emisor, asunto, txt, local);
-            if (p && p.valor) {
+            const [{ p }] = await sql`select captura.fn_pago_leer(${origen.emisor}, ${asunto}, ${txt}, ${local}) as p`;
+            if (p.valor) {
               const r = await sql`insert into tesoreria.pago_correo (buzon_id, gmail_id, recibido_en, emisor, resultado, comercio, referencia,
                   transaccion, cus, valor, fecha_hora, texto)
                 values (${b.id}, ${id}, ${recibido}, ${p.emisor}, ${p.resultado}, ${p.comercio}, ${p.referencia},
@@ -123,20 +125,23 @@ Deno.serve(async (req) => {
                 on conflict (buzon_id, gmail_id) do nothing returning id`;
               resultado = r.length ? `pago_${p.resultado}` : "pago_repetido";
             } else resultado = "pago_sin_valor";
-          } else if (banco && a) {
-            const [{ cuenta }] = await sql`select privado.fn_cuenta_por_ultimos4(${a.ultimos4}, ${a.tarjeta}) as cuenta`;
-            const [c] = cuenta ? await sql`select entidad_propia_id from maestros.cuenta where id = ${cuenta}` : [];
-            const r = await sql`insert into tesoreria.movimiento_alerta (buzon_id, gmail_id, recibido_en, banco, ultimos4, cuenta_id, entidad_propia_id,
-                fecha_hora, naturaleza, tipo, valor, contraparte, texto, estado)
-              values (${b.id}, ${id}, ${recibido}, ${banco}, ${a.ultimos4}, ${cuenta}, ${c?.entidad_propia_id ?? null},
-                ${a.fecha_hora}, ${a.naturaleza}, ${a.tipo}, ${a.valor}, ${a.contraparte}, ${txt.slice(0, 2000)}, ${cuenta ? "provisional" : "sin_cuenta"})
-              on conflict do nothing returning id`;
-            resultado = r.length ? (cuenta ? "alerta" : "sin_cuenta") : "repetida";
-          } else if (banco && !NO_MOVIMIENTO.test(txt) && /movimiento|transacci|compra|enviaste|transferiste|pagaste|recibiste|retir/i.test(txt)) {
-            // Parece un movimiento pero el formato es nuevo: se guarda para revisarlo y ajustar el lector
-            await sql`insert into tesoreria.movimiento_alerta (buzon_id, gmail_id, recibido_en, banco, texto, estado)
-              values (${b.id}, ${id}, ${recibido}, ${banco}, ${txt.slice(0, 2000)}, 'sin_leer') on conflict do nothing`;
-            resultado = "sin_leer";
+          } else if (banco) {
+            const [{ a }] = await sql`select captura.fn_alerta_leer(${banco}, ${txt}) as a`;
+            if (a.estado === "alerta") {
+              const [{ cuenta }] = await sql`select privado.fn_cuenta_por_ultimos4(${a.ultimos4}, ${a.tarjeta}) as cuenta`;
+              const [c] = cuenta ? await sql`select entidad_propia_id from maestros.cuenta where id = ${cuenta}` : [];
+              const r = await sql`insert into tesoreria.movimiento_alerta (buzon_id, gmail_id, recibido_en, banco, ultimos4, cuenta_id, entidad_propia_id,
+                  fecha_hora, naturaleza, tipo, valor, contraparte, texto, estado)
+                values (${b.id}, ${id}, ${recibido}, ${banco}, ${a.ultimos4}, ${cuenta}, ${c?.entidad_propia_id ?? null},
+                  ${a.fecha_hora}, ${a.naturaleza}, ${a.tipo}, ${a.valor}, ${a.contraparte}, ${txt.slice(0, 2000)}, ${cuenta ? "provisional" : "sin_cuenta"})
+                on conflict do nothing returning id`;
+              resultado = r.length ? (cuenta ? "alerta" : "sin_cuenta") : "repetida";
+            } else if (a.estado === "sin_leer") {
+              // Parece un movimiento pero el formato es nuevo: se guarda para revisarlo y agregar el formato en captura.alerta_formato
+              await sql`insert into tesoreria.movimiento_alerta (buzon_id, gmail_id, recibido_en, banco, texto, estado)
+                values (${b.id}, ${id}, ${recibido}, ${banco}, ${txt.slice(0, 2000)}, 'sin_leer') on conflict do nothing`;
+              resultado = "sin_leer";
+            } else if (a.estado === "no_movimiento") resultado = "no_movimiento";
           }
           await sql`insert into captura.correo_visto (buzon_id, gmail_id, uso, resultado, recibido_en, asunto, remitente)
             values (${b.id}, ${id}, 'alertas', ${resultado}, ${recibido}, ${asunto.slice(0, 300)}, ${remitente.slice(0, 200)}) on conflict do nothing`;
