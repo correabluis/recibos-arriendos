@@ -213,6 +213,16 @@
   .avModo{font-size:12px;font-weight:700;border-radius:999px;padding:5px 10px;background:var(--warnbg);color:var(--warn)}.avModo.real{background:var(--brand2);color:var(--brandtx)}
   .avTx{white-space:pre-wrap;font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:6px}
   .avE{font-size:12px;font-weight:600;white-space:nowrap}.avE.b{color:var(--bad)}.avE.w{color:var(--warn)}.avE.ok{color:var(--brand)}
+  .cbT{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.cbTn{width:100%;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+  .cbT button{background:var(--field);border:1px solid var(--line);color:var(--muted);padding:7px 12px;font-size:13px;font-weight:600;border-radius:999px}.cbT button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  .tsT{border:1px solid var(--line);border-radius:14px;padding:4px 12px 12px;margin-top:12px;background:var(--card,transparent)}
+  .tsT>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:10px 0 6px;border-bottom:1px solid var(--line)}
+  .tsT>summary::-webkit-details-marker{display:none}.tsTn::before{content:'▾';color:var(--muted);margin-right:8px}.tsT:not([open]) .tsTn::before{content:'▸'}
+  .tsTn{font-weight:700;font-size:16px;flex:1;min-width:0}.tsTv{font-weight:700;font-size:16px;text-align:right;white-space:nowrap}.tsTv small{display:block;font-weight:500;font-size:11.5px;color:var(--muted)}
+  .tsC{display:flex;justify-content:space-between;gap:8px;margin:12px 2px 2px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  .tsF{padding:8px 12px;margin-top:6px}.tsF .t b{font-size:14.5px}
+  .tsT:not([open])>summary{border-bottom:0;padding-bottom:4px}.tsT:not([open]){padding-bottom:6px}.tsTv small{white-space:normal}
+  @media (max-width:640px){.tsT{padding:2px 8px 10px}.tsT>summary{flex-wrap:wrap}.tsTn{flex-basis:100%}.tsTv{text-align:left;padding-left:18px}.tsF{padding:8px 10px}}
   .reC .t b{font-size:15.5px}.reC .sub{font-size:12.5px;color:var(--muted);margin-top:2px}
   .reV{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center;margin:10px 0 4px;font-variant-numeric:tabular-nums}
   .reV .a{color:var(--muted);font-size:13px}.reV .a s{opacity:.7}.reV .ar{color:var(--muted);text-align:center}
@@ -661,7 +671,7 @@
           <div><h2 style="margin:0">Conciliación bancaria</h2><div class="muted" id="cbSub"></div></div>
           <button class="btn2 hide" id="cbVolver" type="button" style="padding:8px 12px;font-size:13px">← Meses</button>
         </div>
-        <div class="seg" id="cbCtas" style="margin-top:10px"></div>
+        <div id="cbCtas" style="margin-top:10px"></div>
         <div class="reK" id="cbK"></div>
         <div id="cbAviso"></div>
         <div id="cbMsg"></div>
@@ -1410,6 +1420,33 @@ async function cargaCuentasEt(){
 const ctaEt = x => x == null ? null : (CTAS.id[x] || CTAS.cod[x] || null);
 const ctaLbl = (x, otro) => { const e = ctaEt(x); return e ? e.nombre : (otro ?? (x == null ? '' : String(x))); };
 const ctaTitCorto = x => { const e = ctaEt(x); return e ? String(e.titular || e.sociedad || '').split(' ').slice(0, 2).join(' ') : ''; };
+// Agrupación de cuentas (Luis 2026-12-07): por titular y, dentro, por clase (bancos, tarjetas, cajas, fiducias).
+// Sirve para listas y selectores: idOf(item) da el id o el código de la cuenta; el titular y el tipo salen de CTAS.
+const CTA_CLASE = [['banco','Bancos'], ['tarjeta','Tarjetas'], ['caja','Cajas menores'], ['otra','Fiducias y otras'], ['usd','Cuentas en dólares']];
+const ctaClase = t => ['ahorros','corriente'].includes(t) ? 'banco' : ['tarjeta_credito','tarjeta_debito'].includes(t) ? 'tarjeta' : t === 'caja' ? 'caja' : 'otra';
+function ctaAgrupa(items, idOf, socPrimero){
+  const tits = [];
+  (items || []).forEach(it => {
+    const e = ctaEt(idOf(it)) || {};
+    const socId = e.sociedad_id ?? it.sociedad_id ?? it.entidad_propia_id ?? it.entidad_id ?? null, cod = e.sociedad || it.sociedad || '';
+    const key = socId ?? cod;
+    let g = tits.find(x => x.key === key);
+    if(!g) tits.push(g = { key, soc:socId, cod, titular:e.titular || it.titular || cod || 'Sin titular', clases:{} });
+    const cl = /dólares/i.test(e.nombre || '') ? 'usd' : ctaClase(e.tipo || it.tipo);
+    (g.clases[cl] = g.clases[cl] || []).push(it);
+  });
+  tits.sort((a, b) => ((b.soc === socPrimero) - (a.soc === socPrimero)) || String(a.titular).localeCompare(String(b.titular), 'es'));
+  // Dentro de cada clase: por banco y nombre, para que las cuentas del mismo banco queden juntas
+  const nom = it => (ctaEt(idOf(it)) || {}).nombre || '';
+  return tits.map(g => ({ ...g, grupos: CTA_CLASE.filter(([c]) => g.clases[c]).map(([c, label]) => ({ clase:c, label,
+    items:g.clases[c].slice().sort((a, b) => nom(a).localeCompare(nom(b), 'es', { numeric:true })) })) }));
+}
+// Selector: <optgroup> «Titular · Bancos», «Titular · Cajas menores»… con las opciones que arma opt(item).
+function ctaOptGrupos(items, idOf, opt, socPrimero){
+  const ts = ctaAgrupa(items, idOf, socPrimero);
+  if(!ts.length) return '';
+  return ts.map(t => t.grupos.map(g => `<optgroup label="${esc(t.titular)}${t.cod ? ' (' + esc(t.cod) + ')' : ''} · ${esc(g.label)}">${g.items.map(opt).join('')}</optgroup>`).join('')).join('');
+}
 async function iniciar(){
   await cargaCuentasEt();
   const { data, error } = await sb.rpc('rc_contexto');
@@ -1544,7 +1581,7 @@ function pintaCuentas(){
   if(!$('medio').value){ $('cuenta').innerHTML = '<option value="">Escoja primero el medio</option>'; return; }
   const ef = !!MEDIOS[$('medio').value]?.caja;
   const cs = CTX.cuentas.filter(c => c.titular===K.titular && (ef ? c.tipo==='caja' : c.tipo!=='caja'));
-  $('cuenta').innerHTML = cs.length ? cs.map(c=>`<option value="${c.id}" title="${esc(c.codigo)}">${ctaEt(c.id) ? esc(ctaLbl(c.id)) : esc(c.nombre||c.codigo) + (c.nombre ? ' · ' + esc(c.codigo) : '')}</option>`).join('')
+  $('cuenta').innerHTML = cs.length ? ctaOptGrupos(cs, c => c.id, c=>`<option value="${c.id}" title="${esc(c.codigo)}">${ctaEt(c.id) ? esc(ctaLbl(c.id)) : esc(c.nombre||c.codigo) + (c.nombre ? ' · ' + esc(c.codigo) : '')}</option>`)
     : `<option value="">${ef?'No tiene caja de efectivo para este arrendador':'No hay cuenta para este arrendador'}</option>`;
 }
 // Regla de Luis (2026-11-24): todo pago por banco lleva su soporte en el mismo archivo del recibo
@@ -2345,7 +2382,7 @@ async function cargaFormAporte(obraId){
   $('apSocio').innerHTML = '<option value="">— Escoja —</option>' + (data.socios||[]).map(x => `<option value="${x.id}">${esc(x.n)}</option>`).join('');
   $('apDestino').innerHTML = (data.destinos||[]).map(x => `<option value="${x.c}">${esc(x.n)}</option>`).join('');
   $('apMedio').innerHTML = '<option value="">— Escoja —</option>' + (data.medios||[]).map(x => `<option value="${x.c}">${esc(x.n)}</option>`).join('');
-  $('apCuenta').innerHTML = '<option value="">— Escoja —</option>' + (data.cuentas||[]).map(x => `<option value="${x.id}" data-t="${x.tipo}">${esc(ctaLbl(x.id, x.n))}</option>`).join('');
+  $('apCuenta').innerHTML = '<option value="">— Escoja —</option>' + ctaOptGrupos(data.cuentas||[], x => x.id, x => `<option value="${x.id}" data-t="${x.tipo}">${esc(ctaLbl(x.id, x.n))}</option>`);
   if(!$('apFecha').value) $('apFecha').value = hoyCO(); $('apFecha').max = hoyCO();
   apAjusta();
 }
@@ -2493,7 +2530,7 @@ async function cargaCajas(){
     ${(c.recibos||[]).length?[...c.recibos].sort((x,y)=>String(x.fecha).localeCompare(String(y.fecha))||x.id-y.id).map(r=>tarjetaRecibo(r,false,c.titular)+(r.por_entregar!=null&&Number(r.por_entregar)<Number(r.valor)?`<p style="margin:2px 0 8px;color:var(--bad);font-weight:700">Ya entregado parcialmente: falta ${fmt(r.por_entregar)}</p>`:'')).join(''):'<p class="muted">Sin recibos pendientes de entregar.</p>'}
     ${admin && Number(c.saldo)>0 ? `<details style="margin-top:8px"><summary><b>Recibí la entrega</b></summary>
       <label>Valor que recibe (COP) · puede ser una parte; lo demás sigue en la caja</label><input class="eV" inputmode="numeric" value="${fmt(c.saldo).replace(' COP','')}">
-      <label>A dónde fue el dinero</label><select class="eD">${(c.destinos||[]).map(d=>`<option value="${d.id}" data-t="${d.tipo}">${d.tipo==='caja'?'Efectivo entregado a mí ('+esc(ctaLbl(d.codigo))+')':'Consignado en '+esc(ctaLbl(d.codigo))}</option>`).join('')}</select>
+      <label>A dónde fue el dinero</label><select class="eD">${ctaOptGrupos(c.destinos||[], d => d.id, d=>`<option value="${d.id}" data-t="${d.tipo}">${d.tipo==='caja'?'Efectivo entregado a mí ('+esc(ctaLbl(d.codigo))+')':'Consignado en '+esc(ctaLbl(d.codigo))}</option>`)}</select>
       <div class="eRw hide"><label>Referencia de la consignación</label><input class="eR" maxlength="60"></div>
       <label>Observaciones (opcional)</label><input class="eO" maxlength="200">
       <div class="eM"></div><div style="height:8px"></div>
@@ -2604,7 +2641,7 @@ function pintaProveedor(){
   // Con el nombre del banco para escoger mejor (pedido de Luis 2026-11-29). «Bancolombia S.A.» → «Bancolombia».
   const banco = c => String(c.banco||'').replace(/^Banco\s+/i,'').replace(/\s+S\.?A\.?$/i,'').trim();
   const fin = c => c.ultimos4 || (String(c.codigo).match(/(\d{4})$/)||[])[1];
-  $('gCuenta').innerHTML = cs.map(c=>`<option value="${c.id}" data-t="${c.tipo}">${c.de_luis && c.sociedad!==GP.sociedad ? 'Luis · ' : ''}${ctaEt(c.id) ? esc(ctaLbl(c.id)) : (c.banco ? esc(banco(c))+' · ' : '') + esc(TIPOS_CTA[c.tipo]||c.tipo) + ' ' + esc(fin(c) ? '****'+fin(c) : c.codigo)}</option>`).join('');
+  $('gCuenta').innerHTML = ctaOptGrupos(cs, c => c.id, c=>`<option value="${c.id}" data-t="${c.tipo}">${c.de_luis && c.sociedad!==GP.sociedad ? 'Luis · ' : ''}${ctaEt(c.id) ? esc(ctaLbl(c.id)) : (c.banco ? esc(banco(c))+' · ' : '') + esc(TIPOS_CTA[c.tipo]||c.tipo) + ' ' + esc(fin(c) ? '****'+fin(c) : c.codigo)}</option>`, (ctaEt((cs.find(c => c.sociedad===GP.sociedad)||{}).id)||{}).sociedad_id);
   ['gValor','gRef','gObs','gMot'].forEach(id=>$(id).value=''); show($('gMotW'), false); $('gSop').value=''; $('gTotal').textContent = fmt(0); $('gRetT').textContent = fmt(0); $('gNeto').textContent = fmt(0); msg($('gMsg'),'');
   pintaMedioPago();
 }
@@ -3539,7 +3576,7 @@ function sMedios(){
   const cs = (SCTX?.cuentas||[]).filter(c => c.entidad_id===ent || c.propia || c.autorizada);
   // Luis (2026-12-04): el medio se reconoce por el banco, los últimos 4 dígitos y el titular
   const banco = b => String(b||'').replace(/^Banco\s+/i,'').replace(/\s+S\.?A\.?S?\.?$/i,'').trim();
-  $('sMedio').innerHTML = '<option value="">— Escoja —</option>' + cs.map(c => `<option value="c${c.id}">${ctaEt(c.id) ? esc(ctaLbl(c.id)) : [nom[c.tipo]||c.tipo, banco(c.banco), c.ultimos4?'…'+c.ultimos4:'', c.tipo==='caja'?c.codigo:''].filter(Boolean).map(esc).join(' ')} · ${esc(c.titular||'')}</option>`).join('')
+  $('sMedio').innerHTML = '<option value="">— Escoja —</option>' + ctaOptGrupos(cs, c => c.id, c => `<option value="c${c.id}">${ctaEt(c.id) ? esc(ctaLbl(c.id)) : [nom[c.tipo]||c.tipo, banco(c.banco), c.ultimos4?'…'+c.ultimos4:'', c.tipo==='caja'?c.codigo:''].filter(Boolean).map(esc).join(' ') + ' · ' + esc(c.titular||'')}</option>`, ent)
     + '<option value="bolsillo">De mi bolsillo (me deben reembolsar)</option><option value="por_pagar">Todavía no se ha pagado</option>';
 }
 function sPintaProv(){
@@ -5637,7 +5674,10 @@ async function cbCarga(){
   CB.datos = data;
   const ctas = data.cuentas || [];
   if(!ctas.some(c => c.cuenta_id === CB.cta)) CB.cta = (ctas.find(c => (c.meses||[]).length) || ctas[0] || {}).cuenta_id || null;
-  $('cbCtas').innerHTML = ctas.map(c => `<button data-c="${c.cuenta_id}" class="${c.cuenta_id === CB.cta ? 'on' : ''}">${esConsolidado() ? esc(c.sociedad) + ' · ' : ''}${esc(ctaLbl(c.cuenta_id, c.cuenta))}${(c.meses||[]).some(m => m.estado !== 'conciliado') ? ' •' : ''}</button>`).join('');
+  // Agrupadas por titular y clase (Luis 2026-12-07)
+  const cbGr = ctaAgrupa(ctas, c => c.cuenta_id ?? c.cuenta, socActual());
+  $('cbCtas').innerHTML = cbGr.map(t => `<div class="cbT"><span class="cbTn">${esc(t.titular)}${t.cod ? ' (' + esc(t.cod) + ')' : ''}</span>`
+    + t.grupos.map(g => g.items.map(c => `<button data-c="${c.cuenta_id}" class="${c.cuenta_id === CB.cta ? 'on' : ''}">${esc(ctaLbl(c.cuenta_id, c.cuenta))}${(c.meses||[]).some(m => m.estado !== 'conciliado') ? ' •' : ''}</button>`).join('')).join('') + '</div>').join('');
   $('cbCtas').querySelectorAll('button').forEach(b => b.onclick = () => { CB.cta = Number(b.dataset.c); cbCarga(); });
   cbMeses();
 }
@@ -5892,16 +5932,30 @@ function tsPinta(){
     + `<div style="border-left-color:var(--warn)"><div class="l">Por cobrar</div><div class="v" style="font-size:15px">${fmt(cobV + cobP)}</div><div class="sub" style="font-size:11.5px;color:var(--muted)">vencido ${fmt(cobV)} · próximos ${d.dias} días ${fmt(cobP)}</div></div>`;
   const hueco = (d.hueco||[]).filter(h => Number(h.n_entradas) + Number(h.n_salidas) > 0).map(h =>
     `<div class="reAv w">${esc(h.sociedad)}: ${Number(h.n_salidas) ? `${h.n_salidas} egreso(s) por ${fmt(h.salidas)}` : ''}${Number(h.n_salidas) && Number(h.n_entradas) ? ' y ' : ''}${Number(h.n_entradas) ? `${h.n_entradas} ingreso(s) por ${fmt(h.entradas)}` : ''} después del ${esc(fecha(h.fecha_corte))} no dicen de qué cuenta salieron: el saldo no los incluye.</div>`).join('');
-  $('tsCtas').innerHTML = hueco + (ctas.map(c => {
+  // Agrupado por titular y clase de cuenta, con subtotal disponible (Luis 2026-12-07)
+  const tsId = c => c.cuenta_id ?? c.cuenta;
+  const tsUsd = c => /dólares/i.test(ctaLbl(tsId(c), ''));
+  const tsSuma = ls => ls.filter(c => ['confiable','caja'].includes(c.calidad) && !tsUsd(c)).reduce((a, c) => a + Number(c.saldo||0), 0);
+  const tsDud = ls => ls.filter(c => !['confiable','caja'].includes(c.calidad)).length;
+  const tsFila = c => {
     const [cls, txt] = TS_CAL[c.calidad] || ['pend', c.calidad];
     const sub = c.calidad === 'caja' ? 'saldo del sistema'
       : c.calidad === 'sin_extracto' ? 'cargue un extracto para conocer el saldo'
       : `extracto al ${esc(fecha(c.fecha_corte))}${Number(c.n_posteriores) ? ` · ${c.n_posteriores} movimiento(s) después: ${Number(c.posteriores) < 0 ? '−' : '+'} ${fmt(Math.abs(Number(c.posteriores)))}` : ''}`;
-    const neg = c.saldo != null && Number(c.saldo) < 0;
-    return `<div class="reC"><div class="t"><div style="min-width:0"><b>${cons ? esc(c.sociedad) + ' · ' : ''}${esc(ctaLbl(c.cuenta_id ?? c.cuenta, c.cuenta))}</b>
-      <div class="sub">${ctaEt(c.cuenta_id ?? c.cuenta) ? esc(ctaTitCorto(c.cuenta_id ?? c.cuenta)) + ' · ' + esc(c.cuenta) : esc(c.banco || c.tipo || '')} · ${sub}</div></div>
-      <div style="text-align:right"><span class="chip ${cls}">${txt}</span><div style="font-weight:700;font-size:15px;margin-top:2px;white-space:nowrap;${neg ? 'color:var(--bad)' : ''}">${c.saldo == null ? '—' : (neg ? '− ' : '') + fmt(Math.abs(Number(c.saldo)))}</div></div></div>
+    const neg = c.saldo != null && Number(c.saldo) < 0, usd = tsUsd(c);
+    return `<div class="reC tsF"><div class="t"><div style="min-width:0"><b>${esc(ctaLbl(tsId(c), c.cuenta))}</b>
+      <div class="sub">${esc(c.cuenta)} · ${sub}${usd ? ' · no suma en pesos' : ''}</div></div>
+      <div style="text-align:right"><span class="chip ${cls}">${txt}</span><div style="font-weight:700;font-size:14.5px;margin-top:2px;white-space:nowrap;${neg ? 'color:var(--bad)' : ''}">${c.saldo == null ? '—' : (neg ? '− ' : '') + fmt(Math.abs(Number(c.saldo)))}</div></div></div>
       ${neg ? '<div class="reAv w">Saldo negativo: falta registrar un ingreso, el pago salió de otra cuenta o la cuenta está en sobregiro.</div>' : ''}</div>`;
+  };
+  const tsGrupos = ctaAgrupa(ctas, tsId, socActual());
+  $('tsCtas').innerHTML = hueco + (tsGrupos.map(t => {
+    const todas = t.grupos.flatMap(g => g.items), dud = tsDud(todas);
+    return `<details class="tsT"${!cons || tsGrupos.length === 1 ? ' open' : ''}><summary><span class="tsTn">${esc(t.titular)}${t.cod ? ` <span class="muted">(${esc(t.cod)})</span>` : ''}</span>
+        <span class="tsTv">${fmt(tsSuma(todas))}<small>disponible · ${todas.length} cuenta${todas.length > 1 ? 's' : ''}${dud ? ` · ${dud} sin saldo seguro` : ''}</small></span></summary>`
+      + t.grupos.map(g => `<div class="tsC"><span>${esc(g.label)} (${g.items.length})</span><span>${g.items.some(c => ['confiable','caja'].includes(c.calidad) && !tsUsd(c)) ? fmt(tsSuma(g.items)) : ''}</span></div>`
+        + g.items.map(tsFila).join('')).join('')
+      + '</details>';
   }).join('') || '<p class="muted">Esta empresa no tiene cuentas registradas.</p>');
   tsVen();
   tsCre();
@@ -5993,8 +6047,11 @@ function ctaOpciones(cuentas, socPrincipal, filtro){
   grupos.sort((a, b) => (b.soc === socPrincipal) - (a.soc === socPrincipal));
   const op = k => `<option value="${k.id}" title="${esc(k.codigo)}">${esc(ctaNombre(k))}${k.usos ? ' ★' : ''}</option>`;
   return `<option value="">${ks.length ? 'Escoja…' : 'Ninguna cuenta coincide'}</option>`
-    + grupos.map(g => `<optgroup label="${esc(g.titular)} (${esc(g.cod)})${g.soc === socPrincipal ? ' · dueño del crédito' : ' · otra empresa o persona'}">`
-      + g.ks.sort((a, b) => (b.usos || 0) - (a.usos || 0)).map(op).join('') + '</optgroup>').join('')
+    + grupos.map(g => CTA_CLASE.map(([cl, label]) => {
+        const ks2 = g.ks.filter(k => (k.moneda && k.moneda !== 'COP' ? 'usd' : ctaClase(k.tipo)) === cl); if(!ks2.length) return '';
+        return `<optgroup label="${esc(g.titular)} (${esc(g.cod)}) · ${label}${g.soc === socPrincipal ? ' · dueño del crédito' : ''}">`
+          + ks2.sort((a, b) => (b.usos || 0) - (a.usos || 0)).map(op).join('') + '</optgroup>';
+      }).join('')).join('')
     + '<option value="otra">Otra cuenta (no está en la lista)</option>';
 }
 async function pcDatos(id){
