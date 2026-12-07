@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Administración Constante · ERP multiempresa</title>
+<title>Cargando…</title>
 <meta name="apple-mobile-web-app-title" content="Constante">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet">
@@ -504,7 +504,7 @@
 </head>
 <body>
 <header>
-  <div><h1>Administración Constante<span class="erp">ERP multiempresa</span></h1><small id="quien"></small></div>
+  <div><h1><span id="marcaApp"></span><span class="erp hide" id="marcaLema"></span></h1><small id="quien"></small></div>
   <label class="ctxW hide" id="ctxW" title="Empresa con la que está trabajando"><i class="ctxLogo" id="ctxLogo" aria-hidden="true"></i><span>Empresa</span><select id="ctxSoc" aria-label="Empresa con la que está trabajando"></select></label>
   <button type="button" class="ghost" id="perfil" aria-label="Mi usuario: preguntar y salir" aria-expanded="false"></button>
   <div class="hdrR" style="display:flex;gap:8px;align-items:center"><small class="perfQ" id="perfQ"></small><button class="ghost hide" id="voz" title="Preguntarle al sistema" aria-label="Preguntarle al sistema"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-3px"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg> Preguntar</button>
@@ -1182,7 +1182,7 @@
             <details id="gNCta" style="margin-top:6px"><summary style="cursor:pointer;color:var(--brandtx);font-size:13.5px">+ Registrar una cuenta del proveedor</summary>
               <div class="muted" style="font-size:12px;margin:4px 0">Cópiela de la certificación bancaria o de la factura. Queda a nombre del proveedor.</div>
               <div class="row"><div><label for="gNBan">Banco</label><select id="gNBan"></select></div>
-                <div><label for="gNTip">Tipo</label><select id="gNTip"><option value="ahorros">Ahorros</option><option value="corriente">Corriente</option><option value="deposito_electronico">Depósito electrónico</option></select></div></div>
+                <div><label for="gNTip">Tipo</label><select id="gNTip"></select></div></div>
               <label for="gNNum">Número de cuenta</label><input id="gNNum" inputmode="numeric" autocomplete="off" placeholder="Solo números">
               <label for="gNNum2">Repita el número</label><input id="gNNum2" inputmode="numeric" autocomplete="off">
               <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-top:8px"><input type="checkbox" id="gNVer" style="width:18px;height:18px;flex:none;margin-top:1px"> La verifico yo: tengo la certificación bancaria o la confirmé directamente con el proveedor</label>
@@ -1238,7 +1238,7 @@
 <div class="modal hide" id="mCon"><div class="card">
   <h2 id="cmT">Conciliar movimiento</h2>
   <div class="muted" id="cmS"></div>
-  <div id="cmClaseW"><label for="cmClase">Clase de nota bancaria</label><select id="cmClase"><option value="comision">Comisión o cuota de manejo (con su IVA)</option><option value="gmf">GMF 4 × 1.000</option><option value="interes">Intereses ganados (rendimientos)</option><option value="retencion_banco">Retención en la fuente del banco</option></select></div>
+  <div id="cmClaseW"><label for="cmClase">Clase de nota bancaria</label><select id="cmClase"></select></div>
   <div id="cmBusW"><label for="cmBus">Buscar comprobante (tercero, número o valor; ±90 días)</label><input id="cmBus" autocomplete="off"><div id="cmRes" style="max-height:260px;overflow:auto;margin-top:8px"></div></div>
   <div id="cmMotW"><label for="cmMot" id="cmMotL">Motivo</label><textarea id="cmMot" rows="2"></textarea></div>
   <div id="cmAv"></div>
@@ -1271,7 +1271,7 @@
   <label for="pcCta">¿De qué cuenta salió?</label><input id="pcCtaBus" type="search" placeholder="Buscar: banco, últimos 4 dígitos, tarjeta, caja…" autocomplete="off" style="margin-bottom:6px"><select id="pcCta"></select><div id="pcSug" class="muted" style="font-size:12.5px;margin-top:4px"></div>
   <div id="pcOtra"></div>
   <label for="pcMed">¿Cómo se pagó?</label>
-  <select id="pcMed"><option value="">Escoja…</option><option value="pse">PSE</option><option value="transferencia">Transferencia</option><option value="debito_automatico">Débito automático</option><option value="consignacion">Consignación</option><option value="efectivo">Efectivo</option><option value="otro">Otro</option></select>
+  <select id="pcMed"><option value="">Escoja…</option></select>
   <div class="sub" style="margin-top:12px;font-weight:600">Cómo se reparte</div>
   <div class="muted" id="pcDivAy" style="font-size:12.5px"></div>
   <div class="row"><div><label for="pcCap">Abono a capital</label><input id="pcCap" inputmode="decimal" autocomplete="off"></div>
@@ -1318,7 +1318,7 @@
 <div class="modal hide" id="mGar"><div class="card">
   <h2>Registrar garantía</h2>
   <label for="gnK">Contrato</label><select id="gnK"></select>
-  <label for="gnTipo">Tipo</label><select id="gnTipo"><option value="poliza">Póliza de arrendamiento</option><option value="deposito_dinero">Depósito en dinero</option><option value="pagare">Pagaré</option><option value="cdt">CDT</option><option value="otro">Otra</option></select>
+  <label for="gnTipo">Tipo</label><select id="gnTipo"></select>
   <div id="gnEmW"><label for="gnEm" id="gnEmL">Aseguradora</label><input id="gnEm" list="gnTer" autocomplete="off" placeholder="Escriba el nombre o el NIT"><datalist id="gnTer"></datalist></div>
   <div id="gnNumW"><label for="gnNum">Número</label><input id="gnNum" autocomplete="off"></div>
   <label for="gnVal" id="gnValL">Valor asegurado</label><input id="gnVal" inputmode="numeric" autocomplete="off">
@@ -1420,6 +1420,34 @@ const fecha = d => { if(!d) return ''; const [y,m,dd]=String(d).slice(0,10).spli
 const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let MEDIOS = {};
 function show(el,on){ el.classList.toggle('hide',!on); }
+// Regla de oro (0064): la marca, la ciudad y las listas salen de la base (pg_app_marca sin sesión, pg_app_catalogos con sesión).
+// c = código, n = nombre para formularios, k = etiqueta corta para listados, f = se ofrece al crear.
+let CAT = { app:'', lema:'', ciudad:'', listas:{} };
+const catMapa = l => Object.fromEntries((CAT.listas[l]||[]).map(x => [x.c, x.k]));
+const catOpc = l => (CAT.listas[l]||[]).filter(x => x.f).map(x => `<option value="${esc(x.c)}">${esc(x.n)}</option>`).join('');
+const marcaTx = () => [CAT.app, CAT.lema].filter(Boolean).join(' · ');
+function pintaMarca(m){
+  if(!m || !m.app) return;
+  CAT.app = m.app; CAT.lema = m.lema || '';
+  $('marcaApp').textContent = CAT.app; $('marcaLema').textContent = CAT.lema; show($('marcaLema'), !!CAT.lema);
+  document.title = marcaTx();
+  try{ store.setItem('app_marca', JSON.stringify({ app:CAT.app, lema:CAT.lema })); }catch(e){}
+}
+try{ pintaMarca(JSON.parse(store.getItem('app_marca') || 'null')); }catch(e){}
+sb.rpc('pg_app_marca').then(({ data }) => pintaMarca(data));
+async function cargaListasApp(){
+  const { data, error } = await sb.rpc('pg_app_catalogos');
+  if(error){ console.error('Catálogos de la base no disponibles:', error.message); return; }
+  CAT = { ...data, listas: data.listas || {} }; pintaMarca(data);
+  MED = catMapa('medio_pago'); MEDIOS_TX = catMapa('medio_pago'); TIPOS_CXP = catMapa('tipo_cxp');
+  TIPOS_CTA = catMapa('tipo_cuenta_tercero'); CTA_TIPO = catMapa('tipo_cuenta_propia');
+  GA_TIPO = catMapa('tipo_garantia'); CB_CLASE = catMapa('clase_nota_bancaria'); TS_CAT = catMapa('categoria_vencimiento');
+  PC_MED = catMapa('medio_pago_credito'); FLU_CAT = catMapa('categoria_flujo');
+  $('gNTip').innerHTML = catOpc('tipo_cuenta_tercero');
+  $('cmClase').innerHTML = catOpc('clase_nota_bancaria');
+  $('pcMed').innerHTML = '<option value="">Escoja…</option>' + catOpc('medio_pago_credito');
+  $('gnTipo').innerHTML = catOpc('tipo_garantia');
+}
 function msg(el,txt,ok){ el.innerHTML = txt ? `<div class="msg ${ok?'ok':'err'}">${esc(txt)}</div>` : ''; }
 // Retención fuera de las bases de la base de datos (Luis 2026-12-05): la base devuelve MOTIVO_RETENCION y aquí se pide el motivo.
 function pideMotivoRet(err, wrap, aviso, campo){
@@ -1511,6 +1539,7 @@ function ctaOptGrupos(items, idOf, opt, socPrimero){
   return ts.map(t => t.grupos.map(g => `<optgroup label="${esc(t.titular)}${t.cod ? ' (' + esc(t.cod) + ')' : ''} · ${esc(g.label)}">${g.items.map(opt).join('')}</optgroup>`).join('')).join('');
 }
 async function iniciar(){
+  await cargaListasApp();
   await cargaCuentasEt();
   const { data, error } = await sb.rpc('rc_contexto');
   if(error){
@@ -2433,7 +2462,7 @@ async function apCuadre(id, w){
     </tbody><tfoot><tr><td colspan="5">Total pagos sin aporte individual</td><td class="n">${fmt(tp)}</td><td></td></tr></tfoot></table>
     ${r.aportes_mes.length ? `<h2>Aportes registrados de los socios en el mes</h2><table><thead><tr><th>Fecha</th><th>Socio</th><th>Detalle</th><th class="n">Valor</th></tr></thead><tbody>${r.aportes_mes.map(x => `<tr><td>${fecha(x.fecha)}</td><td>${esc(x.socio)}</td><td>${esc(x.detalle||'')}</td><td class="n">${fmt(x.valor)}</td></tr>`).join('')}</tbody></table>` : ''}
     <p class="m" style="margin-top:14px">${esc(r.detalle||'')}</p>
-    <p class="m">Relación generada desde «Administración Constante · ERP multiempresa» el ${fecha(hoyCO())}. Valores en pesos colombianos (COP).</p>
+    <p class="m">Relación generada desde «${esc(marcaTx())}» el ${fecha(hoyCO())}. Valores en pesos colombianos (COP).</p>
     </body></html>`);
   w.document.close();
 }
@@ -2584,7 +2613,7 @@ async function procesarEntrega(id, soloPdf){
 }
 
 // Tarjeta de recibo (igual a la del formulario anterior): número, estado, custodia, WhatsApp, inquilino, valor y detalle
-const MED={efectivo:'Efectivo',transferencia:'Transferencia',consignacion:'Consignación',pse:'PSE',cheque:'Cheque'};
+let MED = {}; // de la base: cargaListasApp()
 function perTxt(g){ const M=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic']; const [ay,am,ad]=g.desde.split('-').map(Number),[by,bm,bd]=g.hasta.split('-').map(Number); return `${ad} ${M[am-1]} al ${bd} ${M[bm-1]} ${by}`; }
 // Etiquetas de un recibo (las mismas del formulario anterior)
 // Las sociedades obligadas a facturar vienen de la base (rc_contexto.facturan, ficha tributaria)
@@ -2602,7 +2631,7 @@ function chipsRecibo(r, entregado, titular){
 // Tarjeta de recibo simplificada (2026-11-24): quién pagó y cuánto, de dónde, y el número con el periodo
 function tarjetaRecibo(r, entregado, titular){
   const per=(r.cubre||[]).filter(g=>g.tipo==='canon').map(perTxt).join(' y ');
-  const l1=[r.contrato, r.inmueble, r.direccion?r.direccion+', Medellín':''].filter(Boolean).join(' · ');
+  const l1=[r.contrato, r.inmueble, r.direccion?r.direccion+(r.municipio?', '+r.municipio:''):''].filter(Boolean).join(' · ');
   const l2=[r.codigo, fecha(r.fecha), (MED[r.medio]||r.medio)+(r.referencia?' '+r.referencia:''), per?'canon '+per:''].filter(Boolean).join(' · ');
   return `<div class="rec rec2"><span class="ben">${esc(r.pagador||'')}</span><span class="money">${fmt(r.valor)}</span><span class="meta">${esc(l1)}<br>${esc(l2)}</span><span class="chips">${chipsRecibo(r, entregado, titular).join('')}</span></div>`;
 }
@@ -2712,8 +2741,8 @@ $('aSi').onclick = async () => {
 
 // ---------- Pagos a proveedores (comprobante de egreso al instante) ----------
 let GCTX = null, GP = null, GPEND = null;
-const TIPOS_CXP = { factura:'Factura', cuenta_cobro:'Cuenta de cobro', documento_soporte:'Documento soporte', corte_obra:'Corte de obra', anticipo_obra:'Anticipo de obra' };
-const TIPOS_CTA = { ahorros:'Ahorros', corriente:'Corriente', tarjeta_credito:'Tarjeta de crédito', tarjeta_debito:'Tarjeta débito', caja:'Efectivo' };
+let TIPOS_CXP = {}; // de la base: cargaListasApp()
+let TIPOS_CTA = {}; // de la base: cargaListasApp()
 async function cargaPagos(suave){
   const { data, error } = await sb.rpc('pg_contexto');
   if(error){ $('gLista').innerHTML = `<div class="msg err">${esc(limpiaErr(error))}</div>`; return; }
@@ -3032,7 +3061,7 @@ function pintaRevisar(){
   const l = GCTX?.entrantes || [], pr = GCTX?.preparados || [];
   const facturas = (GCTX?.proveedores || []).flatMap(p => (p.facturas||[]).filter(f=>!f.preparado).map(f => ({ ...f, prov:p.nombre, soc:p.sociedad })));
   const cuentas = (GCTX?.cuentas || []).filter(c => c.tipo !== 'caja');
-  const ctaTxt = c => `${esc(c.sociedad)+' · '}${ctaEt(c.id) ? esc(ctaLbl(c.id)) : esc(TIPOS_CTA[c.tipo]||c.tipo) + ' ****' + esc(c.ultimos4 || (String(c.codigo).match(/(\d{4})$/)||[])[1] || c.codigo)}`;
+  const ctaTxt = c => `${esc(c.sociedad)+' · '}${ctaEt(c.id) ? esc(ctaLbl(c.id)) : esc(CTA_TIPO[c.tipo]||c.tipo) + ' ****' + esc(c.ultimos4 || (String(c.codigo).match(/(\d{4})$/)||[])[1] || c.codigo)}`;
   const esperan = l.filter(e=>e.estado==='pendiente_factura'), rev = l.filter(e=>e.estado!=='pendiente_factura');
   const fila = e => `<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px">
       <div><b>${esc(e.nombre||'Comprobante')}</b> · <a href="https://drive.google.com/file/d/${encodeURIComponent(e.drive_id)}/view" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600">Ver ↗</a></div>
@@ -3968,7 +3997,7 @@ async function cmConsulta(){
   $('cmOut').querySelectorAll('.cmGen').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); b.disabled = true;
     try { const j = await procesarEgreso(Number(b.dataset.id)); w.location = j.url; cargaComprobantes(); } catch(e){ w.close(); b.disabled = false; alert(e.message); } });
 }
-const MEDIOS_TX = { transferencia:'Transferencia', consignacion:'Consignación', pse:'PSE', efectivo:'Efectivo', cheque:'Cheque', cruce:'Cruce de cuentas', pagado_por_tercero:'Pagado por un tercero', tarjeta_debito:'Tarjeta débito' };
+let MEDIOS_TX = {}; // de la base: cargaListasApp()
 // ===== Usuarios (administrador) =====
 let USU = null, USSEL = null, USED = null;
 async function cargaUsuarios(){
@@ -4323,7 +4352,7 @@ function cxPdf(){
     .k{display:flex;gap:10px;margin:10px 0 14px} .k div{border:1px solid #c9cfcc;border-left:4px solid #1f6b4f;border-radius:6px;padding:6px 10px;flex:1} .k b{display:block;font-size:13px}
     table{width:100%;border-collapse:collapse} th{text-align:left;font-size:9px;text-transform:uppercase;color:#66706c;border-bottom:1px solid #1d2321;padding:4px} td{padding:4px;border-bottom:1px solid #e3e7e5;vertical-align:top}
     .n{text-align:right;white-space:nowrap} .v{color:#b52b27;font-weight:700} tfoot td{font-weight:700;border-top:1px solid #1d2321} @page{size:landscape;margin:12mm}</style></head><body>
-    <div class="hd">${logo}<div><h1>${esc(titular)}</h1><div class="m">RELACIÓN DE CUENTAS POR PAGAR · Medellín, ${fecha(hoyCO())}${esc(obra)}</div></div></div>
+    <div class="hd">${logo}<div><h1>${esc(titular)}</h1><div class="m">RELACIÓN DE CUENTAS POR PAGAR · ${esc(CAT.ciudad)}, ${fecha(hoyCO())}${esc(obra)}</div></div></div>
     <div class="k"><div>Vencido<b>${fmt(venc)}</b></div><div>Por vencer<b>${fmt(tot-venc)}</b></div><div>Total pendiente<b>${fmt(tot)}</b></div></div>
     <table><thead><tr><th>Vence</th><th>Estado</th><th>Proveedor</th><th>Documento</th><th>Sociedad · Obra</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Pagado</th><th class="n">Saldo</th></tr></thead><tbody>
     ${f.map(x => `<tr><td>${fecha(x.Vence)}</td><td class="${x.Estado.startsWith('Vencida')?'v':''}">${esc(x.Estado.replace('dias','días'))}</td><td>${esc(x.Proveedor)}<br><span class="m">${esc(x.Documento_proveedor)}</span></td><td>${esc(x.Tipo)} ${esc(x.Numero)}<br><span class="m">del ${fecha(x.Fecha)}</span></td>
@@ -4413,7 +4442,7 @@ function soPdf(){
     .hd{display:flex;gap:16px;align-items:center;border-bottom:2px solid #1d2321;padding-bottom:10px;margin-bottom:12px}
     table{width:100%;border-collapse:collapse} th{text-align:left;font-size:9px;text-transform:uppercase;color:#66706c;border-bottom:1px solid #1d2321;padding:4px} td{padding:4px;border-bottom:1px solid #e3e7e5;vertical-align:top}
     .n{text-align:right;white-space:nowrap} tfoot td{font-weight:700;border-top:1px solid #1d2321} @page{size:landscape;margin:12mm}</style></head><body>
-    <div class="hd">${logo}<div><h1>${esc(soc)}</h1><div class="m">RELACIÓN DE APORTES DE SOCIOS · Medellín, ${fecha(hoyCO())}</div></div></div>
+    <div class="hd">${logo}<div><h1>${esc(soc)}</h1><div class="m">RELACIÓN DE APORTES DE SOCIOS · ${esc(CAT.ciudad)}, ${fecha(hoyCO())}</div></div></div>
     <p>${esc(fil)}</p>
     <h2>Resumen por socio</h2>
     <table><thead><tr><th>Socio</th><th class="n">Participación</th><th class="n">Aportado</th><th class="n">Faltante de obra</th><th class="n">Devuelto</th><th class="n">Aporte neto</th><th class="n">Según participación</th><th class="n">Diferencia</th></tr></thead><tbody>
@@ -4451,13 +4480,13 @@ function pvPdf(){
     .k{display:flex;gap:10px;margin:10px 0 14px} .k div{border:1px solid #c9cfcc;border-left:4px solid #1f6b4f;border-radius:6px;padding:6px 10px;flex:1} .k b{display:block;font-size:13px}
     table{width:100%;border-collapse:collapse} th{text-align:left;font-size:9px;text-transform:uppercase;color:#66706c;border-bottom:1px solid #1d2321;padding:4px} td{padding:4px;border-bottom:1px solid #e3e7e5;vertical-align:top}
     .n{text-align:right;white-space:nowrap} tfoot td{font-weight:700;border-top:1px solid #1d2321} @page{size:landscape;margin:12mm}</style></head><body>
-    <div class="hd">${logo}<div><h1>${esc(titular)}</h1><div class="m">RELACIÓN DE DOCUMENTOS Y PAGOS POR PROVEEDOR · Medellín, ${fecha(hoyCO())}</div></div></div>
+    <div class="hd">${logo}<div><h1>${esc(titular)}</h1><div class="m">RELACIÓN DE DOCUMENTOS Y PAGOS POR PROVEEDOR · ${esc(CAT.ciudad)}, ${fecha(hoyCO())}</div></div></div>
     <p><b>Proveedor:</b> ${esc(PVD.proveedor.nombre)} · ${esc(docTer({doc:PVD.proveedor.num_doc, tipo_doc:PVD.proveedor.tipo_doc, dv:PVD.proveedor.dv}))}${filtros ? ' · ' + esc(filtros) : ''}</p>
     <div class="k"><div>Total facturado<b>${fmt(r.facturado)}</b></div><div>Retenciones<b>${fmt(r.retenciones)}</b></div><div>Pagado<b>${fmt(r.pagado)}</b></div><div>Saldo por pagar<b>${fmt(r.saldo)}</b></div></div>
     <table><thead><tr><th>Fecha</th><th>Documento</th><th>Sociedad</th><th>Obra · Capítulo</th><th>Descripción</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Pagado</th><th class="n">Saldo</th><th>Comprobantes</th></tr></thead><tbody>
     ${f.map(x => `<tr><td>${fecha(x.Fecha)}</td><td>${esc(x.Documento)}${x.Numero?' '+esc(x.Numero):''}</td><td>${esc(x.Sociedad)}</td><td>${esc(x.Obra)}${x.Capitulo?' · '+esc(x.Capitulo):''}</td><td>${esc(x.Descripcion)}</td><td class="n">${fmt(x.Valor)}</td><td class="n">${x.Retencion?fmt(x.Retencion):''}</td><td class="n">${fmt(x.Pagado)}</td><td class="n">${fmt(x.Saldo)}</td><td>${esc(x.Comprobantes)}</td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="5">Total (${r.n} documentos)</td><td class="n">${fmt(r.facturado)}</td><td class="n">${fmt(r.retenciones)}</td><td class="n">${fmt(r.pagado)}</td><td class="n">${fmt(r.saldo)}</td><td></td></tr></tfoot></table>
-    <p class="m" style="margin-top:14px">Relación generada desde «Administración Constante · ERP multiempresa». Valores en pesos colombianos (COP).</p>
+    <p class="m" style="margin-top:14px">Relación generada desde «${esc(marcaTx())}». Valores en pesos colombianos (COP).</p>
     <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
   w.document.close();
 }
@@ -4930,7 +4959,7 @@ function coDigitar(box, o){
   const d = CO.det;
   box.innerHTML = `<div style="margin-top:10px">
     <label>PDF o foto de su cotización (obligatorio)</label><input type="file" class="dDoc" accept="application/pdf,image/jpeg,image/png">
-    <label>¿Cómo maneja sus precios?</label><select class="dFor"><option value="">—</option><option value="todo_incluido">Todo incluido (sin IVA aparte)</option><option value="mas_iva">Más IVA</option><option value="aiu">AIU</option></select>
+    <label>¿Cómo maneja sus precios?</label><select class="dFor"><option value="">—</option>${catOpc('forma_precio')}</select>
     <div class="row dAiu hide"><div><label>A %</label><input class="dA" inputmode="decimal"></div><div><label>I %</label><input class="dI" inputmode="decimal"></div><div><label>U %</label><input class="dU" inputmode="decimal"></div></div>
     ${d.renglones.map(r => `<div class="row" data-r="${r.id}" style="align-items:flex-end"><div style="flex:2"><label>${esc(r.codigo)} · ${esc(r.descripcion)} (${coCant(r.cantidad)} ${esc(r.unidad)})</label><input class="dV" inputmode="numeric" placeholder="Valor unitario"></div>
       <label style="flex:1;display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" class="dN" style="width:18px;height:18px"> No cotiza</label></div>`).join('')}
@@ -5588,7 +5617,7 @@ $('mlSi').onclick = async () => {
 // Pólizas, depósitos, pagarés y CDT por contrato. Los codeudores vienen del contrato (no se registran aquí).
 // Vivienda: prohibido el depósito en dinero (Ley 820 de 2003, art. 16). El depósito es un pasivo: se recibe, se aplica a un cobro o se devuelve.
 let GA = { vista:'todos', datos:null, sel:null, mov:null, ter:null };
-const GA_TIPO = { poliza:'Póliza', deposito_dinero:'Depósito en dinero', pagare:'Pagaré', cdt:'CDT', otro:'Otra garantía' };
+let GA_TIPO = {}; // de la base: cargaListasApp()
 const GA_SIT = { vigente:['ok','Vigente'], por_vencer:['pend','Vence pronto'], vencida:['mal','Vencida'] };
 $('gaSeg').querySelectorAll('button').forEach(b => b.onclick = () => {
   $('gaSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
@@ -5788,7 +5817,7 @@ sb.auth.onAuthStateChange((ev, ses) => { if(ev==='SIGNED_IN' && ses && !CTX) ini
 // cerrado no se modifica (reabrir: solo el administrador, con motivo). Las partidas se anulan con motivo, nunca se borran.
 let CB = { datos:null, cta:null, mes:null, vista:'pend', mov:null, acc:null };
 const CB_EST = { conciliado:['ok','Conciliado'], pendiente:['pend','Pendiente'], diferencia:['mal','Diferencia'], explicado_sin_soporte:['wa','Explicado'] };
-const CB_CLASE = { gmf:'GMF 4×1.000', interes:'Intereses ganados', comision:'Comisión', retencion_banco:'Retención del banco' };
+let CB_CLASE = {}; // de la base: cargaListasApp()
 const cbMesTxt = d => { const [y,m] = String(d).slice(0,10).split('-').map(Number); return `${MES_C[m-1]} ${y}`; };
 const cbPuede = () => !!CB.datos?.puede_escribir && !esConsolidado();
 async function cbCarga(){
@@ -6039,7 +6068,7 @@ $('egNo').onclick = () => show($('mEgr'), false);
 // Vencimientos = cuentas por pagar (nómina aparte), cartera de arriendos, cuotas de crédito y retenciones. Solo consulta.
 let TS = { datos:null, dias:60, fil:'todos' };
 const TS_CAL = { confiable:['ok','Al día'], caja:['ok','Caja'], desactualizado:['pend','Extracto viejo'], sin_extracto:['mal','Sin extracto'] };
-const TS_CAT = { cxp:'Por pagar', laboral:'Nómina', cxc:'Arriendo', credito:'Crédito', impuesto:'Impuesto' };
+let TS_CAT = {}; // de la base: cargaListasApp()
 async function tsCarga(){
   msg($('tsMsg'), '');
   $('tsSub').textContent = esConsolidado() ? 'Consolidado' : (socNombre() || '');
@@ -6175,10 +6204,10 @@ let PC = { c:null, d:null, forzar:false };
 const pcNum = s => { const t = String(s||'').trim().replace(/\s/g,''); if(!t) return null; const n = Number(t.replace(/\./g,'').replace(',', '.')); return isFinite(n) ? n : NaN; };
 const pcFmt = n => n == null ? '' : Number(n).toLocaleString('es-CO', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const PC_FUE = { comprobante_pse:'por el correo (comprobante PSE)', alerta:'por la alerta del banco', manual:'' };
-const PC_MED = { pse:'PSE', transferencia:'Transferencia', debito_automatico:'Débito automático', consignacion:'Consignación', efectivo:'Efectivo', otro:'Otro' };
+let PC_MED = {}; // de la base: cargaListasApp()
 // Cuentas con nombre reconocible: «Bancolombia · Ahorros ···4015», «Tarjeta de crédito Davivienda ···4815», «Caja menor de Jesús…».
 // Agrupadas por titular (primero el dueño del documento); dentro, primero las más usadas. Sirve para cualquier selector de cuentas.
-const CTA_TIPO = { ahorros:'Ahorros', corriente:'Corriente', tarjeta_credito:'Tarjeta de crédito', tarjeta_debito:'Tarjeta débito', caja:'Caja menor', fiducia:'Fiducia' };
+let CTA_TIPO = {}; // de la base: cargaListasApp()
 const ctaBanco = b => String(b || '').replace(/^Banco\s+(de\s+)?/i, '').replace(/,?\s*(S\.A\.S?\.?|N\.A\.)$/i, '').replace(/\s+Colombia$/i, '').trim();
 function ctaNombre(k){
   if(ctaEt(k.id)) return ctaEt(k.id).nombre;
@@ -6371,7 +6400,7 @@ $('tsFil').querySelectorAll('button').forEach(b => b.onclick = () => { $('tsFil'
 // Entradas: cartera de arriendos y cánones futuros. Salidas: cuentas por pagar, nómina, créditos, retenciones.
 // Partidas manuales: lo que el sistema no sabe, o la reprogramación de un vencimiento. Foto mensual inmutable el día 1.
 let FLU = { datos:null, vista:'semanas', sec:'flujo', abierto:null, rep:null, anular:null };
-const FLU_CAT = { arriendos:'Arriendos', cxp:'Proveedores y cuentas por pagar', laboral:'Nómina', credito:'Créditos', impuesto:'Impuestos', inversion:'Inversiones (inmuebles)', socios:'Socios', otro:'Otros' };
+let FLU_CAT = {}; // de la base: cargaListasApp()
 const FLU_MES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const fluFc = d => { const [y,m,dd] = String(d).slice(0,10).split('-').map(Number); return `${dd} ${FLU_MES[m-1]}`; };
 const fluPer = (p, vista) => vista === 'meses'

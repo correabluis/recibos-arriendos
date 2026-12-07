@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Cotización · Administración Constante</title>
+<title>Cotización</title>
 <link rel="icon" type="image/png" href="app/icono-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -60,7 +60,7 @@
 </style>
 </head>
 <body>
-<header><div class="t">Solicitud de cotización</div><div class="soc" id="hSoc">Cargando…</div><div class="erp">Administración Constante · ERP multiempresa</div></header>
+<header><div class="t">Solicitud de cotización</div><div class="soc" id="hSoc">Cargando…</div><div class="erp" id="hErp"></div></header>
 <main>
   <div id="msg"></div>
   <div id="app" class="hide">
@@ -155,9 +155,12 @@ function pintar(){
   const s = D.solicitud, o = D.oferta;
   cerrada = s.cerrada;
   $('hSoc').textContent = s.sociedad;
+  // Regla de oro (0064): la marca viene de la base
+  $('hErp').textContent = [s.aplicativo, s.lema].filter(Boolean).join(' · ');
+  if(s.aplicativo) document.title = 'Cotización · ' + s.aplicativo;
   $('sCod').textContent = `${s.codigo} · ${s.tipo === 'materiales' ? 'Materiales' : 'Mano de obra'}`;
   $('sKv').innerHTML = `<b>Para</b><div>${esc(D.proponente.nombre)}</div><b>Objeto</b><div>${esc(s.objeto)}</div>`
-    + (s.direccion ? `<b>Obra</b><div>${esc(s.direccion)}, Medellín</div>` : '')
+    + (s.direccion ? `<b>Obra</b><div>${esc(s.direccion)}${s.municipio ? ', ' + esc(s.municipio) : ''}</div>` : '')
     + `<b>Fecha límite</b><div><b style="color:var(--ink)">${esc(fechaHora(s.fecha_limite))}</b></div>`
     + (s.modalidad ? `<b>Modalidad</b><div>${s.modalidad === 'suma_global' ? 'Suma global por actividad' : 'Precios unitarios'}</div>` : '');
   $('sCond').innerHTML = s.condiciones ? '<b>Condiciones:</b> ' + esc(s.condiciones) : '';
