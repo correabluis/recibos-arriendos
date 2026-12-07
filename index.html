@@ -216,6 +216,12 @@
   .reV .n{text-align:right;font-weight:700;font-size:17px}
   .reV small{display:block;font-weight:500;font-size:11.5px;color:var(--muted)}
   /* Flujo de caja (0026) */
+  .ciM{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
+  .ciM span{font-size:11px;padding:3px 7px;border-radius:6px;background:var(--field);border:1px solid var(--line);color:var(--muted)}
+  .ciM span.c{background:var(--brand2);border-color:transparent;color:var(--brandtx);font-weight:600}
+  .ciP{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+  .ciP li{font-size:13px;margin:4px 0}.ciP li.g{color:var(--bad)}
+  .ciG{display:grid;gap:10px;align-items:start}@media (min-width:1024px){.ciG{grid-template-columns:repeat(2,1fr)}.ciG>.reC{margin:0}}
   .fluH,.fluR,.fluC{display:grid;grid-template-columns:1.4fr 1fr 1fr 1.2fr;gap:8px;align-items:center}
   .fluH{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;padding:12px 12px 4px}
   .fluR{background:var(--field);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-top:6px;cursor:pointer;font-variant-numeric:tabular-nums;font-size:13.5px}
@@ -452,7 +458,7 @@
   <!-- App -->
   <section id="vApp" class="hide">
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <nav class="tabs" aria-label="Menú"><button id="tIni" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg><span>Inicio</span></button><div class="tgrp">Ingresos</div><button id="tRec" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Registrar ingreso</span></button><button id="tList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span>Consultar ingresos</span></button><button id="tCaja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><span>Efectivo por entregar</span></button><div class="tgrp">Arriendos</div><button id="tReaj" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Reajustes</span></button><button id="tMora" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg><span>Cartera y mora</span></button><button id="tGar" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Garantías</span></button><button id="tFac" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6M9 9h2"/></svg><span>Facturas de venta</span></button><div class="tgrp">Egresos</div><button id="tPag" class="egr hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></svg><span>Registrar egreso</span></button><button id="tCxp" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M12 14v3l2 1"/></svg><span>Cuentas por pagar</span></button><button id="tSop" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><span>Subir factura o recibo</span></button><div class="tgrp">Bancos</div><button id="tCon" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18"/><path d="M12 3 3 8v2h18V8z"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 21h18"/></svg><span>Conciliación bancaria</span></button><button id="tTes" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3M8 17h6"/></svg><span>Saldos y vencimientos</span></button><button id="tFlu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/><path d="M16 7h4v4"/></svg><span>Flujo de caja</span></button><div class="tgrp">Obras y socios</div><button id="tPro" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg><span>Proyectos</span></button><button id="tPre" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/><path d="M15 17l1.5 1.5L19 16"/></svg><span>Presupuestos</span></button><button id="tCot" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 11h6M9 15h4"/></svg><span>Cotizaciones</span></button><button id="tSoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 6 5.5"/></svg><span>Aportes de socios</span></button><button id="tCor" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="m9 13 2 2 4-4"/></svg><span>Cortes de obra</span></button><div class="tgrp">Informes y consultas</div><button id="tCom" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Comprobantes</span></button><button id="tPrv" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 7h13v9H1z"/><path d="M14 10h4l4 3v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><span>Proveedores</span></button><button id="tAle" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Alertas</span></button><div class="tgrp">Administración</div><button id="tDoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m9 15 2 2 4-4"/></svg><span>Documentos legales</span></button><button id="tTer" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h5M14 14h3"/></svg><span>Terceros</span></button><button id="tUsu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg><span>Usuarios</span></button></nav>
+    <nav class="tabs" aria-label="Menú"><button id="tIni" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg><span>Inicio</span></button><div class="tgrp">Ingresos</div><button id="tRec" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Registrar ingreso</span></button><button id="tList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span>Consultar ingresos</span></button><button id="tCaja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><span>Efectivo por entregar</span></button><div class="tgrp">Arriendos</div><button id="tReaj" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Reajustes</span></button><button id="tMora" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg><span>Cartera y mora</span></button><button id="tGar" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Garantías</span></button><button id="tFac" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6M9 9h2"/></svg><span>Facturas de venta</span></button><div class="tgrp">Egresos</div><button id="tPag" class="egr hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></svg><span>Registrar egreso</span></button><button id="tCxp" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M12 14v3l2 1"/></svg><span>Cuentas por pagar</span></button><button id="tSop" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><span>Subir factura o recibo</span></button><div class="tgrp">Bancos</div><button id="tCon" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18"/><path d="M12 3 3 8v2h18V8z"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 21h18"/></svg><span>Conciliación bancaria</span></button><button id="tTes" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3M8 17h6"/></svg><span>Saldos y vencimientos</span></button><button id="tFlu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/><path d="M16 7h4v4"/></svg><span>Flujo de caja</span></button><div class="tgrp">Obras y socios</div><button id="tPro" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg><span>Proyectos</span></button><button id="tPre" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/><path d="M15 17l1.5 1.5L19 16"/></svg><span>Presupuestos</span></button><button id="tCot" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 11h6M9 15h4"/></svg><span>Cotizaciones</span></button><button id="tSoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 6 5.5"/></svg><span>Aportes de socios</span></button><button id="tCor" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="m9 13 2 2 4-4"/></svg><span>Cortes de obra</span></button><div class="tgrp">Informes y consultas</div><button id="tCom" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Comprobantes</span></button><button id="tPrv" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 7h13v9H1z"/><path d="M14 10h4l4 3v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><span>Proveedores</span></button><button id="tAle" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Alertas</span></button><div class="tgrp">Administración</div><button id="tCie" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg><span>Cierres de periodo</span></button><button id="tDoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m9 15 2 2 4-4"/></svg><span>Documentos legales</span></button><button id="tTer" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h5M14 14h3"/></svg><span>Terceros</span></button><button id="tUsu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg><span>Usuarios</span></button></nav>
 
     <!-- Inicio (2026-12-06): cifras de la empresa escogida; cada cifra lleva a su pantalla -->
     <div id="pIni" class="hide">
@@ -619,6 +625,16 @@
           <label for="fluMes">Mes</label><select id="fluMes"></select>
           <div id="fluCmp"></div>
         </div>
+      </div>
+    </div>
+    <div id="pCie" class="hide">
+      <div class="card">
+        <div><h2 style="margin:0">Cierres de periodo</h2><div class="muted" id="ciSub"></div></div>
+        <div class="reAv i" style="margin-top:10px">Un mes cerrado ya no se puede modificar en ese módulo: los errores se corrigen con un movimiento de ajuste en un mes abierto. Cerrar un mes cierra también todo lo anterior.</div>
+        <div id="ciMsg"></div>
+        <div id="ciLista" class="muted">Cargando…</div>
+        <h3 class="caja-h" style="margin-top:18px">Historial</h3>
+        <div id="ciHist"></div>
       </div>
     </div>
     <div id="pCon" class="hide">
@@ -1103,7 +1119,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-06 · Saldos y vencimientos</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-07 · Cierres de periodo</p>
 </main>
 
 <div class="modal hide" id="mReaj"><div class="card">
@@ -1330,7 +1346,7 @@ $('salir').onclick = async () => { store.removeItem('ctx_soc'); await sb.auth.si
 // ---------- App ----------
 // Formularios por usuario (Luis 2026-12-04): el administrador escoge en Usuarios qué pantallas ve cada persona.
 const FORM_TAB = { inicio:'tIni', registrar_ingreso:'tRec', consultar_ingresos:'tList', efectivo_entregar:'tCaja', reajustes:'tReaj', mora:'tMora', garantias:'tGar', facturas:'tFac', registrar_egreso:'tPag', cuentas_por_pagar:'tCxp', soportes:'tSop',
-  proyectos:'tPro', presupuestos:'tPre', aportes_socios:'tSoc', cortes_obra:'tCor', comprobantes:'tCom', proveedores:'tPrv', alertas:'tAle', terceros:'tTer', usuarios:'tUsu', documentos_legales:'tDoc', cotizaciones:'tCot', conciliacion:'tCon', tesoreria:'tTes', flujo:'tFlu' };
+  proyectos:'tPro', presupuestos:'tPre', aportes_socios:'tSoc', cortes_obra:'tCor', comprobantes:'tCom', proveedores:'tPrv', alertas:'tAle', terceros:'tTer', usuarios:'tUsu', documentos_legales:'tDoc', cotizaciones:'tCot', conciliacion:'tCon', tesoreria:'tTes', flujo:'tFlu', cierres:'tCie' };
 let MIS_FORMS = null;
 async function aplicaFormularios(inicial){
   await cargaContextoSoc();
@@ -1613,7 +1629,7 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tIni','pIni'],['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tReaj','pReaj'],['tMora','pMora'],['tGar','pGar'],['tFac','pFac'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tCxp','pCxp'],['tSoc','pSoc'],['tPrv','pPrv'],['tCom','pCom'],['tUsu','pUsu'],['tPre','pPre'],['tDoc','pDoc'],['tCot','pCot'],['tCon','pCon'],['tTes','pTes'],['tFlu','pFlu']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
+  [['tIni','pIni'],['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tReaj','pReaj'],['tMora','pMora'],['tGar','pGar'],['tFac','pFac'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tCxp','pCxp'],['tSoc','pSoc'],['tPrv','pPrv'],['tCom','pCom'],['tUsu','pUsu'],['tPre','pPre'],['tDoc','pDoc'],['tCot','pCot'],['tCon','pCon'],['tTes','pTes'],['tFlu','pFlu'],['tCie','pCie']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
   if(cual==='tIni') inCarga();
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
@@ -1622,6 +1638,7 @@ function tab(cual){
   if(cual==='tCon') cbCarga();
   if(cual==='tTes') tsCarga();
   if(cual==='tFlu') fluCarga();
+  if(cual==='tCie') ciCarga();
   if(cual==='tGar') gaCarga();
   if(cual==='tFac') faCarga();
   if(cual==='tPag') cargaPagos();
@@ -1654,6 +1671,7 @@ $('tMora').onclick = () => tab('tMora');
 $('tCon').onclick = () => tab('tCon');
 $('tTes').onclick = () => tab('tTes');
 $('tFlu').onclick = () => tab('tFlu');
+$('tCie').onclick = () => tab('tCie');
 $('tGar').onclick = () => tab('tGar');
 $('tFac').onclick = () => tab('tFac');
 $('tPre').onclick = () => tab('tPre');
@@ -4867,6 +4885,7 @@ async function cargaContextoSoc(){
   if(data.rol === 'admin') sb.rpc('pg_conciliacion_resumen', { p:{ sociedad: socActual() } }).then(r => show($('tCon'), !r.error));   // Conciliación solo si 0019 ya está instalado
   if(data.rol === 'admin') sb.rpc('pg_tesoreria', { p:{ sociedad: socActual(), dias:7 } }).then(r => show($('tTes'), !r.error));   // Saldos y vencimientos solo si 0022 ya está instalado
   if(data.rol === 'admin') sb.rpc('pg_flujo', { p:{ sociedad: socActual() } }).then(r => show($('tFlu'), !r.error));   // Flujo de caja solo si 0026 ya está instalado
+  if(data.rol === 'admin') sb.rpc('pg_cierres', { p:{ sociedad: socActual() } }).then(r => show($('tCie'), !r.error));   // Cierres solo si 0027 ya está instalado
   if(!store.getItem('ctx_soc')){ await escogeEmpresa(); recargaPantallaSoc(); }
   sel.value = store.getItem('ctx_soc');
   pintaLogo();
@@ -4905,6 +4924,7 @@ function recargaPantallaSoc(){
   if(on && on.id === 'tCon') cbCarga();
   if(on && on.id === 'tTes') tsCarga();
   if(on && on.id === 'tFlu') fluCarga();
+  if(on && on.id === 'tCie') ciCarga();
   if(on && on.id === 'tGar') gaCarga();
   if(on && on.id === 'tFac') faCarga();
   if(on && on.id === 'tPro') cargaProyecto(null, true);
@@ -5988,6 +6008,99 @@ $('fluFoto').onclick = async () => {
 };
 $('fluVista').querySelectorAll('button').forEach(b => b.onclick = () => { $('fluVista').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); FLU.vista = b.dataset.v; FLU.abierto = null; fluCarga(); });
 $('fluSec').querySelectorAll('button').forEach(b => b.onclick = () => { $('fluSec').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); FLU.sec = b.dataset.s; fluCarga(); });
+
+// ── Cierres de periodo (SQL 0027) ──────────────────────────────────────────────────────────────
+let CIE = { datos:null, abierto:null, rev:null, reabrir:null };
+const CIE_MOD = { ingresos:'Ingresos', egresos:'Egresos', bancos:'Bancos', socios:'Socios' };
+const CIE_TXT = { ingresos:'recibos y causación de cánones', egresos:'comprobantes de egreso y cuentas por pagar', bancos:'extractos y traslados', socios:'aportes y préstamos de socios' };
+const ciMesTxt = m => { const [y, mm] = String(m).split('-').map(Number); return `${FLU_MES[mm-1]} ${y}`; };
+const ciFinMes = m => { const [y, mm] = String(m).split('-').map(Number); return new Date(Date.UTC(y, mm, 0)).toISOString().slice(0,10); };
+const ciMesDe = d => d ? String(d).slice(0,7) : null;
+async function ciCarga(){
+  msg($('ciMsg'), '');
+  $('ciSub').textContent = socNombre() || '';
+  $('ciLista').innerHTML = '<p class="muted">Cargando…</p>';
+  const { data, error } = await sb.rpc('pg_cierres', { p:{ sociedad: socActual() } });
+  if(error){ $('ciLista').innerHTML = ''; return msg($('ciMsg'), limpiaErr(error)); }
+  CIE.datos = data; ciPinta();
+}
+function ciPinta(){
+  const d = CIE.datos, meses = d.meses || [], asc = [...meses].reverse();
+  const bloques = (d.empresas || []).map(e => {
+    const cards = Object.keys(CIE_MOD).map(mo => {
+      const m = (e.modulos || {})[mo] || {}, hasta = m.hasta, propio = m.propio, key = e.id + ':' + mo;
+      const cand = hasta ? asc.filter(x => ciFinMes(x) > hasta).slice(0, 1) : meses;   // en orden; el primer cierre puede ser cualquier mes
+      const reab = propio ? asc.filter(x => ciFinMes(x) <= propio && (!hasta || ciFinMes(x) <= hasta)) : [];   // si un cierre de todas las empresas cubre el mes, el servidor lo explica
+      const ab = CIE.abierto === key, rv = ab ? CIE.rev : null;
+      let det = '';
+      if(ab){
+        if(!rv) det = '<div class="ciP muted">Revisando…</div>';
+        else {
+          const pe = rv.pendientes || [], gr = pe.filter(x => x.grave);
+          det = `<div class="ciP"><b style="font-size:13px">${esc(ciMesTxt(rv.mes))}</b>`
+            + (pe.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + pe.map(x => `<li class="${x.grave ? 'g' : ''}">${esc(x.texto)}${x.n ? ` · ${x.n}` : ''}${Number(x.valor) ? ` · ${fmt(x.valor)}` : ''}${x.grave ? '' : ' <span class="muted">(aviso)</span>'}</li>`).join('') + '</ul>'
+                         : '<div class="reAv i">Sin pendientes: listo para cerrar.</div>')
+            + (d.es_admin && !rv.cerrado ? (gr.length
+                ? `<label for="ciMot" style="margin-top:8px">Motivo para cerrar con pendientes</label><input id="ciMot" autocomplete="off" placeholder="Ej.: extracto de la tarjeta llega el 15; se concilia en el mes siguiente"><button class="no" type="button" id="ciForzar" style="margin-top:8px;width:100%">Cerrar con ${gr.length} pendiente(s)</button>`
+                : `<button class="btn" type="button" id="ciCerrar" style="margin-top:8px">Cerrar ${esc(ciMesTxt(rv.mes))}</button>`) : '')
+            + '</div>';
+        }
+      }
+      const rbx = CIE.reabrir === key;
+      return `<div class="reC" data-k="${key}">
+        <div class="t" style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="min-width:0">
+          <b>${esc(CIE_MOD[mo])}</b><div class="sub" style="font-size:12px;color:var(--muted)">${esc(CIE_TXT[mo])}</div></div>
+          <div style="text-align:right;font-size:13px;white-space:nowrap">${hasta ? `Cerrado hasta<br><b>${esc(ciMesTxt(ciMesDe(hasta)))}</b>` : '<span class="muted">Nunca cerrado</span>'}</div></div>
+        <div class="ciM">${asc.map(x => `<span class="${hasta && ciFinMes(x) <= hasta ? 'c' : ''}">${esc(ciMesTxt(x))}</span>`).join('')}</div>
+        <div class="row" style="margin-top:8px;gap:6px;align-items:center;flex-wrap:wrap">
+          ${cand.length ? `<select data-mes style="flex:1;min-width:120px">${cand.map(x => `<option value="${x}">${esc(ciMesTxt(x))}</option>`).join('')}</select><button class="btn2" type="button" data-rev style="padding:8px 12px;flex:0">Revisar</button>` : '<span class="muted" style="font-size:12.5px">Al día: el mes en curso se cierra cuando termine.</span>'}
+          ${d.es_admin && reab.length && !rbx ? `<a href="#" data-reab style="font-size:12.5px">reabrir</a>` : ''}
+        </div>
+        ${rbx ? `<div class="ciP"><label>Reabrir desde</label><select id="ciReMes">${[...reab].reverse().map(x => `<option value="${x}">${esc(ciMesTxt(x))}</option>`).join('')}</select>
+          <input id="ciReMot" placeholder="Motivo de la reapertura" autocomplete="off" style="margin-top:6px">
+          <div class="row" style="margin-top:6px"><button class="no" type="button" id="ciReSi" style="flex:1">Reabrir</button><button class="btn2" type="button" id="ciReNo" style="flex:1">No</button></div>
+          <div class="muted" style="font-size:12px;margin-top:4px">Se reabren ese mes y los siguientes de este módulo. Queda registrado quién y por qué.</div></div>` : ''}
+        ${det}
+      </div>`;
+    }).join('');
+    return `${(d.empresas || []).length > 1 ? `<h3 class="caja-h" style="margin-top:16px">${esc(e.codigo)}</h3>` : ''}<div class="ciG">${cards}</div>`;
+  }).join('');
+  $('ciLista').innerHTML = bloques || '<p class="muted">Sin empresas.</p>';
+  $('ciLista').querySelectorAll('[data-rev]').forEach(b => b.onclick = () => {
+    const c = b.closest('[data-k]'), [soc, mo] = c.dataset.k.split(':');
+    ciRevisar(Number(soc), mo, c.querySelector('[data-mes]').value);
+  });
+  $('ciLista').querySelectorAll('[data-reab]').forEach(a => a.onclick = e => { e.preventDefault(); CIE.reabrir = a.closest('[data-k]').dataset.k; ciPinta(); });
+  if($('ciReNo')) $('ciReNo').onclick = () => { CIE.reabrir = null; ciPinta(); };
+  if($('ciReSi')) $('ciReSi').onclick = async () => {
+    const [soc, mo] = CIE.reabrir.split(':');
+    $('ciReSi').disabled = true;
+    const { data, error } = await sb.rpc('pg_cierre_reabrir', { p:{ sociedad: Number(soc), modulo: mo, mes: $('ciReMes').value, motivo: $('ciReMot').value.trim() } });
+    if(error){ $('ciReSi').disabled = false; return msg($('ciMsg'), limpiaErr(error)); }
+    CIE.reabrir = null; CIE.abierto = null; msg($('ciMsg'), `Reabierto (${data.reabiertos} cierre(s)).`, true); ciCarga();
+  };
+  const cerrar = async (forzar) => {
+    const rv = CIE.rev, p = { sociedad: rv.sociedad, modulo: rv.modulo, mes: rv.mes };
+    if(forzar){ p.forzar = true; p.motivo = $('ciMot').value.trim(); if(p.motivo.length < 10) return msg($('ciMsg'), 'Escriba el motivo (mínimo 10 letras).'); }
+    const b = $(forzar ? 'ciForzar' : 'ciCerrar'); b.disabled = true;
+    const { error } = await sb.rpc('pg_cierre_cerrar', { p });
+    if(error){ b.disabled = false; return msg($('ciMsg'), limpiaErr(error)); }
+    CIE.abierto = null; CIE.rev = null; msg($('ciMsg'), `${CIE_MOD[rv.modulo]} de ${ciMesTxt(rv.mes)} cerrado.`, true); ciCarga();
+  };
+  if($('ciCerrar')) $('ciCerrar').onclick = () => cerrar(false);
+  if($('ciForzar')) $('ciForzar').onclick = () => cerrar(true);
+  const h = d.historial || [];
+  $('ciHist').innerHTML = h.length ? h.map(x => `<div class="fluL" style="padding:6px 0;border-bottom:1px solid var(--line)"><div style="min-width:0">
+      <b>${esc(x.sociedad)} · ${esc(CIE_MOD[x.modulo] || x.modulo)} hasta ${esc(fecha(x.hasta))}</b>${x.forzado ? ' <span style="color:var(--warn);font-size:12px">con pendientes</span>' : ''}
+      <div class="sub" style="font-size:12px;color:var(--muted)">${esc(fecha(x.creado))} · ${esc(x.motivo || '')}${x.activo ? '' : ` · <span style="color:var(--bad)">reabierto ${esc(fecha(x.reabierto_en))}: ${esc(x.reabierto_motivo || '')}</span>`}</div></div>
+      <span style="font-size:12px;white-space:nowrap;color:${x.activo ? 'var(--brand)' : 'var(--muted)'}">${x.activo ? 'vigente' : 'reabierto'}</span></div>`).join('') : '<p class="muted">Todavía no hay cierres.</p>';
+}
+async function ciRevisar(soc, mo, mes){
+  CIE.abierto = soc + ':' + mo; CIE.rev = null; CIE.reabrir = null; msg($('ciMsg'), ''); ciPinta();
+  const { data, error } = await sb.rpc('pg_cierre_revision', { p:{ sociedad: soc, modulo: mo, mes } });
+  if(error){ CIE.abierto = null; ciPinta(); return msg($('ciMsg'), limpiaErr(error)); }
+  CIE.rev = data; ciPinta();
+}
 function fluMeses(){
   if($('fluMes').options.length) return;
   const h = new Date(), op = [];
