@@ -6067,7 +6067,10 @@ $('egNo').onclick = () => show($('mEgr'), false);
 // Saldo por cuenta = último extracto + comprobantes y traslados posteriores (cajas: saldo interno).
 // Vencimientos = cuentas por pagar (nómina aparte), cartera de arriendos, cuotas de crédito y retenciones. Solo consulta.
 let TS = { datos:null, dias:60, fil:'todos' };
-const TS_CAL = { confiable:['ok','Al día'], caja:['ok','Caja'], desactualizado:['pend','Extracto viejo'], sin_extracto:['mal','Sin extracto'] };
+const TS_CAL = { confiable:['ok','Al día'], caja:['ok','Caja'], desactualizado:['pend','Extracto viejo'], sin_extracto:['mal','Sin extracto'],
+  tarjeta:['ok','Al día'], tarjeta_vieja:['pend','Extracto viejo'] };
+// Tarjetas (0065): el saldo es la deuda al corte del último extracto; no suma al disponible ni cuenta como «sin saldo seguro».
+const tsEsTc = c => ['tarjeta','tarjeta_vieja'].includes(c.calidad);
 let TS_CAT = {}; // de la base: cargaListasApp()
 async function tsCarga(){
   msg($('tsMsg'), '');
@@ -6080,7 +6083,7 @@ async function tsCarga(){
 function tsPinta(){
   const d = TS.datos, cons = esConsolidado(), ctas = d.cuentas || [], vs = d.vencimientos || [];
   const disp = ctas.filter(c => ['confiable','caja'].includes(c.calidad)).reduce((a, c) => a + Number(c.saldo||0), 0);
-  const dudosas = ctas.filter(c => !['confiable','caja'].includes(c.calidad)).length;
+  const dudosas = ctas.filter(c => !['confiable','caja'].includes(c.calidad) && !tsEsTc(c)).length;
   const sum = (f) => vs.filter(f).reduce((a, v) => a + Number(v.valor||0), 0);
   const pagV = sum(v => v.sentido < 0 && v.dias < 0), pagP = sum(v => v.sentido < 0 && v.dias >= 0);
   const cobV = sum(v => v.sentido > 0 && v.dias < 0), cobP = sum(v => v.sentido > 0 && v.dias >= 0);
@@ -6093,16 +6096,18 @@ function tsPinta(){
   const tsId = c => c.cuenta_id ?? c.cuenta;
   const tsUsd = c => /dólares/i.test(ctaLbl(tsId(c), ''));
   const tsSuma = ls => ls.filter(c => ['confiable','caja'].includes(c.calidad) && !tsUsd(c)).reduce((a, c) => a + Number(c.saldo||0), 0);
-  const tsDud = ls => ls.filter(c => !['confiable','caja'].includes(c.calidad)).length;
+  const tsDud = ls => ls.filter(c => !['confiable','caja'].includes(c.calidad) && !tsEsTc(c)).length;
+  const tsDeuda = ls => ls.filter(tsEsTc).reduce((a, c) => a + Number(c.saldo||0), 0);
   const tsFila = c => {
     const [cls, txt] = TS_CAL[c.calidad] || ['pend', c.calidad];
     const sub = c.calidad === 'caja' ? 'saldo del sistema'
       : c.calidad === 'sin_extracto' ? 'cargue un extracto para conocer el saldo'
+      : tsEsTc(c) ? `${Number(c.saldo) > 0 ? 'saldo a favor' : 'deuda'} al corte del ${esc(fecha(c.fecha_corte))} (pago total del extracto)`
       : `extracto al ${esc(fecha(c.fecha_corte))}${Number(c.n_posteriores) ? ` · ${c.n_posteriores} movimiento(s) después: ${Number(c.posteriores) < 0 ? '−' : '+'} ${fmt(Math.abs(Number(c.posteriores)))}` : ''}`;
-    const neg = c.saldo != null && Number(c.saldo) < 0, usd = tsUsd(c);
+    const tc = tsEsTc(c), neg = c.saldo != null && Number(c.saldo) < 0 && !tc, usd = tsUsd(c);
     return `<div class="reC tsF"><div class="t"><div style="min-width:0"><b>${esc(ctaLbl(tsId(c), c.cuenta))}</b>
       <div class="sub">${esc(c.cuenta)} · ${sub}${usd ? ' · no suma en pesos' : ''}</div></div>
-      <div style="text-align:right"><span class="chip ${cls}">${txt}</span><div style="font-weight:700;font-size:14.5px;margin-top:2px;white-space:nowrap;${neg ? 'color:var(--bad)' : ''}">${c.saldo == null ? '—' : (neg ? '− ' : '') + fmt(Math.abs(Number(c.saldo)))}</div></div></div>
+      <div style="text-align:right"><span class="chip ${cls}">${txt}</span><div style="font-weight:700;font-size:14.5px;margin-top:2px;white-space:nowrap;${neg || (tc && Number(c.saldo) < 0) ? 'color:var(--bad)' : ''}">${c.saldo == null ? '—' : tc ? (Number(c.saldo) < 0 ? 'Debe ' : 'A favor ') + fmt(Math.abs(Number(c.saldo))) : (neg ? '− ' : '') + fmt(Math.abs(Number(c.saldo)))}</div></div></div>
       ${neg ? '<div class="reAv w">Saldo negativo: falta registrar un ingreso, el pago salió de otra cuenta o la cuenta está en sobregiro.</div>' : ''}</div>`;
   };
   const tsGrupos = ctaAgrupa(ctas, tsId, socActual());
@@ -6110,7 +6115,7 @@ function tsPinta(){
     const todas = t.grupos.flatMap(g => g.items), dud = tsDud(todas);
     return `<details class="tsT"${!cons || tsGrupos.length === 1 ? ' open' : ''}><summary><span class="tsTn">${esc(t.titular)}${t.cod ? ` <span class="muted">(${esc(t.cod)})</span>` : ''}</span>
         <span class="tsTv">${fmt(tsSuma(todas))}<small>disponible · ${todas.length} cuenta${todas.length > 1 ? 's' : ''}${dud ? ` · ${dud} sin saldo seguro` : ''}</small></span></summary>`
-      + t.grupos.map(g => `<div class="tsC"><span>${esc(g.label)} (${g.items.length})</span><span>${g.items.some(c => ['confiable','caja'].includes(c.calidad) && !tsUsd(c)) ? fmt(tsSuma(g.items)) : ''}</span></div>`
+      + t.grupos.map(g => `<div class="tsC"><span>${esc(g.label)} (${g.items.length})</span><span>${g.items.some(c => ['confiable','caja'].includes(c.calidad) && !tsUsd(c)) ? fmt(tsSuma(g.items)) : g.items.some(tsEsTc) && tsDeuda(g.items) < 0 ? 'debe ' + fmt(-tsDeuda(g.items)) : ''}</span></div>`
         + g.items.map(tsFila).join('')).join('')
       + '</details>';
   }).join('') || '<p class="muted">Esta empresa no tiene cuentas registradas.</p>');
