@@ -3,6 +3,8 @@
 // 2026-12-03: los cortes históricos (cargados del libro) llevan la marca «HISTÓRICO» y la nota de firma por fuera del aplicativo.
 // 2026-12-05: contratos con AIU o «más IVA»: los totales muestran A, I, U e IVA (privado.fn_total_version); la garantía va sobre el valor antes de IVA.
 // 2026-12-05: anticipos de obra: anticipo pendiente, descuento de este corte y neto a girar.
+// 2026-12-07 (regla de oro, fase 4a, SQL 0063): ciudad, textos legales, recuadros pendientes, tipos de documento y meses salen de
+// tesoreria.fn_textos_pdf() (d.tx). Si falta un texto, el PDF no se genera.
 import { PDFDocument, StandardFonts, rgb, PDFFont, PDFPage } from "npm:pdf-lib@1.17.1";
 
 const MM = 72 / 25.4;
@@ -14,7 +16,6 @@ const NARANJA = rgb(0xb2 / 255, 0x6a / 255, 0);
 const ROJO = rgb(0xb3 / 255, 0x26 / 255, 0x1e / 255);
 const FONDO = rgb(0.95, 0.97, 0.96);
 const BLANCO = rgb(1, 1, 1);
-const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 // deno-lint-ignore no-explicit-any
 type J = any;
 
@@ -22,12 +23,12 @@ export const puntos = (n: number | string) => Math.round(Number(n || 0)).toLocal
 const cop = (n: number | string) => { const v = Math.round(Number(n || 0)); return (v < 0 ? "-" : "") + puntos(Math.abs(v)) + " COP"; };
 const cant = (n: number | string) => { const v = Number(n || 0); return Number.isInteger(v) ? puntos(v) : v.toLocaleString("es-CO", { maximumFractionDigits: 3 }); };
 const pct = (n: number | string) => Number(n || 0).toLocaleString("es-CO", { maximumFractionDigits: 2 });
-function doc(t: J): string {
+function docTx(t: J, tx: J): string {
   if (!t?.num_doc) return "";
-  const tipo: Record<string, string> = { CC: "C.C.", NIT: "NIT", CE: "C.E.", PP: "Pasaporte" };
+  const tipo: Record<string, string> = tx.listas?.tipo_documento ?? {};
   let num = /^\d+$/.test(String(t.num_doc)) ? puntos(t.num_doc) : String(t.num_doc);
   if (t.tipo_doc === "NIT" && t.dv != null) num += `-${t.dv}`;
-  return `${tipo[t.tipo_doc] ?? t.tipo_doc ?? ""} ${num}`.trim();
+  return `${tipo[String(t.tipo_doc ?? "").toLowerCase()] ?? t.tipo_doc ?? ""} ${num}`.trim();
 }
 function tsBogota(s: string | Date): string {
   const t = new Date(new Date(s).getTime() - 5 * 3600 * 1000);
@@ -35,7 +36,7 @@ function tsBogota(s: string | Date): string {
   const h = t.getUTCHours(), h12 = h % 12 || 12;
   return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())} ${h12}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())} ${h < 12 ? "a. m." : "p. m."}`;
 }
-const fechaLarga = (s: string) => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return `${d} de ${MESES[m - 1]} de ${y}`; };
+const fechaLarga = (s: string, meses: string[]) => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return `${d} de ${meses[m - 1]} de ${y}`; };
 function partir(texto: string, font: PDFFont, size: number, ancho: number): string[] {
   const out: string[] = [];
   let linea = "";
@@ -53,7 +54,11 @@ export async function generarCuentaCobro(d: J, logo: { bytes: Uint8Array; mime: 
   const codigo = `${d.contrato}-C${String(d.numero).padStart(2, "0")}`;
   pdf.setTitle(`Cuenta de cobro ${codigo}`);
   pdf.setAuthor(d.contratista.nombre);
-  pdf.setProducer("Cortes de obra (Supabase)");
+  const tx = d.tx;
+  const T = (k: string): string => { const v = tx?.textos?.[k]; if (v == null) throw new Error(`Falta el texto «${k}» en maestros.parametro_texto`); return v; };
+  if (!Array.isArray(tx?.meses) || tx.meses.length !== 12) throw new Error("Faltan los nombres de los meses (captura.mes_nombre)");
+  const doc = (t: J) => docTx(t, tx);
+  pdf.setProducer(T("pdf_cc_productor"));
   const R = await pdf.embedFont(StandardFonts.Helvetica);
   const B = await pdf.embedFont(StandardFonts.HelveticaBold);
   const W = 612, H = 792, M = 16 * MM;
@@ -72,7 +77,7 @@ export async function generarCuentaCobro(d: J, logo: { bytes: Uint8Array; mime: 
   txt("CUENTA DE COBRO", x0, y - 6 * MM, B, 15);
   txt(`Corte N.º ${d.numero} · contrato ${d.contrato}${d.version > 1 ? ` · versión ${d.version}` : ""}${d.historico ? " · HISTÓRICO" : ""}`, x0, y - 11 * MM, R, 9, GRIS);
   der(codigo, W - M, y - 6 * MM, B, 13);
-  der(`Medellín, ${fechaLarga(d.fecha_corte)}`, W - M, y - 11 * MM, R, 9, GRIS);
+  der(`${T("pdf_ciudad_expedicion")}, ${fechaLarga(d.fecha_corte, tx.meses)}`, W - M, y - 11 * MM, R, 9, GRIS);
   y -= logo ? 24 * MM : 15 * MM;
   page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 1.2, color: TINTA });
   y -= 7 * MM;
@@ -83,7 +88,7 @@ export async function generarCuentaCobro(d: J, logo: { bytes: Uint8Array; mime: 
     ["A:", `${d.sociedad.nombre} · ${doc(d.sociedad)}`],
     ["Contrato:", `${d.contrato} · ${d.objeto || ""}`],
     ["Obra:", `${d.obra}${d.inmueble ? ` (${d.inmueble} - ${d.direccion}, ${d.municipio})` : ""}`],
-    ["Fecha del corte:", fechaLarga(d.fecha_corte)],
+    ["Fecha del corte:", fechaLarga(d.fecha_corte, tx.meses)],
   ];
   if (t.forma_precio === "aiu") campos.push(["Forma de precio:", `Precios a costo directo con AIU (A ${pct(t.pct_administracion)} %, I ${pct(t.pct_imprevistos)} %, U ${pct(t.pct_utilidad)} %); IVA sobre la utilidad`]);
   else if (t.forma_precio === "mas_iva") campos.push(["Forma de precio:", "Precios antes de IVA; IVA sobre el valor del corte"]);
@@ -148,23 +153,22 @@ export async function generarCuentaCobro(d: J, logo: { bytes: Uint8Array; mime: 
     if (pendiente > desc) tot("Anticipo que queda por descontar", cop(pendiente - desc));
   }
   y -= 1 * MM;
-  const notaRet = pendiente > 0
-    ? "Las retenciones de ley (retención en la fuente, ICA) se liquidan al momento del pago y se restan antes del descuento del anticipo; si el anticipo cubre todo el corte, no hay giro y queda un comprobante de ajuste."
-    : "Las retenciones de ley (retención en la fuente, ICA) se liquidan en el comprobante de egreso al momento del pago.";
+  const notaRet = pendiente > 0 ? T("pdf_cc_nota_retencion_anticipo") : T("pdf_cc_nota_retencion");
   for (const f of partir(notaRet, R, 7.5, W - 2 * M)) { txt(f, M, y, R, 7.5, GRIS); y -= 3.5 * MM; }
   y -= 5 * MM;
 
   if (y < 60 * MM) { page = pdf.addPage([W, H]); y = H - M; }
   const f = (papel: string) => o.base ? undefined : d.firmas.find((x: J) => x.papel === papel);
   const el = f("elaboro"), ap = f("aprobo"), co = f("contratista");
-  const medioForm = d.medio_formulario || "Aplicativo «Administración Constante», pestaña «Cortes de obra». Usuario verificado con código enviado a su correo";
-  const hist = d.historico ? "Corte histórico: firmado por fuera del aplicativo" : null;
+  const medioForm = d.medio_formulario;
+  if (!medioForm) throw new Error("Falta medio_firma_cortes en maestros.parametro_texto");
+  const hist = d.historico ? T("pdf_cc_historico") : null;
   const cajas: { cab: string; firma?: J; nombre: string; doc: string; medio: string; pend: string; rojo?: boolean }[] = [
-    { cab: "ELABORADO POR", firma: el, nombre: el?.nombre ?? "", doc: el ? doc(el) : "", medio: medioForm, pend: hist ?? "Pendiente: lo firma el encargado de la obra" },
-    { cab: "APROBADO POR", firma: ap, nombre: ap?.nombre ?? "", doc: ap ? doc(ap) : "", medio: medioForm, pend: hist ?? "Pendiente de aprobación" },
+    { cab: "ELABORADO POR", firma: el, nombre: el?.nombre ?? "", doc: el ? doc(el) : "", medio: medioForm, pend: hist ?? T("pdf_cc_pendiente_elaboro") },
+    { cab: "APROBADO POR", firma: ap, nombre: ap?.nombre ?? "", doc: ap ? doc(ap) : "", medio: medioForm, pend: hist ?? T("pdf_cc_pendiente_aprobo") },
     { cab: "ACEPTADO POR (CONTRATISTA)", firma: co, nombre: d.contratista.nombre, doc: doc(d.contratista),
       medio: co ? `Botón ${co.respuesta === "acepto" ? "ACEPTO" : "NO ESTOY DE ACUERDO"} por WhatsApp desde ${telTxt(d.telefono_contratista)} (ref. Bird ${co.mensaje_bird_id})` : "",
-      pend: hist ?? "Pendiente de aceptación por WhatsApp", rojo: co?.respuesta === "no_de_acuerdo" },
+      pend: hist ?? T("pdf_cc_pendiente_contratista"), rojo: co?.respuesta === "no_de_acuerdo" },
   ];
   const bw = (W - 2 * M - 8 * MM) / 3, bh = 46 * MM;
   cajas.forEach((c, i) => {
@@ -189,8 +193,7 @@ export async function generarCuentaCobro(d: J, logo: { bytes: Uint8Array; mime: 
     }
   });
   y -= bh + 5 * MM;
-  const pie = "Documento firmado electrónicamente (Ley 527 de 1999 y Decreto 1074 de 2015). La respuesta ACEPTO desde el celular registrado del contratista equivale a su firma. " +
-    "Los datos personales se tratan para la gestión de pagos a contratistas (Ley 1581 de 2012).";
+  const pie = T("pdf_cc_pie");
   for (const l of partir(pie, R, 7, W - 2 * M)) { txt(l, M, y, R, 7, GRIS); y -= 3.3 * MM; }
   pdf.getPages().forEach((p, i, a) => p.drawText(`${codigo} · página ${i + 1} de ${a.length}`, { x: W - M - R.widthOfTextAtSize(`${codigo} · página ${i + 1} de ${a.length}`, 7), y: 8 * MM, size: 7, font: R, color: GRIS }));
   return await pdf.save();

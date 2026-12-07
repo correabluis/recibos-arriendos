@@ -21,6 +21,13 @@ function celularE164(v?: string | null): string | null {
   if (d.length === 12 && d.startsWith("573")) return "+" + d;
   return null;
 }
+// 2026-12-07 (regla de oro, 0063): textos, listas y meses de los documentos
+// deno-lint-ignore no-explicit-any
+async function textosPdf(): Promise<any> {
+  const [{ t }] = await sql`select tesoreria.fn_textos_pdf() as t`;
+  if (!Array.isArray(t?.meses) || t.meses.length !== 12) throw new Error("Faltan los nombres de los meses (captura.mes_nombre)");
+  return t;
+}
 async function textos(claves: string[]) {
   return Object.fromEntries((await sql`select clave, valor from maestros.parametro_texto where clave = any(${claves})`).map((r) => [r.clave, r.valor]));
 }
@@ -29,13 +36,15 @@ async function textos(claves: string[]) {
 async function enviarWhatsApp(ofertaId: number, token: string, usuario: string | null) {
   const [o] = await sql`
     select o.id, vo.codigo, vs.codigo as solicitud, vs.objeto, vs.fecha_limite, t.id as tercero_id,
-           coalesce(t.nombre_trato, t.nombre_mostrar) as nombre, ts.nombre_mostrar as sociedad, i.direccion, coalesce(i.municipio, 'Medellín') as municipio
+           coalesce(t.nombre_trato, t.nombre_mostrar) as nombre, ts.nombre_mostrar as sociedad, i.direccion,
+           coalesce(i.municipio, (select valor from maestros.parametro_texto where clave = 'pdf_ciudad_expedicion')) as municipio
       from obras.oferta o join obras.v_oferta vo on vo.id = o.id join obras.v_solicitud_cotizacion vs on vs.id = o.solicitud_id
       join obras.obra ob on ob.id = vs.obra_id left join maestros.inmueble i on i.id = ob.inmueble_id
       join maestros.entidad_propia ep on ep.id = ob.entidad_propia_id join maestros.tercero ts on ts.id = ep.tercero_id
       join maestros.tercero t on t.id = o.tercero_id where o.id = ${ofertaId}`;
   const p = await textos(["whatsapp_remitente", "bird_region", "plantilla_cotizacion", "url_cotizar"]);
   const enlace = (p.url_cotizar || "") + token;
+  const tx = await textosPdf();
   const [dest] = await sql`select valor from maestros.tercero_contacto where tercero_id = ${o.tercero_id} and vigente and tipo = 'celular'
                            order by para_whatsapp desc, principal desc, id limit 1`;
   const para = celularE164(dest?.valor);
@@ -43,6 +52,7 @@ async function enviarWhatsApp(ofertaId: number, token: string, usuario: string |
   let error: string | null = null, id: string | null = null;
   if (!para) error = "El proponente no tiene celular en Terceros";
   else if (!key) error = "Falta BIRD_API_KEY";
+  else if (!p.plantilla_cotizacion) error = "Falta plantilla_cotizacion en maestros.parametro_texto";
   else if (!(await sql`select privado.fn_whatsapp_en_horario() as ok`)[0].ok) error = "fuera_de_horario";
   else {
     const region = String(key).match(/^b[km]_(\w+?)_/)?.[1] || p.bird_region || "us1";
@@ -51,10 +61,10 @@ async function enviarWhatsApp(ofertaId: number, token: string, usuario: string |
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `cotizacion/${ofertaId}/${token.slice(0, 8)}` },
       body: JSON.stringify({
         from: p.whatsapp_remitente, to: para, reference: o.codigo, tags: [{ name: "tipo", value: "solicitud_cotizacion" }],
-        template: { slug: p.plantilla_cotizacion || "solicitud_cotizacion_ac", language: "es", parameters: {
+        template: { slug: p.plantilla_cotizacion, language: "es", parameters: {
           nombre: o.nombre, sociedad: o.sociedad, objeto: String(o.objeto).replace(/^./, (x: string) => x.toLowerCase()).slice(0, 200),
           codigo: o.solicitud, direccion: o.direccion ? `${o.direccion}, ${o.municipio}` : o.municipio,
-          fecha_limite: fechaHoraLarga(o.fecha_limite), button_url: token } },
+          fecha_limite: fechaHoraLarga(o.fecha_limite, tx.meses), button_url: token } },
       }),
     });
     const res = await r.json().catch(() => ({}));
@@ -63,7 +73,7 @@ async function enviarWhatsApp(ofertaId: number, token: string, usuario: string |
   }
   await sql`insert into obras.oferta_envio (oferta_id, telefono, mensaje_bird_id, error, enviado_por) values (${ofertaId}, ${para}, ${id}, ${error}, ${usuario})`;
   return { oferta_id: ofertaId, codigo: o.codigo, proponente: o.nombre, telefono: para, enviado: !!id, error, enlace,
-    texto: `Hola, ${o.nombre}. ${o.sociedad} le solicita cotización de ${String(o.objeto).toLowerCase()} (${o.solicitud}). Recibimos su oferta hasta el ${fechaHoraLarga(o.fecha_limite)}. Ingrese aquí: ${enlace}` };
+    texto: `Hola, ${o.nombre}. ${o.sociedad} le solicita cotización de ${String(o.objeto).toLowerCase()} (${o.solicitud}). Recibimos su oferta hasta el ${fechaHoraLarga(o.fecha_limite, tx.meses)}. Ingrese aquí: ${enlace}` };
 }
 
 async function subirArchivo(ruta: string, b64: string, tipo: string) {
@@ -110,7 +120,7 @@ async function publico(a: string, t: string, b: Record<string, unknown>) {
                              join maestros.entidad_propia ep on ep.id = ob.entidad_propia_id join maestros.tercero ts on ts.id = ep.tercero_id
                             where o.id = privado.fn_cot_oferta_por_token(${t}) for update of o`;
       r.proponente = { ...r.proponente, tipo_doc: x.tipo_doc, num_doc: x.num_doc, dv: x.dv };
-      const bytes = await generarOferta({ ...r, firmado_en: x.ahora, telefono: x.telefono,
+      const bytes = await generarOferta({ ...r, firmado_en: x.ahora, telefono: x.telefono, tx: await textosPdf(),
         logo: x.logo && x.tipo_persona === "juridica" ? { bytes: new Uint8Array(x.logo), mime: x.logo_mime || "image/jpeg" } : null });
       const ruta = `cotizaciones/${r.oferta.codigo}/oferta-firmada-${Date.now()}.pdf`;
       await subirArchivo(ruta, btoa(Array.from(bytes, (c) => String.fromCharCode(c)).join("")), "application/pdf");

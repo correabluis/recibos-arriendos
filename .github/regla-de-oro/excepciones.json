@@ -102,54 +102,6 @@
       "fragmento": "Medellín",
       "motivo": "Ciudad escrita en el texto",
       "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
-    },
-    {
-      "regla": "municipio",
-      "tipo": "pendiente",
-      "archivo": "supabase/functions/cotizaciones/index.ts",
-      "fragmento": "Medellín",
-      "motivo": "Ciudad escrita en el texto",
-      "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
-    },
-    {
-      "regla": "municipio",
-      "tipo": "pendiente",
-      "archivo": "supabase/functions/cotizaciones/pdf.ts",
-      "fragmento": "Medellín",
-      "motivo": "Ciudad escrita en el texto",
-      "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
-    },
-    {
-      "regla": "municipio",
-      "tipo": "pendiente",
-      "archivo": "supabase/functions/cuenta-cobro/index.ts",
-      "fragmento": "Medellín",
-      "motivo": "Ciudad escrita en el texto",
-      "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
-    },
-    {
-      "regla": "municipio",
-      "tipo": "pendiente",
-      "archivo": "supabase/functions/cuenta-cobro/pdf.ts",
-      "fragmento": "Medellín",
-      "motivo": "Ciudad escrita en el texto",
-      "plan": "Auditoría H-17 (H-23 en privacidad), fase 4"
-    },
-    {
-      "regla": "marca",
-      "tipo": "pendiente",
-      "archivo": "supabase/functions/cotizaciones/pdf.ts",
-      "fragmento": "Administración Constante",
-      "motivo": "Nombre comercial escrito en el texto",
-      "plan": "Auditoría H-19, fase 4"
-    },
-    {
-      "regla": "marca",
-      "tipo": "pendiente",
-      "archivo": "supabase/functions/cuenta-cobro/pdf.ts",
-      "fragmento": "Administración Constante",
-      "motivo": "Nombre comercial escrito en el texto",
-      "plan": "Auditoría H-19, fase 4"
     }
   ]
 }
