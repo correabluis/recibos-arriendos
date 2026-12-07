@@ -6530,13 +6530,16 @@ function tsVen(){
 }
 // Créditos (0039): saldo, tasa, cuota (capital / intereses / seguros), plazo y enlace al PDF del último extracto.
 // Todo sale de la obligación y de su último extracto; cuota n de N y restantes son estimadas por fechas.
+// 0080: las tarjetas de crédito también son obligación: saldo = pago total, cuota = pago mínimo, fecha = fecha límite.
+const tsCreTc = c => c && c.tipo === 'tarjeta_credito';
 const tsCreDe = id => (TS.datos && TS.datos.creditos || []).find(c => String(c.id) === String(id));
 const tsPct = n => n == null ? '—' : Number(n).toLocaleString('es-CO', { maximumFractionDigits:2 }) + ' %';
 function tsCreLinea(v){
   if(v.categoria !== 'credito') return '';
   const c = tsCreDe(v.origen_id); if(!c) return '';
   const partes = [];
-  if(c.abono_capital != null || c.intereses != null) partes.push(`capital ${fmt(c.abono_capital || 0)} · intereses ${fmt(c.intereses || 0)}${Number(c.seguros) ? ` · seguros ${fmt(c.seguros)}` : ''}`);
+  if(c.tipo === 'tarjeta_credito'){ if(c.saldo != null) partes.push(`pago total ${fmt(c.saldo)}`); }
+  else if(c.abono_capital != null || c.intereses != null) partes.push(`capital ${fmt(c.abono_capital || 0)} · intereses ${fmt(c.intereses || 0)}${Number(c.seguros) ? ` · seguros ${fmt(c.seguros)}` : ''}`);
   if(c.extracto_url) partes.push(`<a href="${esc(c.extracto_url)}" target="_blank" rel="noopener">extracto</a>`);
   return partes.length ? '<br>' + partes.join(' · ') : '';
 }
@@ -6545,20 +6548,24 @@ function tsCre(){
   show($('tsCreW'), cs.length > 0);
   if(!cs.length){ $('tsCre').innerHTML = ''; return; }
   const deuda = cs.reduce((a, c) => a + Number(c.saldo || 0), 0);
-  $('tsCre').innerHTML = `<div class="sub" style="display:flex;justify-content:space-between;margin:6px 0 4px;font-weight:600"><span>Deuda total (${cs.length} crédito${cs.length > 1 ? 's' : ''})</span><span>${fmt(deuda)}</span></div>`
+  $('tsCre').innerHTML = `<div class="sub" style="display:flex;justify-content:space-between;margin:6px 0 4px;font-weight:600"><span>Deuda total (${[[cs.filter(c => !tsCreTc(c)).length, 'crédito', 'créditos'], [cs.filter(tsCreTc).length, 'tarjeta', 'tarjetas']].filter(x => x[0]).map(x => x[0] + ' ' + (x[0] > 1 ? x[2] : x[1])).join(' y ')})</span><span>${fmt(deuda)}</span></div>`
     + cs.map(c => {
-      const viejo = c.dias_desde_corte != null && Number(c.dias_desde_corte) > 45;
+      const viejo = c.dias_desde_corte != null && Number(c.dias_desde_corte) > 45, tc = tsCreTc(c);
+      const detTc = !tc ? '' : c.valor_cuota == null ? 'Sin extracto de la tarjeta'
+        : `Fecha límite ${esc(fecha(c.fecha_pago_extracto || c.proxima_fecha))} · pago mínimo ${fmt(c.valor_cuota)}${Number(c.intereses) ? ` · intereses del mes ${fmt(c.intereses)}` : ''}`
+          + (c.proxima_fecha && c.proxima_valor != null && String(c.proxima_fecha) !== String(c.fecha_pago_extracto) ? `<br>Próximo pago (estimado) ${esc(fecha(c.proxima_fecha))}: ${fmt(c.proxima_valor)}` : '');
       const plazo = c.plazo_meses ? (c.cuota_no != null ? `cuota ${c.cuota_no} de ${c.plazo_meses} · quedan ${c.cuotas_restantes} (estimado)` : `${c.plazo_meses} meses`) : 'plazo sin dato';
       const cuota = c.valor_cuota == null ? 'sin extracto'
         : (c.abono_capital == null && c.intereses == null) ? `${fmt(c.valor_cuota)} (el extracto no separa capital e intereses)`
         : `${fmt(c.valor_cuota)} = capital ${fmt(c.abono_capital || 0)} + intereses ${fmt(c.intereses || 0)}${Number(c.seguros) ? ` + seguros ${fmt(c.seguros)}` : ''}`;
       return `<div class="reC"><div class="t"><div style="min-width:0"><b>${cons ? esc(c.sociedad) + ' · ' : ''}${esc(c.codigo)}</b>
-        <div class="sub">${[c.banco, c.tipo && c.tipo.replace(/_/g, ' '), c.numero && 'N.º ' + c.numero].filter(Boolean).map(esc).join(' · ')}</div></div>
-        <div style="text-align:right"><div class="muted" style="font-size:11.5px">${c.saldo_es_total ? 'saldo total' : 'saldo de capital'}</div>
+        <div class="sub">${[c.banco, tc ? 'tarjeta de crédito' : c.tipo && c.tipo.replace(/_/g, ' '), c.numero && (tc ? '···' : 'N.º ') + c.numero].filter(Boolean).map(esc).join(' · ')}</div></div>
+        <div style="text-align:right"><div class="muted" style="font-size:11.5px">${tc ? 'pago total' : c.saldo_es_total ? 'saldo total' : 'saldo de capital'}</div>
         <div style="font-weight:700;font-size:15px;white-space:nowrap">${c.saldo == null ? '—' : fmt(c.saldo)}</div></div></div>
         <div class="sub" style="margin-top:6px;line-height:1.55">
-          ${c.tasa_ea != null ? `Tasa ${tsPct(c.tasa_ea)} E.A. (${tsPct(c.tasa_mensual)} mensual)` : 'Tasa sin dato'} · ${plazo}<br>
-          Próxima cuota ${c.proxima_fecha ? esc(fecha(c.proxima_fecha)) : '—'}: ${cuota}<br>
+          ${tc ? detTc
+               : `${c.tasa_ea != null ? `Tasa ${tsPct(c.tasa_ea)} E.A. (${tsPct(c.tasa_mensual)} mensual)` : 'Tasa sin dato'} · ${plazo}<br>
+          Próxima cuota ${c.proxima_fecha ? esc(fecha(c.proxima_fecha)) : '—'}: ${cuota}`}<br>
           ${c.extracto_url ? `<a href="${esc(c.extracto_url)}" target="_blank" rel="noopener">Ver último extracto</a> (corte ${esc(fecha(c.fecha_corte))})` : 'Sin extracto cargado'}
         </div>
         ${viejo ? `<div class="reAv w">El último extracto es de hace ${c.dias_desde_corte} días: saldo y cuota pueden haber cambiado. Cargue el más reciente.</div>` : ''}
@@ -6633,7 +6640,7 @@ async function pcAbrir(id){
   $('pcSug').textContent = '';
   $('pcS').textContent = `${c.codigo}${c.banco ? ' · ' + c.banco : ''}${c.numero ? ' · N.º ' + c.numero : ''}`;
   $('pcFec').value = new Date(Date.now() - 5*3600e3).toISOString().slice(0,10);
-  $('pcVal').value = c.valor_cuota != null ? pcFmt(c.valor_cuota) : '';
+  $('pcVal').value = tsCreTc(c) && c.proxima_valor != null ? pcFmt(c.proxima_valor) : c.valor_cuota != null ? pcFmt(c.valor_cuota) : '';
   ['pcRef','pcNot','pcSop'].forEach(x => $(x).value = ''); $('pcMed').value = '';
   show($('pcForzar'), false); msg($('pcMsg'), ''); $('pcOtra').innerHTML = '';
   $('pcCta').innerHTML = '<option value="">Cargando…</option>';
@@ -6652,6 +6659,10 @@ async function pcAbrir(id){
 function pcReparte(){
   const c = PC.c, v = pcNum($('pcVal').value);
   if(!c) return;
+  if(tsCreTc(c)){
+    $('pcDivAy').textContent = 'Pago a tarjeta de crédito: no se divide en capital e intereses (el banco lo aplica según su extracto). Déjelos en blanco.';
+    ['pcCap','pcInt','pcSeg'].forEach(x => $(x).value = ''); return;
+  }
   if(c.intereses == null){
     $('pcDivAy').textContent = 'El último extracto no separa capital e intereses. Escríbalos si los conoce o déjelos en blanco.';
     ['pcCap','pcInt','pcSeg'].forEach(x => $(x).value = ''); return;
