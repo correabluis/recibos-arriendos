@@ -1075,7 +1075,7 @@
     </div></div>
 
     <!-- Alertas de calidad (calidad.v_alerta; decisión de Luis 2026-12-02) -->
-    <div id="pAle" class="hide"><div class="card"><h2>Alertas</h2><div id="aLista" class="muted">Cargando…</div></div></div>
+    <div id="pAle" class="hide"><div class="card"><h2 id="aTit">Alertas</h2><div id="aLista" class="muted">Cargando…</div></div></div>
 
     <!-- Pagos a proveedores (comprobante de egreso al instante; decisión de Luis 2026-11-28) -->
     <div id="pPag" class="hide">
@@ -4833,19 +4833,25 @@ function coDigitar(box, o){
 }
 
 // ---------- Alertas (calidad.v_alerta) ----------
+// Por empresa (Luis 2026-12-07): solo las alertas de la empresa escogida; en «Consolidado» todas, con su empresa
 async function cargaAlertas(){
-  const { data, error } = await sb.rpc('pg_alertas');
+  const cons = esConsolidado(), soc = socActual();
+  $('aTit').textContent = soc ? 'Alertas de ' + (socNombre() || 'la empresa') : 'Alertas';
+  let { data, error } = await sb.rpc('pg_alertas', { p:{ sociedad: soc } });
+  // Mientras no esté el SQL 0047 en la base, la función no recibe empresa: se muestra todo como antes
+  if(error && /pg_alertas/.test(error.message||'') && /function|funci/i.test(error.message||'')) ({ data, error } = await sb.rpc('pg_alertas'));
   if(error) return msg($('aLista'), limpiaErr(error));
   const cls = { alta:'mal', media:'pend', baja:'ok' };
+  const emp = a => (cons || !soc) ? `<span class="chip">${esc(a.sociedad || 'General')}</span> ` : '';
   $('aLista').innerHTML = (data||[]).map(a => `
     <div class="rec rec2">
-      <div class="ben">${esc(a.regla)} · ${esc(a.referencia||'')}</div>
+      <div class="ben">${emp(a)}${esc(a.regla)} · ${esc(a.referencia||'')}</div>
       <div class="money"><span class="chip ${cls[a.severidad]||'pend'}">${esc(a.severidad)}</span></div>
       <div class="meta">${esc(a.detalle)}<br><b>Qué hacer:</b> ${esc(a.accion||'')}</div>
       <div class="chips">${String(a.clave).startsWith('tarjeta_reemplazo:')
         ? `<button class="aR" data-c="${esc(a.clave)}" data-s="1">Sí, es el reemplazo</button><button class="aR" data-c="${esc(a.clave)}" data-s="0">No es</button>`
         : `<button class="aD" data-c="${esc(a.clave)}">Descartar</button>`}</div>
-    </div>`).join('') || 'Sin alertas abiertas.';
+    </div>`).join('') || (soc ? `${esc(socNombre() || 'Esta empresa')} no tiene alertas abiertas.` : 'Sin alertas abiertas.');
   // Reemplazo de tarjeta (Luis 2026-12-05): un toque confirma o rechaza; al confirmar, el plástico anterior se cierra y el extracto en espera se carga
   $('aLista').querySelectorAll('.aR').forEach(b => b.onclick = async () => {
     const si = b.dataset.s === '1';
@@ -5011,6 +5017,7 @@ function recargaPantallaSoc(){
   if(on && on.id === 'tDoc' && $('dlSoc').options.length){ socFija('dlSoc'); dlPinta(); }
   if(on && on.id === 'tPrv' && $('pvSoc').options.length){ socFija('pvSoc'); $('pvSoc').onchange(); }
   if(on && on.id === 'tReaj') reCarga();
+  if(on && on.id === 'tAle') cargaAlertas();
   if(on && on.id === 'tMora') moCarga();
   if(on && on.id === 'tCon') cbCarga();
   if(on && on.id === 'tTes') tsCarga();
@@ -5099,7 +5106,7 @@ async function inCarga(){
   if(d.mora_por_aprobar && Number(d.mora_por_aprobar.n) > 0 && ve('tMora')) it('tMora', d.mora_por_aprobar.n, 'w', 'Cobros de mora por aprobar', fmt(d.mora_por_aprobar.valor));
   if(d.cartera && Number(d.cartera.r90) > 0 && ve('tMora')) it('tMora', '!', 'b', 'Cartera con más de 90 días', fmt(d.cartera.r90) + ' · revisar cobro jurídico');
   if(d.por_pagar && Number(d.por_pagar.vencido) > 0 && ve('tCxp')) it('tCxp', '!', 'b', 'Cuentas por pagar vencidas', fmt(d.por_pagar.vencido));
-  if(d.alertas && Number(d.alertas.total) > 0 && ve('tAle')) it('tAle', d.alertas.alta || d.alertas.total, d.alertas.alta ? 'b' : '', d.alertas.alta ? 'Alertas de prioridad alta' : 'Alertas de calidad de datos', `${d.alertas.total} alertas en total (todas las empresas)`);
+  if(d.alertas && Number(d.alertas.total) > 0 && ve('tAle')) it('tAle', d.alertas.alta || d.alertas.total, d.alertas.alta ? 'b' : '', d.alertas.alta ? 'Alertas de prioridad alta' : 'Alertas de calidad de datos', `${d.alertas.total} alertas en total` + (cons ? ' (todas las empresas)' : ''));
   $('inPend').innerHTML = pe.length ? `<div class="iniP">${pe.join('')}</div>` : '<p class="muted" style="margin:0">Nada pendiente. Todo al día.</p>';
   $('inPend').querySelectorAll('button[data-t]').forEach(b => b.onclick = () => tab(b.dataset.t));
 }
