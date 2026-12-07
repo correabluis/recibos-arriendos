@@ -1,0 +1,21 @@
+# Ajustes de las edge functions tal como están en producción (Supabase gestion-inmobiliaria), fase 0, 2026-12-07.
+# Todas las demás funciones usan el valor por defecto (verify_jwt = true).
+project_id = "bnsaibvisauzweopepnp"
+
+[functions.google-auth]
+verify_jwt = false
+
+[functions.anuncio-responder]
+verify_jwt = false
+
+[functions.bird-whatsapp-entrante]
+verify_jwt = false
+
+[functions.estado-cuenta]
+verify_jwt = false
+
+[functions.cotizaciones]
+verify_jwt = false
+
+[functions.extractos-historico]
+verify_jwt = false

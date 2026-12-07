@@ -1,0 +1,143 @@
+// Función «estado-cuenta»: atiende el botón «Ver estado de cuenta» del recordatorio de cobro por WhatsApp.
+// Paso 1 (botón de la plantilla): manda un menú con tres periodos por cada contrato del celular.
+// Paso 2 (botón ec:<periodo>:<contrato>): genera el PDF y lo manda al mismo celular.
+// Solo responde a celulares registrados como arrendatarios del contrato (Ley 1581 de 2012). Solo código: los datos salen de la base.
+import { createClient } from "npm:@supabase/supabase-js@2";
+import postgres from "npm:postgres@3.4.4";
+import { generarEstadoCuenta } from "./pdf.ts";
+import { calcular, fe } from "./calc.ts";
+
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 });
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
+const PERIODOS: Record<string, string> = { "6m": "Últimos 6 meses", "12m": "Último año", "todo": "Todo el contrato" };
+
+function bogota(d = new Date()) {
+  const t = new Date(d.getTime() - 5 * 3600 * 1000);
+  const p = (n: number) => String(n).padStart(2, "0");
+  const h = t.getUTCHours(), h12 = h % 12 || 12;
+  return { fecha: t.toISOString().slice(0, 10), ts: `${t.toISOString().slice(0, 10)} ${h12}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())} ${h < 12 ? "a. m." : "p. m."}` };
+}
+function docTxt(t: { tipo_doc?: string; num_doc?: string; dv?: number | null }) {
+  if (!t?.num_doc) return "";
+  const n = /^\d+$/.test(t.num_doc) ? Number(t.num_doc).toLocaleString("en-US").replace(/,/g, ".") : t.num_doc;
+  const tipo: Record<string, string> = { CC: "C.C.", NIT: "NIT", CE: "C.E.", PP: "Pasaporte" };
+  return `${tipo[t.tipo_doc ?? ""] ?? t.tipo_doc ?? ""} ${n}${t.tipo_doc === "NIT" && t.dv != null ? "-" + t.dv : ""}`.trim();
+}
+
+async function bird(body: Record<string, unknown>, idem: string): Promise<{ id?: string; error?: string }> {
+  const key = Deno.env.get("BIRD_API_KEY");
+  if (!key) return { error: "Falta BIRD_API_KEY" };
+  const p = Object.fromEntries((await sql`select clave, valor from maestros.parametro_texto where clave in ('whatsapp_remitente','bird_region')`).map((r) => [r.clave, r.valor]));
+  const region = String(key).match(/^b[km]_(\w+?)_/)?.[1] || p.bird_region || "us1";
+  const r = await fetch(`https://${region}.platform.bird.com/v1/whatsapp/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": idem },
+    body: JSON.stringify({ from: p.whatsapp_remitente, tags: [{ name: "tipo", value: "estado_cuenta" }], ...body }),
+  });
+  const res = await r.json().catch(() => ({}));
+  return r.ok ? { id: res.id || "aceptado" } : { error: `Bird ${r.status}: ${(res?.detail || res?.message || res?.title || JSON.stringify(res)).toString().slice(0, 300)}` };
+}
+
+async function datosPdf(contratoId: number, periodo: string) {
+  const [k] = await sql`select k.id, k.codigo, k.fecha_inicio, k.dia_pago, k.estado_cuenta_desde from arriendos.contrato k where k.id = ${contratoId}`;
+  const partes = await sql`select p.rol, t.tipo_persona, t.tipo_doc, t.num_doc, t.dv, t.nombre_mostrar, e.codigo as ep, e.logo, e.logo_mime
+    from arriendos.contrato_parte p join maestros.tercero t on t.id = p.tercero_id left join maestros.entidad_propia e on e.tercero_id = t.id
+    where p.contrato_id = ${contratoId} and p.rol in ('arrendador','arrendatario') order by p.rol, t.id`;
+  const arr = partes.find((p) => p.rol === "arrendador"), inq = partes.filter((p) => p.rol === "arrendatario");
+  const inm = await sql`select i.codigo, i.direccion, coalesce(i.municipio,'Medellín') as municipio from arriendos.contrato_inmueble ci join maestros.inmueble i on i.id = ci.inmueble_id where ci.contrato_id = ${contratoId} order by i.codigo`;
+  const movs = await sql`
+    select * from (
+      select g.fecha_desde::text as fecha, g.fecha_hasta::text as hasta, 'cargo' as clase, g.tipo, (g.valor + g.iva)::bigint as v, g.iva::bigint as iva,
+             null::text as medio, null::bigint as ret, null::text as codigo, t.texto, 0 as ord, g.id
+        from arriendos.cargo g join arriendos.contrato_inmueble ci on ci.id = g.contrato_inmueble_id
+        left join arriendos.cargo_texto_arrendatario t on t.cargo_id = g.id
+       where ci.contrato_id = ${contratoId} and g.estado = 'vigente'
+      union all
+      select c.fecha_pago::text, null, 'abono', c.tipo, l.valor_bruto::bigint, 0, c.medio_pago, l.retencion::bigint,
+             case when c.tipo = 'CI' then vc.codigo else c.numero_original end, null, 1, l.id
+        from tesoreria.comprobante_linea l
+        join tesoreria.comprobante c on c.id = l.comprobante_id and c.estado = 'emitido' and not c.es_prueba
+        join tesoreria.concepto q on q.id = l.concepto_id and q.codigo = 'canon'
+        left join tesoreria.v_comprobante vc on vc.id = c.id
+       where l.contrato_id = ${contratoId}) x
+    order by fecha, ord, id`;
+  const ahora = bogota();
+  const c = calcular(movs as never, periodo, ahora.fecha, k.estado_cuenta_desde ? String(k.estado_cuenta_desde).slice(0, 10) : null);
+  const juridica = arr?.tipo_persona === "juridica";
+  const d = {
+    contrato: { codigo: k.codigo },
+    arrendador: { nombre: arr?.nombre_mostrar ?? "", doc: docTxt(arr), juridica },
+    arrendatario: { nombre: inq.map((t) => t.nombre_mostrar).join(" / "), doc: inq.map(docTxt).filter(Boolean).join(" / ") },
+    inmuebles: inm.map((i) => `${i.codigo} · ${i.direccion}, ${i.municipio}`).join(" | "),
+    contratoTxt: `${k.codigo} · iniciado el ${fe(String(k.fecha_inicio))}${k.dia_pago ? ` · canon pagadero el día ${k.dia_pago} de cada mes` : ""}`,
+    corteTxt: fe(ahora.fecha), generadoTxt: ahora.ts, ...c, saldoAnterior: c.anterior,
+  };
+  const logo = juridica && arr?.logo ? { bytes: new Uint8Array(arr.logo), mime: arr.logo_mime || "image/jpeg" } : null;
+  return { d, logo, ahora, direccion: inm.map((i) => `${i.direccion}, ${i.municipio}`).join(" y ") };
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return json({ error: "Solo POST" }, 405);
+  const body = await req.json().catch(() => ({}));
+  const capturaId = Number(body.captura_id);
+  if (!capturaId) return json({ error: "Falta captura_id" }, 400);
+  const [ev] = await sql`select id, payload from captura.whatsapp_entrante where id = ${capturaId}`;
+  if (!ev) return json({ error: "Evento no existe" }, 404);
+  const data = ev.payload?.data ?? {};
+  const tel: string = data?.from?.phone_number;
+  const slug: string = data?.interactive_reply?.button?.slug ?? "";
+  const remitente = (await sql`select valor from maestros.parametro_texto where clave = 'whatsapp_remitente'`)[0]?.valor;
+  if (!tel || data?.to?.phone_number !== remitente) return json({ resultado: "no_aplica" });
+  if ((await sql`select 1 from arriendos.estado_cuenta_envio where captura_id = ${capturaId}`).length) return json({ resultado: "ya_atendido" });
+
+  // Paso 1: menú de periodos
+  if (slug === "Ver estado de cuenta") {
+    const ks = await sql`select * from arriendos.fn_contratos_estado_cuenta(${tel}, null)`;
+    if (!ks.length) {
+      const r = await bird({ to: tel, text: { body: "No encontramos un contrato vigente asociado a este número de celular. Si cambió de número, escríbanos por este medio para actualizarlo." } }, `ec/${capturaId}/sin`);
+      await sql`insert into arriendos.estado_cuenta_envio (captura_id, telefono, paso, mensaje_bird_id, error) values (${capturaId}, ${tel}, 'sin_contrato', ${r.id ?? null}, ${r.error ?? null})`;
+      return json({ resultado: "sin_contrato", ...r });
+    }
+    const out = [];
+    for (const k of ks) {
+      const r = await bird({ to: tel, interactive: {
+        type: "button",
+        body_text: `Estado de cuenta del Inmueble ${k.direccion}. ¿Qué periodo quiere ver?`,
+        footer_text: "Le llega en PDF en este mismo chat.",
+        buttons: Object.entries(PERIODOS).map(([p, t]) => ({ type: "quick_reply", quick_reply: { slug: `ec:${p}:${k.contrato_id}`, text: t } })),
+      } }, `ec/${capturaId}/menu/${k.contrato_id}`);
+      await sql`insert into arriendos.estado_cuenta_envio (captura_id, telefono, contrato_id, paso, mensaje_bird_id, error) values (${capturaId}, ${tel}, ${k.contrato_id}, 'menu', ${r.id ?? null}, ${r.error ?? null})`;
+      out.push({ contrato: k.codigo, ...r });
+    }
+    return json({ resultado: "menu", out });
+  }
+
+  // Paso 2: PDF del periodo escogido
+  const m = slug.match(/^ec:(6m|12m|todo):(\d+)$/);
+  if (!m) return json({ resultado: "no_aplica" });
+  const [, periodo, cid] = m;
+  const ok = await sql`select * from arriendos.fn_contratos_estado_cuenta(${tel}, ${Number(cid)})`;
+  if (!ok.length) {
+    await sql`insert into arriendos.estado_cuenta_envio (captura_id, telefono, contrato_id, paso, periodo, error) values (${capturaId}, ${tel}, ${Number(cid)}, 'rechazado', ${periodo}, 'El celular no es arrendatario de ese contrato')`;
+    return json({ resultado: "rechazado" });
+  }
+  try {
+    const { d, logo, ahora, direccion } = await datosPdf(Number(cid), periodo);
+    const bytes = await generarEstadoCuenta(d, logo);
+    const ruta = `${d.contrato.codigo}/${ahora.fecha}-${periodo}-${capturaId}.pdf`;
+    const up = await sb.storage.from("estados-cuenta").upload(ruta, bytes, { contentType: "application/pdf", upsert: true });
+    if (up.error) throw new Error("No se pudo guardar el PDF: " + up.error.message);
+    const nombre = `Estado de cuenta ${ahora.fecha}.pdf`;
+    const { data: f } = await sb.storage.from("estados-cuenta").createSignedUrl(ruta, 3 * 24 * 3600);
+    if (!f?.signedUrl) throw new Error("No se pudo crear el enlace del PDF");
+    const r = await bird({ to: tel, document: { url: f.signedUrl, filename: nombre,
+      caption: `Estado de cuenta del Inmueble ${direccion}, ${PERIODOS[periodo].toLowerCase()}, con corte al ${d.corteTxt}. Saldo: ${d.saldo < 0 ? "a favor " : ""}${Math.abs(d.saldo).toLocaleString("en-US").replace(/,/g, ".")} COP.` } },
+      `ec/${capturaId}/pdf`);
+    await sql`insert into arriendos.estado_cuenta_envio (captura_id, telefono, contrato_id, paso, periodo, mensaje_bird_id, error) values (${capturaId}, ${tel}, ${Number(cid)}, 'pdf', ${periodo}, ${r.id ?? null}, ${r.error ?? null})`;
+    return json({ resultado: "pdf", ruta, ...r });
+  } catch (e) {
+    await sql`insert into arriendos.estado_cuenta_envio (captura_id, telefono, contrato_id, paso, periodo, error) values (${capturaId}, ${tel}, ${Number(cid)}, 'pdf', ${periodo}, ${String(e).slice(0, 500)})`;
+    return json({ resultado: "error", error: String(e) }, 500);
+  }
+});
