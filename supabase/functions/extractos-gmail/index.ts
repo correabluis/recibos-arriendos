@@ -16,10 +16,13 @@
 // v10 (2026-12-07, regla de oro de Luis: lo que varía va en la base): el patrón del nombre de archivo sale de
 // captura.extracto_regla_nombre (0054) y el NIT de Davivienda de maestros.banco_alias. Con nombre del banco, el periodo del extracto
 // (AAAAMM) sale del nombre del archivo; así el hipotecario (fechas AAAA/MM/DD) ya no falla por «No se encontró la fecha de corte».
+// v11 (regla de oro, fase 3c, SQL 0061): los rótulos, expresiones y meses con que se leen los PDF (Bancolombia cuentas, tarjetas
+// Davivienda, fecha de corte y número de tarjeta) salen de captura.extracto_formato y captura.mes_nombre (formato.ts).
 import postgres from "npm:postgres@3.4.4";
 import * as mupdf from "npm:mupdf@1.26.4";
 import { leerBancolombia, renglones, type Linea } from "./bancolombia.ts";
 import { guardarTarjeta } from "./tarjeta.ts";
+import { cargarFormatos, type Formatos } from "./formato.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 });
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
@@ -83,13 +86,12 @@ function abrir(pdf: Uint8Array, claves: string[]): Abierto | null {
   return { doc, limpio: doc.saveToBuffer("decrypt").asUint8Array(), paginas, texto };
 }
 
-const MESES: Record<string, number> = { ene: 1, jan: 1, feb: 2, mar: 3, abr: 4, apr: 4, may: 5, jun: 6, jul: 7, ago: 8, aug: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12, dec: 12 };
 /** Fecha de corte: la fecha más reciente del extracto que no sea posterior al día en que llegó el correo (solo para nombrar el archivo). */
-function fechaCorte(texto: string, recibido: Date): string | null {
+function fechaCorte(texto: string, recibido: Date, fm: Formatos): string | null {
   const tope = recibido.toISOString().slice(0, 10), fechas: string[] = [];
   const add = (a: number, m: number, d: number) => { if (a > 2000 && m >= 1 && m <= 12 && d >= 1 && d <= 31) fechas.push(`${a}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`); };
-  for (const x of texto.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)) add(+x[3], +x[2], +x[1]);
-  for (const x of texto.matchAll(/\b(\d{1,2})[ \/-]?([A-Za-z]{3})\.?[ \/-]?(\d{4})\b/g)) { const m = MESES[x[2].toLowerCase()]; if (m) add(+x[3], m, +x[1]); }
+  for (const x of texto.matchAll(fm.re("correo_extracto", "fecha_numerica", "g"))) add(+x[3], +x[2], +x[1]);
+  for (const x of texto.matchAll(fm.re("correo_extracto", "fecha_mes", "g"))) { const m = fm.mes[x[2].toLowerCase()]; if (m) add(+x[3], m, +x[1]); }
   return fechas.filter((f) => f <= tope).sort().at(-1) ?? null;
 }
 
@@ -110,6 +112,8 @@ Deno.serve(async (req) => {
     const [dav] = await sql`select t.num_doc from maestros.banco_alias b join maestros.tercero t on t.id = b.banco_tercero_id
       where lower(b.alias) = 'davivienda' and b.anulado_en is null limit 1`;
     const DAVIVIENDA: string | null = dav?.num_doc ?? null;
+    // v11 (regla de oro, fase 3c, SQL 0061): rótulos, expresiones y meses de los extractos desde la base
+    const fm = await cargarFormatos(sql, ["bancolombia_cuenta", "davivienda_tc", "correo_extracto"]);
     const tk = await token();
     const labels = (await api(tk, `${G}/labels`)).labels ?? [];
     const idEtiq = labels.find((l: { name: string }) => l.name === p.extractos_gmail_etiqueta)?.id
@@ -152,9 +156,9 @@ Deno.serve(async (req) => {
           where fecha_cierre is null and length(numero) >= 8 and strpos(${digitos}, numero) > 0 order by length(numero) desc limit 1`;
         if (!hay.length && !obl) {
           // ¿Tarjeta con un número nuevo? Si los primeros 4 coinciden con una tarjeta registrada, se propone el reemplazo a Luis.
-          const num = plano.match(/\b(\d{4})\s*\*{4}\s*\*{4}\s*(\d{4})\b/) ?? plano.match(/Tarjeta N[úu]mero\s+(\d{4})\d{8}(\d{4})/i);
+          const num = plano.match(fm.re("correo_extracto", "tarjeta_numero")) ?? plano.match(fm.re("correo_extracto", "tarjeta_numero_2", "i"));
           if (num) {
-            const corte0 = fechaCorte(ab.texto + "\n" + plano, recibido);
+            const corte0 = fechaCorte(ab.texto + "\n" + plano, recibido, fm);
             const [{ r }] = await sql`select privado.fn_tarjeta_reconocer(${num[1]}, ${num[2]}, null, ${corte0}, 'extracto', ${adjunto}) as r`;
             if (r.estado === "propuesta") {
               await registra(id, adjunto, recibido, "por_confirmar", { cuenta: r.cuenta_id, ult: num[2], periodo: corte0 ? `${corte0.slice(0, 7)}-01` : null,
@@ -168,13 +172,13 @@ Deno.serve(async (req) => {
         }
         // Resumen de portafolio (Davivienda; sus extractos de tarjeta también llegan como «EXTRACTO_portafolio…» pero traen «Periodo de facturación»):
         // no es extracto de un producto; se archiva con la fecha del nombre del adjunto
-        const portafolio = /portafolio/i.test(adjunto) && !/Periodo de facturaci[óo]n/i.test(ab.texto + plano);
-        const fa = adjunto.match(/(20\d{2})(0[1-9]|1[0-2])([0-3]\d)/);
+        const portafolio = fm.re("correo_extracto", "portafolio_nombre", "i").test(adjunto) && !fm.re("correo_extracto", "tarjeta_periodo", "i").test(ab.texto + plano);
+        const fa = adjunto.match(fm.re("correo_extracto", "fecha_nombre"));
         // v10: si el nombre del archivo trae el periodo (reglas de captura.extracto_regla_nombre), el corte es el último día de ese mes
         const mN = nombreBanco(adjunto);
         const corteNombre = mN ? new Date(Date.UTC(Number(mN[1]), Number(mN[2]), 0)).toISOString().slice(0, 10) : null;
         const corte = portafolio ? (fa ? `${fa[1]}-${fa[2]}-${fa[3]}` : recibido.toISOString().slice(0, 10))
-          : (corteNombre ?? fechaCorte(ab.texto + "\n" + plano, recibido));
+          : (corteNombre ?? fechaCorte(ab.texto + "\n" + plano, recibido, fm));
         if (!corte) throw new Error("No se encontró la fecha de corte");
         const periodo = `${corte.slice(0, 7)}-01`, ent = hay.length ? hay[0].entidad_propia_id : obl.entidad_propia_id;
         const base = { cuenta: hay[0]?.id ?? null, obligacion: obl?.id ?? null, ult: hay.map((c) => c.ult).join(",") || null, periodo };
@@ -185,7 +189,7 @@ Deno.serve(async (req) => {
         const drive = (await enDrive(tk, carpeta.drive_id, nombre)) ?? (await subir(tk, carpeta.drive_id, nombre, ab.limpio));
         if (portafolio) { await registra(id, adjunto, recibido, "archivado", { ...base, cuenta: null, obligacion: null, drive, motivo: `Resumen de portafolio: archivado como ${nombre}` }); return; }
         if (hay.length && DAVIVIENDA && hay[0].banco === DAVIVIENDA) {
-          const r = await guardarTarjeta(sql, hay[0].id, periodo, drive, ab.doc);
+          const r = await guardarTarjeta(sql, hay[0].id, periodo, drive, ab.doc, fm);
           await registra(id, adjunto, recibido, r.estado === "ya_cargado" ? "ya_cargado" : "cargado", { ...base, drive,
             motivo: `${nombre}: ${r.movimientos} compras${hay.length > 1 ? `; el PDF trae ${hay.length} tarjetas, revisar el reparto` : ""}` });
           return;
@@ -244,7 +248,7 @@ Deno.serve(async (req) => {
               await registra(id, adjunto, recibido, "archivado", { ...base, drive: idF, motivo: "Fiducia: se archiva, no se cargan movimientos" });
               continue;
             }
-            const ext = leerBancolombia(ab.paginas);
+            const ext = leerBancolombia(ab.paginas, fm);
             if (ext.desde.slice(0, 7) > periodo.slice(0, 7) || ext.hasta.slice(0, 7) !== periodo.slice(0, 7)) throw new Error(`El periodo del PDF (${ext.desde} a ${ext.hasta}) no es ${periodo.slice(0, 7)}`);
             const drive = (await enDrive(tk, carpeta.drive_id, nombre)) ?? (await subir(tk, carpeta.drive_id, nombre, ab.limpio));
             const [{ r }] = await sql`select tesoreria.fn_cargar_extracto(${sql.json({ cuenta_id: c.id, periodo, ...ext, drive_id: drive })}) as r`;
