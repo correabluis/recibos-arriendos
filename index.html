@@ -1195,7 +1195,7 @@
   <div class="muted" id="pcS"></div>
   <div class="row"><div><label for="pcFec">Fecha del pago</label><input id="pcFec" type="date"></div>
     <div><label for="pcVal">Valor pagado (COP)</label><input id="pcVal" inputmode="decimal" autocomplete="off" placeholder="0"></div></div>
-  <label for="pcCta">¿De qué cuenta salió?</label><input id="pcCtaBus" type="search" placeholder="Buscar: banco, últimos 4 dígitos, tarjeta, caja…" autocomplete="off" style="margin-bottom:6px"><select id="pcCta"></select>
+  <label for="pcCta">¿De qué cuenta salió?</label><input id="pcCtaBus" type="search" placeholder="Buscar: banco, últimos 4 dígitos, tarjeta, caja…" autocomplete="off" style="margin-bottom:6px"><select id="pcCta"></select><div id="pcSug" class="muted" style="font-size:12.5px;margin-top:4px"></div>
   <div id="pcOtra"></div>
   <label for="pcMed">¿Cómo se pagó?</label>
   <select id="pcMed"><option value="">Escoja…</option><option value="pse">PSE</option><option value="transferencia">Transferencia</option><option value="debito_automatico">Débito automático</option><option value="consignacion">Consignación</option><option value="efectivo">Efectivo</option><option value="otro">Otro</option></select>
@@ -5992,7 +5992,8 @@ async function pcDatos(id){
 }
 async function pcAbrir(id){
   const c = tsCreDe(id); if(!c) return;
-  PC = { c, d:null, forzar:false };
+  PC = { c, d:null, forzar:false, ctaManual:false };
+  $('pcSug').textContent = '';
   $('pcS').textContent = `${c.codigo}${c.banco ? ' · ' + c.banco : ''}${c.numero ? ' · N.º ' + c.numero : ''}`;
   $('pcFec').value = new Date(Date.now() - 5*3600e3).toISOString().slice(0,10);
   $('pcVal').value = c.valor_cuota != null ? pcFmt(c.valor_cuota) : '';
@@ -6007,6 +6008,7 @@ async function pcAbrir(id){
     else $('pcSi').disabled = false;
     $('pcCtaBus').value = '';
     $('pcCta').innerHTML = ctaOpciones(PC.d.cuentas, PC.d.sociedad_id);
+    pcSugerir(true);
   } catch(e){ msg($('pcMsg'), e.message); }
 }
 // Propone la división con el último extracto: intereses y seguros del extracto, el resto a capital
@@ -6031,11 +6033,35 @@ $('pcCtaBus').addEventListener('input', () => {
   else { const o = [...$('pcCta').options].filter(o => /^\d+$/.test(o.value)); if(o.length === 1) $('pcCta').value = o[0].value; }
   $('pcCta').dispatchEvent(new Event('change'));
 });
-$('pcCta').addEventListener('change', () => {
+// Sugerencia de la cuenta de origen con lo leído del correo (comprobante PSE, alerta del banco o cuotas anteriores)
+let pcSugT = null;
+async function pcSugerir(alAbrir){
+  if(!PC.c || !PC.d) return;
+  const v = pcNum($('pcVal').value);
+  const args = { p_obligacion: PC.c.id, p_fecha: $('pcFec').value || null, p_valor: alAbrir || v == null || isNaN(v) ? null : v };
+  const { data, error } = await sb.rpc('pg_credito_pago_sugerir', args);
+  if(error || !data) return;
+  if(alAbrir && data.valor){ $('pcFec').value = data.fecha; $('pcVal').value = pcFmt(data.valor); pcReparte(); }
+  if(!data.cuenta_id){ if(!PC.ctaManual) $('pcSug').textContent = ''; return; }
+  const k = (PC.d.cuentas || []).find(x => x.id === data.cuenta_id);
+  if(!k) return;
+  if(!PC.ctaManual){
+    $('pcCtaBus').value = ''; $('pcCta').innerHTML = ctaOpciones(PC.d.cuentas, PC.d.sociedad_id);
+    $('pcCta').value = String(k.id); pcCtaAviso();
+  }
+  $('pcSug').innerHTML = `${PC.ctaManual && $('pcCta').value !== String(k.id) ? 'Sugerida' : 'Sugerida y escogida'}: <b>${esc(ctaNombre(k))}</b>. ${esc(data.motivo || '')}.${PC.ctaManual && $('pcCta').value !== String(k.id) ? ` <button type="button" class="link" id="pcSugUsar">Usar esa</button>` : ''}`;
+  const u = $('pcSugUsar'); if(u) u.onclick = () => { PC.ctaManual = false; pcSugerir(false); };
+}
+const pcSugLuego = () => { clearTimeout(pcSugT); pcSugT = setTimeout(() => pcSugerir(false), 450); };
+$('pcVal').addEventListener('input', pcSugLuego);
+$('pcFec').addEventListener('change', pcSugLuego);
+$('pcCta').addEventListener('change', e => { if(e.isTrusted) PC.ctaManual = true; });
+$('pcCta').addEventListener('change', pcCtaAviso);
+function pcCtaAviso(){
   const k = (PC.d && PC.d.cuentas || []).find(x => String(x.id) === $('pcCta').value);
   $('pcOtra').innerHTML = $('pcCta').value === 'otra' ? '<div class="reAv w">Se guarda sin cuenta. Diga en la nota de cuál cuenta salió.</div>'
     : k && k.sociedad_id !== PC.d.sociedad_id ? `<div class="reAv w">La cuenta es de ${esc(k.sociedad)} y el crédito es de ${esc(PC.c.sociedad || '')}: ese pago es un préstamo entre las dos (revisar art. 35 del Estatuto Tributario). Se registra aquí el pago; el préstamo se registra aparte.</div>` : '';
-});
+}
 $('pcNo').onclick = () => show($('mPcr'), false);
 $('pcForzar').onclick = () => { PC.forzar = true; $('pcSi').onclick(); };
 $('pcSi').onclick = async () => {
