@@ -5940,6 +5940,7 @@ function tsCre(){
 let PC = { c:null, d:null, forzar:false };
 const pcNum = s => { const t = String(s||'').trim().replace(/\s/g,''); if(!t) return null; const n = Number(t.replace(/\./g,'').replace(',', '.')); return isFinite(n) ? n : NaN; };
 const pcFmt = n => n == null ? '' : Number(n).toLocaleString('es-CO', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const PC_FUE = { comprobante_pse:'por el correo (comprobante PSE)', alerta:'por la alerta del banco', manual:'' };
 const PC_MED = { pse:'PSE', transferencia:'Transferencia', debito_automatico:'Débito automático', consignacion:'Consignación', efectivo:'Efectivo', otro:'Otro' };
 async function pcDatos(id){
   const { data, error } = await sb.rpc('pg_credito_pagos', { p_obligacion: id });
@@ -6010,7 +6011,10 @@ $('pcSi').onclick = async () => {
     return msg($('pcMsg'), m + (/^Ya hay un pago/.test(m) ? ' Si de verdad son dos pagos, use «Guardar de todos modos».' : ''));
   }
   show($('mPcr'), false);
-  await pcLista(PC.c.id, false, data.division === 'sin_division' ? 'Pago guardado sin división de capital e intereses.' : `Pago guardado: capital ${fmt(data.abono_capital)} · intereses ${fmt(data.intereses)}${Number(data.seguros) ? ' · seguros ' + fmt(data.seguros) : ''}. El comprobante se está subiendo a Drive.`);
+  const div = data.division ? `capital ${fmt(data.abono_capital)} · intereses ${fmt(data.intereses)}${Number(data.seguros) ? ' · seguros ' + fmt(data.seguros) : ''}` : 'sin división de capital e intereses';
+  const ini = data.completado ? `Este pago ya había entrado ${PC_FUE[data.fuente] || ''}: se completó (${div}) y no se creó otro.` : `Pago guardado: ${div}.`;
+  await pcLista(PC.c.id, false, ini + (p.soporte ? ' El comprobante se está subiendo a Drive.' : '')
+    + (data.cuenta_distinta ? ' Ojo: el banco reporta otra cuenta de salida; se dejó la del banco.' : ''));
 };
 async function pcLista(id, alternar, aviso){
   const el = $('pcL' + id); if(!el) return;
@@ -6020,9 +6024,10 @@ async function pcLista(id, alternar, aviso){
   const ps = d.pagos || [];
   el.innerHTML = (aviso ? `<div class="msg ok">${esc(aviso)}</div>` : '')
     + (ps.length ? ps.map(p => `<div class="sub" style="border-top:1px solid var(--line);padding:6px 0;${p.anulado ? 'opacity:.55;text-decoration:line-through' : ''}">
-        <b>${esc(fecha(p.fecha))} · ${fmt(p.valor)}</b> · ${esc(PC_MED[p.medio] || p.medio)}${p.cuenta ? ' desde ' + esc(p.cuenta) : ''}${p.cuenta_sociedad_id && p.cuenta_sociedad_id !== d.sociedad_id ? ' <span class="chip pend">otra empresa</span>' : ''}<br>
-        ${p.division === 'sin_division' ? 'Sin división de capital e intereses' : `capital ${fmt(p.abono_capital)} · intereses ${fmt(p.intereses)}${Number(p.seguros) ? ' · seguros ' + fmt(p.seguros) : ''}${p.division === 'manual' ? ' (escrita a mano)' : ''}`}
-        ${p.referencia ? ' · ref. ' + esc(p.referencia) : ''}${p.nota ? ' · ' + esc(p.nota) : ''}<br>
+        <b>${esc(fecha(p.fecha))} · ${fmt(p.valor)}</b>${p.medio ? ' · ' + esc(PC_MED[p.medio] || p.medio) : ''}${p.cuenta ? ' desde ' + esc(p.cuenta) : ''}
+        <span class="chip ${p.estado === 'confirmado' ? 'ok' : 'pend'}" title="${p.estado === 'confirmado' ? 'Cuadrado con el extracto de la cuenta' : 'Falta el extracto de la cuenta para confirmarlo'}">${p.estado === 'confirmado' ? 'confirmado' : 'provisional'}</span>${p.fuente !== 'manual' ? ` <span class="muted">· entró ${esc(PC_FUE[p.fuente] || '')}</span>` : ''}${p.cuenta_sociedad_id && p.cuenta_sociedad_id !== d.sociedad_id ? ' <span class="chip pend">otra empresa</span>' : ''}<br>
+        ${!p.division ? 'Sin división de capital e intereses' : `capital ${fmt(p.abono_capital)} · intereses ${fmt(p.intereses)}${Number(p.seguros) ? ' · seguros ' + fmt(p.seguros) : ''}${p.division === 'manual' ? ' (escrita a mano)' : ''}`}
+        ${p.referencia ? (p.fuente === 'manual' ? ' · ref. ' : ' · ') + esc(p.referencia) : ''}${p.nota ? ' · ' + esc(p.nota) : ''}<br>
         ${p.drive_url ? `<a href="${esc(p.drive_url)}" target="_blank" rel="noopener">Comprobante en Drive ↗</a>` : p.tiene_archivo ? `<button class="link pcArc" data-p="${p.id}">Ver comprobante</button> <span class="muted">(subiendo a Drive)</span>${d.puede ? ` <button class="link pcDrv" data-p="${p.id}">Reintentar</button>` : ''}` : '<span class="muted">Sin comprobante</span>'}
         ${p.anulado ? ` · Anulado: ${esc(p.motivo_anulacion || '')}` : d.admin ? ` · <button class="link pcAnu" data-p="${p.id}">anular</button>` : ''}</div>`).join('')
       : '<div class="muted" style="padding:6px 0">Todavía no hay pagos registrados.</div>');
