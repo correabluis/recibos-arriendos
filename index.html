@@ -1195,7 +1195,7 @@
   <div class="muted" id="pcS"></div>
   <div class="row"><div><label for="pcFec">Fecha del pago</label><input id="pcFec" type="date"></div>
     <div><label for="pcVal">Valor pagado (COP)</label><input id="pcVal" inputmode="decimal" autocomplete="off" placeholder="0"></div></div>
-  <label for="pcCta">¿De qué cuenta salió?</label><select id="pcCta"></select>
+  <label for="pcCta">¿De qué cuenta salió?</label><input id="pcCtaBus" type="search" placeholder="Buscar: banco, últimos 4 dígitos, tarjeta, caja…" autocomplete="off" style="margin-bottom:6px"><select id="pcCta"></select>
   <div id="pcOtra"></div>
   <label for="pcMed">¿Cómo se pagó?</label>
   <select id="pcMed"><option value="">Escoja…</option><option value="pse">PSE</option><option value="transferencia">Transferencia</option><option value="debito_automatico">Débito automático</option><option value="consignacion">Consignación</option><option value="efectivo">Efectivo</option><option value="otro">Otro</option></select>
@@ -5963,6 +5963,28 @@ const pcNum = s => { const t = String(s||'').trim().replace(/\s/g,''); if(!t) re
 const pcFmt = n => n == null ? '' : Number(n).toLocaleString('es-CO', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const PC_FUE = { comprobante_pse:'por el correo (comprobante PSE)', alerta:'por la alerta del banco', manual:'' };
 const PC_MED = { pse:'PSE', transferencia:'Transferencia', debito_automatico:'Débito automático', consignacion:'Consignación', efectivo:'Efectivo', otro:'Otro' };
+// Cuentas con nombre reconocible: «Bancolombia · Ahorros ···4015», «Tarjeta de crédito Davivienda ···4815», «Caja menor de Jesús…».
+// Agrupadas por titular (primero el dueño del documento); dentro, primero las más usadas. Sirve para cualquier selector de cuentas.
+const CTA_TIPO = { ahorros:'Ahorros', corriente:'Corriente', tarjeta_credito:'Tarjeta de crédito', tarjeta_debito:'Tarjeta débito', caja:'Caja menor', fiducia:'Fiducia' };
+const ctaBanco = b => String(b || '').replace(/^Banco\s+(de\s+)?/i, '').replace(/,?\s*(S\.A\.S?\.?|N\.A\.)$/i, '').replace(/\s+Colombia$/i, '').trim();
+function ctaNombre(k){
+  const u4 = k.ultimos4 ? ` ···${k.ultimos4}` : '', bco = ctaBanco(k.banco), usd = k.moneda && k.moneda !== 'COP' ? ` · ${k.moneda === 'USD' ? 'dólares' : k.moneda}` : '';
+  if(k.tipo === 'caja') return `Caja menor${k.responsable ? ' · a cargo de ' + k.responsable.split(' ').slice(0, 2).join(' ') : ''}`;
+  if(k.tipo === 'tarjeta_credito' || k.tipo === 'tarjeta_debito') return `${CTA_TIPO[k.tipo]}${bco ? ' ' + bco : ''}${u4}${usd}`;
+  return `${bco || 'Banco'} · ${CTA_TIPO[k.tipo] || k.tipo}${u4}${usd}`;
+}
+function ctaOpciones(cuentas, socPrincipal, filtro){
+  const f = String(filtro || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const ks = (cuentas || []).filter(k => !f || [ctaNombre(k), k.codigo, k.titular, k.sociedad, k.banco].join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(f));
+  const grupos = [];
+  ks.forEach(k => { let g = grupos.find(x => x.soc === k.sociedad_id); if(!g) grupos.push(g = { soc:k.sociedad_id, titular:k.titular || k.sociedad, cod:k.sociedad, ks:[] }); g.ks.push(k); });
+  grupos.sort((a, b) => (b.soc === socPrincipal) - (a.soc === socPrincipal));
+  const op = k => `<option value="${k.id}" title="${esc(k.codigo)}">${esc(ctaNombre(k))}${k.usos ? ' ★' : ''}</option>`;
+  return `<option value="">${ks.length ? 'Escoja…' : 'Ninguna cuenta coincide'}</option>`
+    + grupos.map(g => `<optgroup label="${esc(g.titular)} (${esc(g.cod)})${g.soc === socPrincipal ? ' · dueño del crédito' : ' · otra empresa o persona'}">`
+      + g.ks.sort((a, b) => (b.usos || 0) - (a.usos || 0)).map(op).join('') + '</optgroup>').join('')
+    + '<option value="otra">Otra cuenta (no está en la lista)</option>';
+}
 async function pcDatos(id){
   const { data, error } = await sb.rpc('pg_credito_pagos', { p_obligacion: id });
   if(error) throw new Error(limpiaErr(error));
@@ -5983,7 +6005,8 @@ async function pcAbrir(id){
     PC.d = await pcDatos(id);
     if(!PC.d.puede){ msg($('pcMsg'), 'Solo el administrador o el contador registran pagos de créditos.'); $('pcSi').disabled = true; }
     else $('pcSi').disabled = false;
-    $('pcCta').innerHTML = '<option value="">Escoja…</option>' + (PC.d.cuentas || []).map(k => `<option value="${k.id}">${esc(k.codigo)}${k.sociedad_id !== PC.d.sociedad_id ? ' (' + esc(k.sociedad) + ')' : ''}</option>`).join('') + '<option value="otra">Otra cuenta (no está en la lista)</option>';
+    $('pcCtaBus').value = '';
+    $('pcCta').innerHTML = ctaOpciones(PC.d.cuentas, PC.d.sociedad_id);
   } catch(e){ msg($('pcMsg'), e.message); }
 }
 // Propone la división con el último extracto: intereses y seguros del extracto, el resto a capital
@@ -6001,6 +6024,13 @@ function pcReparte(){
 }
 $('pcVal').addEventListener('input', pcReparte);
 $('pcMed').addEventListener('change', () => { $('pcSopL').textContent = $('pcMed').value === 'debito_automatico' ? 'Comprobante (opcional en débito automático)' : 'Comprobante (foto o PDF del pago)'; });
+$('pcCtaBus').addEventListener('input', () => {
+  const v = $('pcCta').value;
+  $('pcCta').innerHTML = ctaOpciones(PC.d && PC.d.cuentas, PC.d && PC.d.sociedad_id, $('pcCtaBus').value);
+  if([...$('pcCta').options].some(o => o.value === v)) $('pcCta').value = v;
+  else { const o = [...$('pcCta').options].filter(o => /^\d+$/.test(o.value)); if(o.length === 1) $('pcCta').value = o[0].value; }
+  $('pcCta').dispatchEvent(new Event('change'));
+});
 $('pcCta').addEventListener('change', () => {
   const k = (PC.d && PC.d.cuentas || []).find(x => String(x.id) === $('pcCta').value);
   $('pcOtra').innerHTML = $('pcCta').value === 'otra' ? '<div class="reAv w">Se guarda sin cuenta. Diga en la nota de cuál cuenta salió.</div>'
