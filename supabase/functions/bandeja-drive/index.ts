@@ -8,6 +8,8 @@
 // v2 (0092): si la base encuentra el comprobante ya emitido, responde «junto_a» (PDF del comprobante) y el soporte se archiva
 // en la misma carpeta; cada corrida primero recruza lo que está por revisar (privado.fn_bandeja_recruzar). PDF con poco texto
 // (escaneados o hechos de imágenes): se suma el texto del OCR de Drive.
+// v3: el OCR de un PDF que ya trae algo de texto solo devuelve ese texto; por eso se dibujan las páginas como imagen (mupdf)
+// y se pasa por el OCR la imagen de cada una (caso: recibo del hipotecario hecho en Word con pantallazos pegados).
 import postgres from "npm:postgres@3.4.4";
 import * as mupdf from "npm:mupdf@1.26.4";
 import { Buffer } from "node:buffer";
@@ -112,6 +114,31 @@ async function ocr(tk: string, id: string, temporal: string): Promise<string> {
   finally { await fetch(`${API}/${c.id}?supportsAllDrives=true`, { method: "DELETE", headers: { Authorization: `Bearer ${tk}` } }).catch(() => {}); }
 }
 
+// OCR de las páginas del PDF dibujadas como imagen (para PDF con imágenes pegadas que el OCR de Drive no lee)
+async function ocrPaginas(tk: string, pdf: Uint8Array, cl: string[], temporal: string): Promise<string> {
+  const doc = mupdf.Document.openDocument(pdf, "application/pdf") as mupdf.PDFDocument;
+  const pngs: Uint8Array[] = [];
+  try {
+    if (doc.needsPassword() && !cl.some((c) => doc.authenticatePassword(c) > 0)) return "";
+    for (let i = 0; i < Math.min(doc.countPages(), 2); i++) {
+      const pg = doc.loadPage(i); const px = pg.toPixmap(mupdf.Matrix.scale(2, 2), mupdf.ColorSpace.DeviceRGB, false, true);
+      pngs.push(px.asPNG()); px.destroy(); pg.destroy();
+    }
+  } finally { doc.destroy(); }
+  let texto = "";
+  for (const png of pngs) {
+    const lim = "lim" + crypto.randomUUID().replace(/-/g, ""), enc = new TextEncoder();
+    const cab = enc.encode(`--${lim}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: "ocr-pagina", mimeType: "application/vnd.google-apps.document", parents: [temporal] })}\r\n--${lim}\r\nContent-Type: image/png\r\n\r\n`);
+    const pie = enc.encode(`\r\n--${lim}--`);
+    const body = new Uint8Array(cab.length + png.length + pie.length); body.set(cab); body.set(png, cab.length); body.set(pie, cab.length + png.length);
+    const c = await (await g(tk, "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&ocrLanguage=es&supportsAllDrives=true&fields=id",
+      { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${lim}` }, body })).json();
+    try { texto += (await (await g(tk, `${API}/${c.id}/export?mimeType=text/plain`)).text()) + "\n"; }
+    finally { await fetch(`${API}/${c.id}?supportsAllDrives=true`, { method: "DELETE", headers: { Authorization: `Bearer ${tk}` } }).catch(() => {}); }
+  }
+  return texto;
+}
+
 // ---- Acciones en Drive
 async function nombreLibre(tk: string, destino: string, nombre: string, propio: string): Promise<string> {
   const punto = nombre.lastIndexOf("."), base = punto > 0 ? nombre.slice(0, punto) : nombre, ext = punto > 0 ? nombre.slice(punto) : "";
@@ -178,7 +205,7 @@ Deno.serve(async (req) => {
           if (f.mimeType.startsWith("image/")) {
             try { texto = await ocr(tk, f.id, revisar); } catch { /* sin texto: la base lo deja por revisar */ }
           } else if (f.mimeType === "application/pdf" && texto.replace(/\s/g, "").length < OCR_SI_MENOS_DE) {
-            try { texto = `${texto}\n${await ocr(tk, f.id, revisar)}`; } catch { /* se queda con el texto del PDF */ }
+            try { texto = `${texto}\n${texto.replace(/\s/g, "").length ? await ocrPaginas(tk, bytes, cl, revisar) : await ocr(tk, f.id, revisar)}`; } catch { /* se queda con el texto del PDF */ }
           }
           if (f.mimeType.startsWith("text/")) texto = new TextDecoder().decode(bytes);
         }
