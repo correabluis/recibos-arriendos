@@ -399,6 +399,15 @@
   .iniFl .lb .i{color:var(--ingtx)}.iniFl .lb .e{color:var(--egrtx)}
   .iniFl .m{font-size:11.5px;color:var(--muted);margin-top:6px;text-transform:capitalize}
   .iniFl>button.sel .m{color:var(--ink);font-weight:600}
+  .iniRg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:10px;font-size:13px}
+  .iniRg label{margin:0;font-size:12px;color:var(--muted);font-weight:600}
+  .iniRg select,.iniRg input{width:auto;margin:0;padding:6px 8px;font-size:13px}
+  .iniRg #inOtro{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}.iniRg #inOtro.hide{display:none}
+  .iniRg .btn2{padding:6px 12px;font-size:13px}
+  .iniFl.muchos{overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px}
+  .iniFl.muchos>button{flex:0 0 52px;scroll-snap-align:end}
+  .iniFl.muchos .lb{visibility:hidden}.iniFl.muchos>button.sel .lb,.iniFl.muchos>button:hover .lb{visibility:visible}
+  .iniFl .m small{display:block;font-size:9.5px;line-height:1}
   .iniLg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:11.5px;color:var(--muted)}
   .iniLg span{display:inline-flex;align-items:center;gap:5px}.iniLg i{width:10px;height:10px;border-radius:2px;display:inline-block}
   .iniDet{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
@@ -605,6 +614,11 @@
           <div class="iniBox" id="inSerieB">
             <div class="iniFh"><h3 id="inSerieT">Recaudo de los últimos seis meses</h3>
               <div class="seg iniSeg hide" id="inVista" role="group" aria-label="Qué mostrar"><button type="button" data-v="caja">Cobrado y pagado</button><button type="button" data-v="causado">Facturado y causado</button></div></div>
+            <div class="iniRg hide" id="inRango">
+              <label for="inAtajo">Periodo</label><select id="inAtajo"></select>
+              <span class="hide" id="inOtro"><input type="month" id="inDesde" aria-label="Desde (mes)"><span class="muted">a</span><input type="month" id="inHasta" aria-label="Hasta (mes)"><button class="btn2" type="button" id="inVer">Ver</button></span>
+            </div>
+            <div id="inRgMsg"></div>
             <div id="inSerie"></div>
             <div id="inDet"></div>
           </div>
@@ -5329,7 +5343,7 @@ function pintaContadores(d){
 }
 // Gráfica de recaudo de antes (solo si pg_inicio_flujo no está disponible)
 function inSerieVieja(se){
-  show($('inVista'), false); $('inDet').innerHTML = ''; $('inSerieT').textContent = 'Recaudo de los últimos seis meses';
+  show($('inVista'), false); show($('inRango'), false); $('inDet').innerHTML = ''; $('inSerieT').textContent = 'Recaudo de los últimos seis meses';
   show($('inSerieB'), se.length > 0);
   const mx = Math.max(1, ...se.map(x => Number(x.valor)||0));
   $('inSerie').innerHTML = `<div class="iniBars">${se.map((x, j) => { const mm = Number(String(x.mes).slice(5,7)), act = j === se.length-1;
@@ -5339,6 +5353,8 @@ function inSerieVieja(se){
 // ---------- Inicio (2026-12-07): ingresos y egresos por mes; al tocar (celular) o pasar el mouse (computador) sobre un mes, quiénes lo forman ----------
 // Vistas: «caja» = cobrado y pagado (CI/CE); «causado» = cánones causados y cuentas por pagar registradas. Los nombres de cada clase salen de la base.
 let IF = { d:null, vista:(store.getItem('ini_vista') === 'causado' ? 'causado' : 'caja'), mes:null, lado:'ing', cache:{}, tok:0, hv:null, mas:false };
+// Rango escogido (atajo del catálogo 'rango_inicio' o desde/hasta); sin escoger, el defecto de la base (parámetro inicio_meses_defecto)
+const ifRango = () => { try { const r = JSON.parse(store.getItem('ini_rango') || 'null'); return r && (r.atajo || r.desde) ? r : {}; } catch(e){ return {}; } };
 const IF_ING = ['ingreso','no_ingreso'], IF_EGR = ['gasto','inversion','no_gasto'];
 const IF_COL = { ingreso:'var(--ing)', no_ingreso:'color-mix(in srgb,var(--ing) 35%,var(--card))', gasto:'var(--egr)', inversion:'#d9822b', no_gasto:'color-mix(in srgb,var(--muted) 55%,var(--card))' };
 const ifSuma = (o, ks) => ks.reduce((a, k) => a + (Number(o?.[k]) || 0), 0);
@@ -5347,34 +5363,40 @@ const ifMesTxt = m => { const [y, mm] = String(m).split('-').map(Number); return
 const ifHover = window.matchMedia ? window.matchMedia('(hover: hover) and (pointer: fine)').matches : false;
 async function inFlujo(){
   const tok = ++IF.tok;
-  const r = await sb.rpc('pg_inicio_flujo', { p:{ sociedad: socActual(), meses: 6 } });
+  const r = await sb.rpc('pg_inicio_flujo', { p:{ sociedad: socActual(), ...ifRango() } });
   if(tok !== IF.tok) return true;
+  if(r.error && ifRango().atajo === undefined && ifRango().desde && /máximo|posterior|válidas/.test(r.error.message || '')){
+    store.removeItem('ini_rango'); return inFlujo();   // un rango guardado que ya no sirve: volver al de la base
+  }
   if(r.error || !r.data || !(r.data.meses || []).length) return false;
   IF.d = r.data; IF.cache = {}; IF.mas = false;
   const M = IF.d.meses;
-  if(!M.some(m => m.mes === IF.mes)) IF.mes = M[Math.max(0, M.length - 2)].mes;   // por defecto, el último mes completo
+  if(!M.some(m => m.mes === IF.mes)) IF.mes = M[M.length > 1 && M[M.length-1].mes === IF.d.mes_actual ? M.length - 2 : M.length - 1].mes;   // por defecto, el último mes completo
+  ifPintaRango();
   if(!IF.d.ingresos) IF.lado = 'egr'; else if(!IF.d.egresos) IF.lado = 'ing';
   $('inSerieT').textContent = IF.d.ingresos && IF.d.egresos ? 'Ingresos y egresos por mes' : (IF.d.egresos ? 'Egresos por mes' : 'Ingresos por mes');
   show($('inSerieB'), true); show($('inVista'), true);
   ifPinta(); return true;
 }
 function ifPinta(){
-  const d = IF.d, v = IF.vista, M = d.meses, ult = M[M.length-1].mes;
+  const d = IF.d, v = IF.vista, M = d.meses, ult = d.mes_actual, varios = new Set(M.map(m => String(m.mes).slice(0,4))).size > 1;
   $('inVista').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   const tot = M.map(m => ({ i: ifSuma(m[v]?.ing, IF_ING), e: ifSuma(m[v]?.egr, IF_EGR) }));
   const mx = Math.max(1, ...tot.map(t => Math.max(t.i, t.e)));
   const pila = (o, ks, t) => `<span class="st" style="height:${Math.max(1, t*100/mx)}%">${ks.filter(k => Number(o?.[k]) > 0).map(k => `<i style="height:${Number(o[k])*100/t}%;background:${IF_COL[k]}" title="${esc(ifNom(k))}: ${fmt(o[k])}"></i>`).join('')}</span>`;
   const presentes = [...(d.ingresos ? IF_ING : []), ...(d.egresos ? IF_EGR : [])].filter(k => M.some(m => Number(m[v]?.[IF_ING.includes(k) ? 'ing' : 'egr']?.[k]) > 0));
-  $('inSerie').innerHTML = `<div class="iniFl" role="group" aria-label="Meses">${M.map((m, j) => { const mm = Number(String(m.mes).slice(5,7)), t = tot[j], act = m.mes === ult;
+  $('inSerie').innerHTML = `<div class="iniFl${M.length > 12 ? ' muchos' : ''}" role="group" aria-label="Meses">${M.map((m, j) => { const mm = Number(String(m.mes).slice(5,7)), t = tot[j], act = m.mes === ult;
       return `<button type="button" data-m="${m.mes}" class="${m.mes === IF.mes ? 'sel' : ''}" aria-pressed="${m.mes === IF.mes}" aria-label="${ifMesTxt(m.mes)}${d.ingresos ? ': ingresos ' + fmt(t.i) : ''}${d.egresos ? ', egresos ' + fmt(t.e) : ''}">
         <span class="lb">${d.ingresos ? `<span class="i">${t.i ? fmtIn(t.i) : '–'}</span>` : ''}${d.egresos ? `<span class="e">${t.e ? fmtIn(t.e) : '–'}</span>` : ''}</span>
         <span class="pr">${d.ingresos ? `<span class="col">${pila(m[v]?.ing, IF_ING, t.i)}</span>` : ''}${d.egresos ? `<span class="col">${pila(m[v]?.egr, IF_EGR, t.e)}</span>` : ''}</span>
-        <span class="m">${MES_L[mm-1].slice(0,3)}${act ? ' *' : ''}</span></button>`; }).join('')}</div>
+        <span class="m">${MES_L[mm-1].slice(0,3)}${act ? ' *' : ''}${varios ? `<small>${String(m.mes).slice(2,4)}</small>` : ''}</span></button>`; }).join('')}</div>
     <div class="iniLg">${presentes.map(k => `<span><i style="background:${IF_COL[k]}"></i>${esc(ifNom(k))}</span>`).join('')}</div>
-    <div class="muted" style="font-size:11.5px;margin-top:6px">${v === 'caja'
-      ? '* Mes en curso, hasta hoy. Cobrado: recibos de caja; pagado: comprobantes de egreso. Sin anulados, pruebas ni ajustes.'
-      : '* Mes en curso. Ingresos: cánones y cobros causados del periodo, con IVA. Egresos: facturas, cuentas de cobro y demás cuentas por pagar, por la fecha del documento.'}
+    <div class="muted" style="font-size:11.5px;margin-top:6px">${M.some(m => m.mes === ult) ? (v === 'caja' ? '* Mes en curso, hasta hoy. ' : '* Mes en curso. ') : ''}${v === 'caja'
+      ? 'Cobrado: recibos de caja; pagado: comprobantes de egreso. Sin anulados, pruebas ni ajustes.'
+      : 'Ingresos: cánones y cobros causados del periodo, con IVA. Egresos: facturas, cuentas de cobro y demás cuentas por pagar, por la fecha del documento.'}
       ${ifHover ? 'Pase el mouse o haga clic sobre un mes para ver el detalle.' : 'Toque un mes para ver el detalle.'}</div>`;
+  const fl = $('inSerie').querySelector('.iniFl.muchos'), fs = fl && fl.querySelector('button.sel');
+  if(fs) requestAnimationFrame(() => { fl.scrollLeft = fs.offsetLeft - fl.clientWidth + fs.offsetWidth + 8; });
   $('inSerie').querySelectorAll('.iniFl>button').forEach(b => {
     b.onclick = () => ifSel(b.dataset.m);
     if(ifHover){ b.onmouseenter = () => { clearTimeout(IF.hv); IF.hv = setTimeout(() => ifSel(b.dataset.m), 140); };
@@ -5421,6 +5443,34 @@ async function ifDet(){
           ${cl.length > 1 ? cl.map(c => `<div><span>${esc(ifNom(c))}</span><b>${fmt(f.clases[c])}</b></div>`).join('') : ''}</div></details>`; }).join('')
     + (F.length > lim ? `<button class="link" type="button" data-mas style="margin-top:8px">Ver los ${F.length - lim} restantes</button>` : ''));
 }
+function ifPintaRango(){
+  const d = IF.d, r = ifRango(), A = d.atajos || [];
+  const ym = x => String(x).slice(0,7);
+  let sel = d.atajo || (r.desde ? 'otro' : (A.some(a => a.codigo === d.defecto + 'm') ? d.defecto + 'm' : 'otro'));
+  $('inAtajo').innerHTML = A.map(a => `<option value="${esc(a.codigo)}">${esc(a.nombre)}</option>`).join('') + '<option value="otro">Escoger meses…</option>';
+  $('inAtajo').value = sel;
+  $('inDesde').value = ym(d.desde); $('inHasta').value = ym(d.hasta); $('inHasta').max = ym(d.mes_actual); $('inDesde').max = ym(d.mes_actual);
+  show($('inOtro'), sel === 'otro'); show($('inRango'), true);
+  $('inAtajo').title = `Hasta ${d.maximo} meses`;
+}
+async function ifCambiaRango(r){
+  msg($('inRgMsg'), '');
+  const antes = store.getItem('ini_rango');
+  store.setItem('ini_rango', JSON.stringify(r));
+  const tok = ++IF.tok, x = await sb.rpc('pg_inicio_flujo', { p:{ sociedad: socActual(), ...r } });
+  if(tok !== IF.tok) return;
+  if(x.error){ if(antes) store.setItem('ini_rango', antes); else store.removeItem('ini_rango'); return msg($('inRgMsg'), limpiaErr(x.error)); }
+  IF.d = x.data; IF.cache = {}; IF.mas = false; IF.mes = null;
+  const M = IF.d.meses;
+  IF.mes = M[M.length > 1 && M[M.length-1].mes === IF.d.mes_actual ? M.length - 2 : M.length - 1].mes;
+  ifPintaRango(); ifPinta();
+}
+$('inAtajo').onchange = () => { const v = $('inAtajo').value;
+  if(v === 'otro'){ show($('inOtro'), true); $('inDesde').focus(); return; }
+  show($('inOtro'), false); ifCambiaRango({ atajo: v }); };
+$('inVer').onclick = () => { const de = $('inDesde').value, ha = $('inHasta').value;
+  if(!de || !ha) return msg($('inRgMsg'), 'Escoja el mes inicial y el final.');
+  ifCambiaRango({ desde: de, hasta: ha }); };
 $('inVista').querySelectorAll('button').forEach(b => b.onclick = () => {
   if(!IF.d || IF.vista === b.dataset.v) return;
   IF.vista = b.dataset.v; IF.mas = false; store.setItem('ini_vista', IF.vista); ifPinta(); });
