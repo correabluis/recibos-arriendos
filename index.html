@@ -179,7 +179,7 @@
   .pr-sub td{font-size:12.5px;color:var(--muted);padding:5px 8px 5px 28px;cursor:pointer}.pr-sub:hover td{background:var(--field)}
   .pr-tot td{font-weight:700;border-top:2px solid var(--brand);border-bottom:none}
   .pr-bar{height:6px;background:var(--line);border-radius:3px;min-width:60px}.pr-bar>i{display:block;height:6px;border-radius:3px;background:var(--brand)}
-  .pr-graf{display:grid;grid-template-columns:1fr;gap:20px}
+  .pr-graf{display:grid;grid-template-columns:1fr;gap:20px}.pr-ancho{grid-column:1/-1}
   .pr-gt{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:6px}
   .pr-det td{background:var(--bg);padding:0 8px 8px}
   @media (max-width:700px){.pr-hm{display:none}.pr-kpi .v{font-size:16px}}
@@ -1270,6 +1270,7 @@
       <section class="caja pr-sec">
         <div class="caja-h pr-h"><b style="color:#fff">Indicadores</b></div>
         <div class="caja-b"><div id="prGraf" class="pr-graf">
+          <div id="gRubBox" class="pr-ancho hide"><div class="pr-gt">Discriminación del costo del proyecto</div><div id="gRubW" style="height:300px"><canvas id="gRub"></canvas></div><div class="muted" id="gRubNota" style="font-size:11.5px;margin-top:4px"></div></div>
           <div><div class="pr-gt">Inversión mensual y acumulada</div><div style="height:270px"><canvas id="gMes"></canvas></div></div>
           <div><div class="pr-gt">Distribución del costo por fase</div><div style="height:270px"><canvas id="gFase"></canvas></div></div>
           <div><div class="pr-gt">Presupuesto vs. real por capítulo</div><div id="gPvrW" style="height:300px"><canvas id="gPvr"></canvas></div><div class="muted" style="font-size:11.5px;margin-top:4px">El real no incluye gastos históricos aún sin capítulo.</div></div>
@@ -2410,12 +2411,12 @@ const valoresBarra = { id:'valoresBarra', afterDatasetsDraw(ch){
   ctx.save(); ctx.font = `600 ${chico ? 10.5 : 11.5}px Inter, system-ui, sans-serif`; ctx.fillStyle = css.getPropertyValue('--ink').trim();
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ch.data.datasets.forEach((ds, i) => { const meta = ch.getDatasetMeta(i); if(meta.hidden) return;
-    meta.data.forEach((bar, j) => { const v = Number(ds.data[j]); if(!v) return; ctx.fillText(fmtM(v), bar.x + 4, bar.y); }); });
+    meta.data.forEach((bar, j) => { const v = Number(ds.data[j]); if(!v) return; ctx.fillText(fmtM(v) + (ds.pcts ? ' · ' + fmtPct(ds.pcts[j]) : ''), bar.x + 4, bar.y); }); });
   ctx.restore(); } };
 // Opciones comunes de las barras horizontales con valor: espacio a la derecha para el número y etiquetas cortas en celular
-const optBarH = (extra = {}) => ({ indexAxis:'y', maintainAspectRatio:false, layout:{ padding:{ right:52 } }, ...extra,
+const optBarH = (extra = {}, derecha = 52) => ({ indexAxis:'y', maintainAspectRatio:false, layout:{ padding:{ right:derecha } }, ...extra,
   scales:{ x:{ grace:'8%', ticks:{ callback:fmtM, maxRotation:0, autoSkipPadding:12 } },
-           y:{ ticks:{ callback(v){ const t = this.getLabelForValue(v), max = this.chart.width < 520 ? 22 : 46; return t.length > max ? t.slice(0, max - 1) + '…' : t; } } } } });
+           y:{ ticks:{ callback(v){ const t = this.getLabelForValue(v), max = this.chart.width < 520 ? 20 : 46; return t.length > max ? t.slice(0, max - 1) + '…' : t; } } } } });
 function cargaChart(){
   if(window.Chart) return Promise.resolve();
   return chartPromesa ??= new Promise((ok, mal) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'; sc.onload = ok; sc.onerror = mal; document.head.appendChild(sc); });
@@ -2450,6 +2451,16 @@ async function pintaGraficas(d){
       { label:'Presupuesto', data: pvr.map(c => Number(c.presupuesto)), backgroundColor:'#5b8def' },
       { label:'Real', data: pvr.map(c => Number(c.real)), backgroundColor: pvr.map(c => Number(c.real) > Number(c.presupuesto) ? '#e07a6e' : '#2f9a6c') } ] },
     options: optBarH({ plugins:{ tooltip:tip, legend:{ position:'bottom' } } }) });
+  // Discriminación del costo: rubros y nombres vienen de la base (catálogo tipo_costo_obra, pg_proyecto_resumen.por_rubro)
+  const rub = (d.por_rubro || []).filter(r => Number(r.total) > 0), rubCero = (d.por_rubro || []).filter(r => !(Number(r.total) > 0));
+  show($('gRubBox'), rub.length > 0);
+  if(rub.length){
+    $('gRubW').style.height = Math.max(180, 34 * rub.length + 40) + 'px';
+    $('gRubNota').textContent = rubCero.length ? 'Sin valor en este proyecto: ' + rubCero.map(r => r.nombre).join(', ') + '.' : '';
+    GRAF.rub = new Chart($('gRub'), { type:'bar', plugins:[valoresBarra], data:{ labels: rub.map(r => r.nombre),
+        datasets:[{ data: rub.map(r => Number(r.total)), pcts: rub.map(r => r.pct), backgroundColor: rub.map((r, i) => COLG[i % COLG.length]) }] },
+      options: optBarH({ plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ title: c => rub[c[0].dataIndex]?.nombre_largo, label: c => ` ${fmt(c.raw)} · ${fmtPct(rub[c.dataIndex]?.pct)}` } } } }, 96) });
+  }
   const tipos = d.por_tipo || [];
   $('gTipoW').style.height = Math.max(180, 30 * tipos.length + 40) + 'px';
   GRAF.tipo = new Chart($('gTipo'), { type:'bar', plugins:[valoresBarra], data:{ labels: tipos.map(t => t.tipo), datasets:[{ data: tipos.map(t => Number(t.total)), backgroundColor: COLG }] },
