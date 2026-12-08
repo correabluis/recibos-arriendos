@@ -754,6 +754,7 @@
             <span class="muted">Saldo del contrato</span><span class="amt" id="kSaldo" style="font-size:20px;white-space:normal;text-align:right;margin-left:auto"></span>
           </div>
           <div class="grid4" id="kEdades"></div>
+          <button class="btn2" id="kEc" type="button" style="margin-top:10px">Estado de cuenta (PDF)</button>
           <details><summary>Ver movimientos</summary><div id="kMov"></div></details>
         </div>
 
@@ -1599,6 +1600,19 @@
   <div class="row"><button class="btn2" id="gmNo" type="button">Cancelar</button><button class="btn" id="gmSi" type="button">Guardar</button></div>
 </div></div>
 
+<!-- Estado de cuenta del contrato (Luis 2026-12-08; función estado-cuenta modo app, SQL 0114) -->
+<div class="modal hide" id="mEc"><div class="card">
+  <h2>Estado de cuenta</h2>
+  <div class="muted" id="ecSub"></div>
+  <div id="ecKW"><label for="ecK">Contrato</label><select id="ecK"></select></div>
+  <div class="row"><div><label for="ecDesde">Desde</label><input id="ecDesde" type="date"></div><div><label for="ecHasta">Hasta (fecha de corte)</label><input id="ecHasta" type="date"></div></div>
+  <div class="muted" style="font-size:12.5px;margin-top:6px">El PDF trae el saldo anterior a «Desde», los cargos, facturas, pagos y comprobantes del rango, el saldo al corte y su antigüedad. Si deja «Desde» vacío sale desde el inicio del contrato.</div>
+  <div id="ecMsg"></div>
+  <div id="ecOut"></div>
+  <div style="height:12px"></div>
+  <div class="row"><button class="btn2" id="ecNo" type="button">Cerrar</button><button class="btn" id="ecSi" type="button">Generar PDF</button></div>
+</div></div>
+
 <div class="modal hide" id="mCtx"><div class="card">
   <h2>¿Con qué empresa va a trabajar?</h2>
   <div class="muted">Puede cambiarla cuando quiera desde el selector de arriba.</div>
@@ -1976,6 +1990,55 @@ async function abrir(id){
   costoAuto();
 }
 $('volver').onclick = () => { show($('detK'),false); show($('selK'),true); K=null; };
+$('kEc').onclick = () => { if(K) ecAbrir({ titulo: `${K.codigo} · ${K.arrendatario||''}`, contratos: [{ id:K.id, codigo:K.codigo, label:K.codigo }] }); };
+
+// ----- Estado de cuenta en PDF (función estado-cuenta, modo app; permiso en public.pg_estado_cuenta_permiso, 0114) -----
+// Mismo PDF formal del botón de WhatsApp, con rango de fechas: saldo anterior, movimientos, saldo al corte y antigüedad.
+let ECK = [];
+function ecAbrir(o){
+  ECK = o.contratos || [];
+  $('ecSub').textContent = o.titulo || '';
+  $('ecK').innerHTML = ECK.map((k, i) => `<option value="${i}">${esc(k.label || k.codigo)}</option>`).join('');
+  show($('ecKW'), ECK.length > 1);
+  const h = hoyCO(), [y, m] = h.split('-').map(Number), d6 = new Date(Date.UTC(y, m - 7, 1)).toISOString().slice(0, 10);
+  $('ecDesde').value = o.desde || d6; $('ecHasta').value = o.hasta && o.hasta < h ? o.hasta : h; $('ecHasta').max = h;
+  $('ecMsg').innerHTML = ''; $('ecOut').innerHTML = ''; $('ecSi').disabled = false;
+  show($('mEc'), true);
+}
+$('ecNo').onclick = () => show($('mEc'), false);
+$('ecSi').onclick = async () => {
+  const k = ECK[Number($('ecK').value) || 0]; if(!k) return;
+  const desde = $('ecDesde').value || null, hasta = $('ecHasta').value || hoyCO();
+  if(desde && desde > hasta) return msg($('ecMsg'), '«Desde» no puede ser posterior a «Hasta».');
+  $('ecMsg').innerHTML = ''; $('ecOut').innerHTML = '<p class="muted">Generando el PDF…</p>'; $('ecSi').disabled = true;
+  try {
+    const { data:{ session } } = await sb.auth.getSession();
+    const r = await fetch(SB_URL + '/functions/v1/estado-cuenta', { method:'POST',
+      headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + session.access_token, 'apikey': SB_KEY },
+      body: JSON.stringify({ modo:'app', contrato_id: k.id || null, contrato: k.codigo, desde, hasta }) });
+    const j = await r.json().catch(() => ({ error:'Respuesta inválida' }));
+    if(!r.ok || j.error) throw new Error(j.error || ('Error ' + r.status));
+    const s = Number(j.saldo);
+    $('ecOut').innerHTML = `<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px">
+      <b>${esc(j.nombre)}</b><div class="muted" style="font-size:13px">Corte ${esc(j.corte)} · ${s > 0 ? 'saldo a cargo ' + fmt(s) : s < 0 ? 'saldo a favor ' + fmt(-s) : 'al día'}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <a class="btn" href="${esc(j.url)}" target="_blank" rel="noopener" style="width:auto;padding:8px 14px;text-decoration:none">Abrir PDF</a>
+        <button class="btn2" id="ecComp" type="button" style="width:auto;padding:8px 14px">Compartir (WhatsApp, correo…)</button>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:6px">El enlace dura 24 horas. Para enviarlo al arrendatario use «Compartir»: va el archivo PDF, no el enlace.</div></div>`;
+    $('ecComp').onclick = () => ecCompartir(j);
+  } catch(e){ $('ecOut').innerHTML = ''; msg($('ecMsg'), limpiaErr(e)); }
+  $('ecSi').disabled = false;
+};
+async function ecCompartir(j){
+  try {
+    const b = await (await fetch(j.url)).blob();
+    const f = new File([b], j.nombre, { type:'application/pdf' });
+    if(navigator.canShare && navigator.canShare({ files:[f] })) return await navigator.share({ files:[f], title:j.nombre });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = j.nombre; document.body.appendChild(a); a.click(); a.remove();
+    msg($('ecMsg'), 'Este equipo no permite compartir directo: el PDF se descargó para que lo adjunte en WhatsApp o en el correo.', true);
+  } catch(e){ if(e && e.name !== 'AbortError') msg($('ecMsg'), limpiaErr(e)); }
+}
 
 function pintaCuentas(){
   if(!K) return;
@@ -5060,7 +5123,7 @@ async function clConsulta(){
   $('clOut').innerHTML = `
     <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start">
       <div><h2 style="margin:0">${esc(data.cliente.nombre)}</h2><div class="muted" style="font-size:13px">${esc(docTer({doc:data.cliente.num_doc, tipo_doc:data.cliente.tipo_doc, dv:data.cliente.dv}))} · ${r.n} cobros · ${(data.contratos||[]).map(esc).join(', ') || 'sin contratos'}</div></div>
-      <div style="display:flex;gap:8px"><button class="btn2" id="clCsv" style="padding:8px 12px">Excel</button><button class="btn2" id="clPdf" style="padding:8px 12px">Imprimir / PDF</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="clEc" style="padding:8px 12px;width:auto">Estado de cuenta</button><button class="btn2" id="clCsv" style="padding:8px 12px">Excel</button><button class="btn2" id="clPdf" style="padding:8px 12px">Imprimir / PDF</button></div>
     </div>
     ${clAcuerdosH(data.acuerdos)}
     <div class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:12px 0">
@@ -5077,6 +5140,12 @@ async function clConsulta(){
     ${Number(r.saldo_total) !== Number(r.saldo) ? `<div class="muted" style="font-size:12.5px;margin-top:8px">Con todos los cobros y abonos, sin filtro de fechas: cobrado ${fmt(r.causado_total)}, abonado ${fmt(r.abonado_total)}, ${Number(r.saldo_total) < 0 ? 'saldo a favor del cliente ' + fmt(-r.saldo_total) : 'saldo ' + fmt(r.saldo_total)}.</div>` : ''}`;
   ciLinks($('clOut'));
   $('clCsv').onclick = () => descargaCsv(clFilas(), `Movimiento ${CLD.cliente.nombre} ${hoyCO()}`); $('clPdf').onclick = clPdf;
+  show($('clEc'), (CLD.contratos||[]).length > 0);
+  $('clEc').onclick = () => {
+    const inm = {}; (CLD.docs||[]).forEach(d => { if(d.contrato && d.inmueble && !inm[d.contrato]) inm[d.contrato] = d.inmueble; });
+    ecAbrir({ titulo: CLD.cliente.nombre, contratos: (CLD.contratos||[]).map(c => ({ codigo:c, label: c + (inm[c] ? ' · ' + inm[c] : '') })),
+              desde: $('clDesde').value, hasta: $('clHasta').value });
+  };
 }
 function clFilas(){
   return (CLD.docs||[]).map(d => ({ Fecha:d.f, Documento:(d.tipo_n||d.tipo) + (d.cuota ? ' · ' + d.cuota : ''), Factura:d.numero||'', Sociedad:d.soc_n, Contrato:d.contrato, Inmueble:d.inmueble||'', Periodo:d.periodo||'',

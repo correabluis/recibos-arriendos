@@ -2,6 +2,8 @@
 // Paso 1 (botón de la plantilla): manda un menú con tres periodos por cada contrato del celular.
 // Paso 2 (botón ec:<periodo>:<contrato>): genera el PDF y lo manda al mismo celular.
 // Solo responde a celulares registrados como arrendatarios del contrato (Ley 1581 de 2012). Solo código: los datos salen de la base.
+// Modo «app» (0114, 2026-12-08): el aplicativo pide el estado de cuenta de un contrato con un rango de fechas.
+// El permiso lo decide la base (public.pg_estado_cuenta_permiso con el token del usuario); cada PDF queda registrado.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import postgres from "npm:postgres@3.4.4";
 import { generarEstadoCuenta } from "./pdf.ts";
@@ -9,7 +11,8 @@ import { calcular, fe } from "./calc.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 });
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const PERIODOS: Record<string, string> = { "6m": "Últimos 6 meses", "12m": "Último año", "todo": "Todo el contrato" };
 
 function bogota(d = new Date()) {
@@ -46,9 +49,10 @@ function lineaTxt(v: string): string {
   return m ? `+57 ${m[1]} ${m[2]} ${m[3]}` : n;
 }
 const marcas = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (x, k) => v[k] ?? x);
-const TEXTOS = ["pdf_ec_pie_efectivo", "pdf_ec_pie_sin_efectivo", "pdf_ec_elaborado", "pdf_ec_generado", "pdf_ec_privacidad", "whatsapp_remitente", "pdf_ciudad_expedicion"];
+const TEXTOS = ["pdf_ec_pie_efectivo", "pdf_ec_pie_sin_efectivo", "pdf_ec_elaborado", "pdf_ec_generado", "pdf_ec_privacidad", "whatsapp_remitente", "pdf_ciudad_expedicion",
+  "pdf_ec_generado_app", "pdf_ec_privacidad_app"];
 
-async function datosPdf(contratoId: number, periodo: string) {
+async function datosPdf(contratoId: number, periodo: string, rango?: { desde: string | null; hasta: string }, app = false) {
   // Textos, línea, ciudad y tope salen de la base (fase 1 regla de oro, 0056). Si falta uno, no se genera el PDF.
   const tx = Object.fromEntries((await sql`select clave, valor from maestros.parametro_texto where clave = any(${TEXTOS})`).map((r) => [r.clave, r.valor]));
   const falta = TEXTOS.filter((k) => !tx[k]);
@@ -72,13 +76,13 @@ async function datosPdf(contratoId: number, periodo: string) {
   const movs = await sql`
     select * from (
       select g.fecha_desde::text as fecha, g.fecha_hasta::text as hasta, 'cargo' as clase, g.tipo, (g.valor + g.iva)::bigint as v, g.iva::bigint as iva,
-             null::text as medio, null::bigint as ret, null::text as codigo, t.texto, 0 as ord, g.id
+             null::text as medio, null::bigint as ret, null::text as codigo, t.texto, g.factura_numero as factura, 0 as ord, g.id
         from arriendos.cargo g join arriendos.contrato_inmueble ci on ci.id = g.contrato_inmueble_id
         left join arriendos.cargo_texto_arrendatario t on t.cargo_id = g.id
        where ci.contrato_id = ${contratoId} and g.estado = 'vigente'
       union all
       select c.fecha_pago::text, null, 'abono', c.tipo, l.valor_bruto::bigint, 0, c.medio_pago, l.retencion::bigint,
-             case when c.tipo = 'CI' then vc.codigo else c.numero_original end, null, 1, l.id
+             case when c.tipo = 'CI' then vc.codigo else c.numero_original end, null, null, 1, l.id
         from tesoreria.comprobante_linea l
         join tesoreria.comprobante c on c.id = l.comprobante_id and c.estado = 'emitido' and not c.es_prueba
         join tesoreria.concepto q on q.id = l.concepto_id and q.codigo = 'canon'
@@ -86,7 +90,7 @@ async function datosPdf(contratoId: number, periodo: string) {
        where l.contrato_id = ${contratoId}) x
     order by fecha, ord, id`;
   const ahora = bogota();
-  const c = calcular(movs as never, periodo, ahora.fecha, k.estado_cuenta_desde ? String(k.estado_cuenta_desde).slice(0, 10) : null, Number(tope));
+  const c = calcular(movs as never, periodo, ahora.fecha, k.estado_cuenta_desde ? String(k.estado_cuenta_desde).slice(0, 10) : null, Number(tope), rango);
   const juridica = arr?.tipo_persona === "juridica";
   const d = {
     contrato: { codigo: k.codigo },
@@ -94,20 +98,52 @@ async function datosPdf(contratoId: number, periodo: string) {
     arrendatario: { nombre: inq.map((t) => t.nombre_mostrar).join(" / "), doc: inq.map((t) => docTxt(t, tiposDoc)).filter(Boolean).join(" / ") },
     inmuebles: inm.map((i) => `${i.codigo} · ${i.direccion}, ${i.municipio}`).join(" | "),
     contratoTxt: `${k.codigo} · iniciado el ${fe(String(k.fecha_inicio))}${k.dia_pago ? ` · canon pagadero el día ${k.dia_pago} de cada mes` : ""}`,
-    corteTxt: fe(ahora.fecha), generadoTxt: ahora.ts, ...c, saldoAnterior: c.anterior,
+    corteTxt: fe(c.corte), generadoTxt: ahora.ts, ...c, saldoAnterior: c.anterior,
   };
   const v = { recaudador: rec?.nombres ?? "", linea: lineaTxt(tx.whatsapp_remitente), arrendador: d.arrendador.nombre, fecha: ahora.ts };
   const textos = {
     pie: marcas(rec?.nombres ? tx.pdf_ec_pie_efectivo : tx.pdf_ec_pie_sin_efectivo, v),
-    elaborado: marcas(tx.pdf_ec_elaborado, v), generado: marcas(tx.pdf_ec_generado, v), privacidad: marcas(tx.pdf_ec_privacidad, v),
+    elaborado: marcas(tx.pdf_ec_elaborado, v),
+    generado: marcas(app ? tx.pdf_ec_generado_app : tx.pdf_ec_generado, v),
+    privacidad: marcas(app ? tx.pdf_ec_privacidad_app : tx.pdf_ec_privacidad, v),
   };
   const logo = juridica && arr?.logo ? { bytes: new Uint8Array(arr.logo), mime: arr.logo_mime || "image/jpeg" } : null;
   return { d: { ...d, textos }, logo, ahora, direccion: inm.map((i) => `${i.direccion}, ${i.municipio}`).join(" y ") };
 }
 
+// Modo «app»: PDF de un contrato con rango de fechas, pedido desde el aplicativo por un usuario con permiso
+async function desdeApp(req: Request, body: Record<string, unknown>) {
+  const auth = req.headers.get("Authorization") ?? "";
+  if (!auth.startsWith("Bearer ")) return json({ error: "Inicie sesión de nuevo" }, 401);
+  const u = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
+  const { data: per, error } = await u.rpc("pg_estado_cuenta_permiso", { p: { contrato_id: body.contrato_id ?? null, contrato: body.contrato ?? null } });
+  if (error || !per?.contrato_id) return json({ error: error?.message ?? "Sin permiso para este contrato" }, 403);
+  const re = /^\d{4}-\d{2}-\d{2}$/, hoy = bogota().fecha;
+  let hasta = re.test(String(body.hasta ?? "")) ? String(body.hasta) : hoy;
+  if (hasta > hoy) hasta = hoy;
+  const desde = re.test(String(body.desde ?? "")) ? String(body.desde) : null;
+  if (desde && desde > hasta) return json({ error: "La fecha «Desde» es posterior a «Hasta»" }, 400);
+  try {
+    const { d, logo } = await datosPdf(Number(per.contrato_id), "rango", { desde, hasta }, true);
+    const bytes = await generarEstadoCuenta(d, logo);
+    const ruta = `app/${d.contrato.codigo}/${hasta}-${desde ?? "inicio"}-${Date.now()}.pdf`;
+    const up = await sb.storage.from("estados-cuenta").upload(ruta, bytes, { contentType: "application/pdf", upsert: false });
+    if (up.error) throw new Error("No se pudo guardar el PDF: " + up.error.message);
+    const { data: f } = await sb.storage.from("estados-cuenta").createSignedUrl(ruta, 24 * 3600);
+    if (!f?.signedUrl) throw new Error("No se pudo crear el enlace del PDF");
+    await sql`insert into arriendos.estado_cuenta_envio (contrato_id, paso, periodo, desde, hasta, generado_por, ruta)
+              values (${Number(per.contrato_id)}, 'app', 'rango', ${desde}, ${hasta}, ${per.usuario}, ${ruta})`;
+    return json({ url: f.signedUrl, nombre: `Estado de cuenta ${d.contrato.codigo} al ${hasta}.pdf`, saldo: d.saldo, corte: d.corteTxt, contrato: d.contrato.codigo });
+  } catch (e) {
+    return json({ error: String((e as Error).message || e) }, 500);
+  }
+}
+
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Solo POST" }, 405);
   const body = await req.json().catch(() => ({}));
+  if (body.modo === "app") return desdeApp(req, body);
   const capturaId = Number(body.captura_id);
   if (!capturaId) return json({ error: "Falta captura_id" }, 400);
   const [ev] = await sql`select id, payload from captura.whatsapp_entrante where id = ${capturaId}`;

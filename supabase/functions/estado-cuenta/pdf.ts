@@ -10,6 +10,7 @@ const CREMA = rgb(1, 0.965, 0.878);
 const CELESTE = rgb(0.933, 0.949, 0.969);
 const BLANCO = rgb(1, 1, 1);
 const NEGRO = rgb(0.11, 0.11, 0.11);
+const ROJO = rgb(0.7, 0.15, 0.1);
 
 // deno-lint-ignore no-explicit-any
 type J = any;
@@ -79,6 +80,20 @@ export async function generarEstadoCuenta(d: J, logo?: { bytes: Uint8Array; mime
   txt(d.saldo < 0 ? "SALDO A FAVOR DEL ARRENDATARIO AL CORTE" : "SALDO A CARGO DEL ARRENDATARIO AL CORTE", M + 8, y - 18, { f: B, size: 9 });
   der(saldoTxt(d.saldo), M + AN - 8, y - 19, { f: B, size: 13 });
   y -= 42;
+
+  // Antigüedad del saldo pendiente al corte (solo si hay pendientes)
+  if (d.tramos && d.pendientes.length) {
+    txt("Antigüedad del saldo pendiente al corte", M, y, { f: B, size: 9 }); y -= 6;
+    const tr: [string, number][] = [["0 a 30 días", d.tramos.d0_30], ["31 a 60 días", d.tramos.d31_60], ["61 a 90 días", d.tramos.d61_90], ["Más de 90 días", d.tramos.d90]];
+    const cwT = AN / tr.length;
+    tr.forEach(([t, v], i) => {
+      const x = M + i * cwT;
+      page.drawRectangle({ x, y: y - 30, width: cwT, height: 30, color: i % 2 ? BLANCO : FONDO, borderColor: LINEA, borderWidth: 0.5 });
+      txt(t, x + 6, y - 11, { size: 7.8, color: GRIS });
+      der(cop(v), x + cwT - 6, y - 24, { f: B, size: 9, color: i === 3 && v > 0 ? ROJO : NEGRO });
+    });
+    y -= 46;
+  }
 
   // Pendientes
   if (d.pendientes.length) {

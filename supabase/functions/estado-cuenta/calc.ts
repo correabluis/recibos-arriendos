@@ -9,14 +9,15 @@ const finMes = (s: string) => { const [y, m] = s.split("-").map(Number); return 
 
 export function etiqueta(x: J): string {
   if (x.clase === "cargo") {
+    const fac = x.factura ? ` · factura ${x.factura}` : "";
     if (x.tipo === "canon") {
       const [y, m, d] = x.fecha.split("-").map(Number);
       const base = (d === 1 && (!x.hasta || x.hasta === finMes(x.fecha))) ? `Canon ${MES[m - 1]} ${y}`
         : `Canon ${d} ${MES3[m - 1]} al ${x.hasta ? (+x.hasta.slice(8, 10)) + " " + MES3[+x.hasta.slice(5, 7) - 1] + " " + x.hasta.slice(0, 4) : ""}`.trim();
-      return base + (Number(x.iva) > 0 ? " (incluye IVA)" : "");
+      return base + (Number(x.iva) > 0 ? " (incluye IVA)" : "") + fac;
     }
     if (x.tipo === "saldo_inicial") return "Saldo inicial";
-    return x.texto || "Ajuste de saldo";
+    return (x.texto || "Ajuste de saldo") + fac;
   }
   if (x.medio === "cruce" && Number(x.ret) > 0) return "Retención en la fuente practicada por el arrendatario";
   if (x.tipo === "AJ") return x.texto || "Ajuste de saldo";
@@ -24,9 +25,12 @@ export function etiqueta(x: J): string {
 }
 
 // tope: ajustes de migración o redondeo menores que este valor no se muestran (tesoreria.parametro.tope_ajuste_al_peso)
-export function calcular(movs: J[], periodo: string, corte: string, desdeContrato: string | null, tope: number) {
+// rango (periodo «rango», desde el aplicativo): fechas escogidas; el corte es «hasta» y lo posterior no se cuenta.
+export function calcular(movs: J[], periodo: string, corte: string, desdeContrato: string | null, tope: number, rango?: { desde?: string | null; hasta: string }) {
+  if (periodo === "rango" && rango) { corte = rango.hasta; movs = movs.filter((x) => x.fecha <= rango.hasta); }
   const [cy, cm] = corte.split("-").map(Number);
   let desde = "0000-00-00";
+  if (periodo === "rango" && rango?.desde) desde = rango.desde;
   if (periodo === "6m") desde = new Date(Date.UTC(cy, cm - 6, 1)).toISOString().slice(0, 10);
   if (periodo === "12m") desde = new Date(Date.UTC(cy, cm - 12, 1)).toISOString().slice(0, 10);
   if (desdeContrato && desdeContrato > desde) desde = desdeContrato;
@@ -43,16 +47,20 @@ export function calcular(movs: J[], periodo: string, corte: string, desdeContrat
   // Pendientes por antigüedad: los abonos pagan primero los cargos más viejos
   let abonos = movs.filter((x) => x.clase === "abono").reduce((s, x) => s + Number(x.v), 0);
   const pendientes: J[] = [];
+  const tramos: Record<string, number> = { d0_30: 0, d31_60: 0, d61_90: 0, d90: 0 };
   for (const x of movs.filter((x) => x.clase === "cargo")) {
     const v = Number(x.v);
     if (abonos >= v) { abonos -= v; continue; }
     const p = v - abonos; abonos = 0;
-    if (oculto(x)) continue;
     const dias = Math.max(0, Math.round((Date.parse(corte) - Date.parse(x.fecha)) / 86400000));
+    // Antigüedad del saldo al corte (mismos tramos de la ficha del contrato; incluye los redondeos, así suma el saldo)
+    tramos[dias <= 30 ? "d0_30" : dias <= 60 ? "d31_60" : dias <= 90 ? "d61_90" : "d90"] += p;
+    if (oculto(x)) continue;
     pendientes.push({ concepto: etiqueta(x), vence: fe(x.fecha), valor: p, dias });
   }
-  const periodoTxt = desdeContrato && desdeContrato === desde && periodo !== "6m" && periodo !== "12m" ? `desde ${fe(desde)}`
+  const periodoTxt = periodo === "rango" ? (desde === "0000-00-00" ? `hasta el ${fe(corte)}` : `del ${fe(desde)} al ${fe(corte)}`)
+    : desdeContrato && desdeContrato === desde && periodo !== "6m" && periodo !== "12m" ? `desde ${fe(desde)}`
     : periodo === "6m" ? "de los últimos 6 meses" : periodo === "12m" ? "del último año" : "desde el inicio del contrato";
-  return { saldo, anterior, filas, pendientes, redondeo, desde, periodoTxt,
+  return { saldo, anterior, filas, pendientes, tramos, redondeo, desde, corte, periodoTxt,
     saldoAnteriorTxt: desde === "0000-00-00" ? "Saldo inicial" : `Saldo anterior al ${fe(desde)}` };
 }
