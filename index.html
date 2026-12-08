@@ -81,6 +81,12 @@
   details summary{cursor:pointer;color:var(--brandtx);font-size:14px;margin-top:10px}
 .tpB.on{background:var(--brand);color:#fff;border-color:transparent}
 .sTp,.siTp{border:2px solid transparent;transition:background .15s,border-color .15s}
+.cmb{position:relative}
+.cmbL{position:absolute;left:0;right:0;top:100%;z-index:40;max-height:340px;overflow:auto;background:var(--card,#fff);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.18);margin-top:4px;padding:4px}
+.cmbI{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;font:inherit;color:inherit;cursor:pointer}
+.cmbI b{display:block;font-size:14px}.cmbI span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.cmbI:hover,.cmbI.on{background:var(--hover,rgba(0,0,0,.06))}
+.cmbM{padding:8px 10px;font-size:12.5px;color:var(--muted)}
 .sTp.on,.siTp.on{background:var(--brand);color:#fff;border-color:#fff;box-shadow:0 0 0 2px var(--brand)}
 .sTp.on::before,.siTp.on::before{content:"✓ "}
   /* Separar facturas por capítulo (Luis 2026-12-04): casilla a la izquierda y asignación en bloque */
@@ -1131,7 +1137,7 @@
         <div class="muted" style="font-size:12.5px">Todo lo facturado o cobrado por un proveedor a la empresa: facturas, cuentas por pagar, comprobantes de egreso, retenciones y saldo.</div>
         <label for="pvB">Proveedor</label>
         <div id="pvSel" class="hide"></div>
-        <div id="pvW"><input id="pvB" placeholder="Escriba nombre, cédula o NIT" autocomplete="off"><div id="pvR"></div></div>
+        <div id="pvW"><input id="pvB" placeholder="Toque para ver la lista, o escriba nombre, NIT o tipo de gasto" autocomplete="off"><div id="pvR"></div></div>
         <div class="row"><div><label for="pvSoc">Sociedad</label><select id="pvSoc"></select></div><div><label for="pvObra">Obra</label><select id="pvObra"></select></div></div>
         <div class="row"><div><label for="pvDesde">Desde</label><input id="pvDesde" type="date"></div><div><label for="pvHasta">Hasta</label><input id="pvHasta" type="date"></div></div>
         <div id="pvMsg"></div>
@@ -1160,7 +1166,7 @@
         <div class="muted" style="font-size:12.5px">Todo lo cobrado a un cliente por la empresa: cánones y demás cobros, facturas, comprobantes de ingreso, retenciones y saldo. Reúne todos sus contratos, también los de acuerdo de pago.</div>
         <label for="clB">Cliente</label>
         <div id="clSel" class="hide"></div>
-        <div id="clW"><input id="clB" placeholder="Escriba nombre, cédula o NIT" autocomplete="off"><div id="clR"></div></div>
+        <div id="clW"><input id="clB" placeholder="Toque para ver la lista, o escriba nombre, NIT, contrato o inmueble" autocomplete="off"><div id="clR"></div></div>
         <div class="row"><div><label for="clSoc">Sociedad</label><select id="clSoc"></select></div><div></div></div>
         <div class="row"><div><label for="clDesde">Desde</label><input id="clDesde" type="date"></div><div><label for="clHasta">Hasta</label><input id="clHasta" type="date"></div></div>
         <div id="clMsg"></div>
@@ -1177,7 +1183,7 @@
         <div><label for="siSoc">Sociedad que cobra</label><select id="siSoc"></select></div>
         <label for="siCliB">Cliente</label>
         <div id="siCliSel" class="hide"></div>
-        <div id="siCliW"><input id="siCliB" placeholder="Escriba nombre, cédula o NIT" autocomplete="off"><div id="siCliR"></div></div>
+        <div id="siCliW"><input id="siCliB" placeholder="Toque para ver la lista, o escriba nombre, NIT, contrato o inmueble" autocomplete="off"><div id="siCliR"></div></div>
         <label for="siK">Contrato</label><select id="siK"><option value="">Primero escoja el cliente</option></select>
         <div id="siNumW" class="hide"><label for="siNum">Número de la factura</label><input id="siNum" maxlength="40" placeholder="FE-670"></div>
         <div class="row"><div><label for="siValor">Valor total (COP)</label><input id="siValor" inputmode="numeric" placeholder="0"></div>
@@ -1292,7 +1298,7 @@
         <div id="sSocW" class="hide"><label for="sSoc">Sociedad que paga</label><select id="sSoc"></select></div>
         <label for="sProvB">Proveedor</label>
         <div id="sProvSel" class="hide"></div>
-        <div id="sProvW"><input id="sProvB" placeholder="Escriba nombre, cédula o NIT" autocomplete="off"><div id="sProvR"></div></div>
+        <div id="sProvW"><input id="sProvB" placeholder="Toque para ver la lista, o escriba nombre, cédula o NIT" autocomplete="off"><div id="sProvR"></div></div>
         <div class="row"><div><label for="sValor">Valor total (COP)</label><input id="sValor" inputmode="numeric" placeholder="0"></div>
           <div><label for="sFecha">Fecha del documento</label><input id="sFecha" type="date"></div></div>
         <div id="sCapW" class="hide">
@@ -4051,7 +4057,7 @@ async function cargaSoportes(){
     $('sFecha').value = hoyCO();
     $('sObra').onchange = () => { sMedios(); sCaps(); }; $('sSoc').onchange = sMedios;
     $('sValor').addEventListener('input', e => { const n=num(e.target.value); e.target.value = n? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
-    $('sProvB').oninput = sPintaProv;
+    combo($('sProvB'), { lista: () => STER, texto: t => [t.tipo_persona].join(' '), pick: t => { $('sProvB').value = ''; $('sProvR').innerHTML = ''; sEscogeProv(t.codigo); }, alEscribir: sPintaProv });
     sMedios();
   }
   if(!STER){ const r = await sb.rpc('pg_terceros_lista'); if(!r.error) STER = r.data; }
@@ -4094,15 +4100,13 @@ function sMedios(){
     + '<option value="bolsillo">De mi bolsillo (me deben reembolsar)</option><option value="por_pagar">Todavía no se ha pagado</option>';
 }
 function sPintaProv(){
-  const q = sinTilde($('sProvB').value.trim()).replace(/\./g,'');
+  const q = $('sProvB').value.trim();
   if(q.length < 2){ $('sProvR').innerHTML = ''; return; }
-  const l = (STER||[]).filter(t => sinTilde([t.nombre,t.codigo,t.doc].join(' ')).includes(q)).slice(0,8);
-  $('sProvR').innerHTML = l.map(t => `<div class="rec rec2" style="grid-template-areas:'ben money' 'meta meta'"><div class="ben" style="font-size:14px">${esc(t.nombre)}</div>
-    <div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="btn2 sPv" data-c="${esc(t.codigo)}" style="padding:6px 10px">Escoger</button></div>
-    <div class="meta">${esc(docTer(t))}</div></div>`).join('') + (l.length ? '<p class="muted" style="font-size:13px">¿No es ninguno? <button class="link" id="sTrAbre">Crear proveedor nuevo</button></p>' : '') + `<div id="sTrW" class="${l.length?'hide':''}">${l.length?'':'<p class="muted" style="margin:8px 0 4px">No aparece. Créelo aquí mismo con los datos de la factura:</p>'}${sFormTer()}</div>`;
-  $('sProvR').querySelectorAll('.sPv').forEach(b => b.onclick = () => sEscogeProv(b.dataset.c));
+  const n = cmbFiltra(STER, q).length;
+  $('sProvR').innerHTML = (n ? '<p class="muted" style="font-size:13px">¿No está en la lista? <button class="link" id="sTrAbre">Crear proveedor nuevo</button></p>' : '')
+    + `<div id="sTrW" class="${n?'hide':''}">${n?'':'<p class="muted" style="margin:8px 0 4px">No aparece. Créelo aquí mismo con los datos de la factura:</p>'}${sFormTer()}</div>`;
   if($('sTrAbre')) $('sTrAbre').onclick = () => { show($('sTrW'), true); $('sTrAbre').parentElement.remove(); };
-  sActivaTer(q);
+  sActivaTer(sinTilde(q).replace(/\./g,''));
 }
 // Proveedor nuevo desde Soportes (Luis 2026-12-04): NIT con DV automático, nombre y, si la factura lo trae, celular o correo.
 function sFormTer(){
@@ -4312,6 +4316,52 @@ async function cargaFacturasClasificar(){
 // Buscador de contratistas: tarjetas con nombre, documento, tipo y contratos previos; se escoge con un toque.
 let NK_TER = null;
 const sinTilde = t => String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+// ===== Buscador de terceros con lista desplegable (Luis 2026-12-08: «recordar el nombre de todos los clientes es muy difícil») =====
+// Un solo componente para clientes y proveedores: al tocar el campo se despliega la lista (los de la empresa escogida),
+// y al escribir filtra por nombre, NIT/cédula, contrato, inmueble, dirección o tipo de gasto, sin importar tildes ni mayúsculas.
+const cmbNorm = t => sinTilde(t).replace(/[.\-]/g, '');
+function cmbFiltra(lista, q, texto){
+  const L = lista || [], s = socActual();
+  const deEmp = s ? L.filter(t => !Array.isArray(t.ent) || t.ent.includes(s)) : L;
+  const base = deEmp.length ? deEmp : L;
+  const tok = cmbNorm(q).split(/\s+/).filter(Boolean);
+  if(!tok.length) return base;
+  return base.filter(t => { const h = cmbNorm([t.nombre, t.codigo, t.doc, texto ? texto(t) : ''].join(' ')); return tok.every(k => h.includes(k)); });
+}
+function combo(inp, o){
+  const w = inp.parentElement; w.classList.add('cmb');
+  let box = w.querySelector(':scope > .cmbL'); if(!box){ box = document.createElement('div'); box.className = 'cmbL hide'; box.setAttribute('role', 'listbox'); inp.after(box); }
+  inp.setAttribute('autocomplete', 'off'); inp.setAttribute('role', 'combobox');
+  let act = -1, L = [];
+  const max = o.max || 60;
+  const pinta = async () => {
+    if(o.cargar && !o.lista()) await o.cargar();
+    L = cmbFiltra(o.lista(), inp.value, o.texto);
+    const q = inp.value.trim();
+    box.innerHTML = (L.length ? L.slice(0, max).map((t, i) => `<button type="button" class="cmbI${i===act?' on':''}" data-i="${i}" role="option">
+        <b>${esc(t.nombre)}</b><span>${esc(docTer(t))}${o.sub && o.sub(t) ? ' · ' + esc(o.sub(t)) : ''}</span></button>`).join('')
+        + (L.length > max ? `<div class="cmbM">${L.length - max} más: siga escribiendo para filtrar.</div>` : '')
+      : `<div class="cmbM">${q ? 'Nada coincide con «' + esc(q) + '».' : 'No hay terceros para mostrar.'}</div>`)
+      + (o.pie ? o.pie(q, L) : '');
+    box.querySelectorAll('.cmbI').forEach(b => b.onmousedown = e => { e.preventDefault(); escoge(L[Number(b.dataset.i)]); });
+    if(o.alPintar) o.alPintar(box, q, L);
+    show(box, true);
+  };
+  const escoge = t => { if(!t) return; show(box, false); act = -1; o.pick(t); };
+  inp.addEventListener('focus', () => { act = -1; pinta(); });
+  inp.addEventListener('input', () => { act = -1; pinta(); if(o.alEscribir) o.alEscribir(); });
+  inp.addEventListener('blur', () => setTimeout(() => { if(!box.contains(document.activeElement)) show(box, false); }, 150));
+  inp.addEventListener('keydown', e => {
+    if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); if(box.classList.contains('hide')) return pinta();
+      act = Math.max(0, Math.min(Math.min(L.length, max) - 1, act + (e.key === 'ArrowDown' ? 1 : -1)));
+      box.querySelectorAll('.cmbI').forEach((b, i) => { b.classList.toggle('on', i === act); if(i === act) b.scrollIntoView({ block:'nearest' }); }); }
+    else if(e.key === 'Enter'){ if(act >= 0) { e.preventDefault(); escoge(L[act]); } else if(L.length === 1){ e.preventDefault(); escoge(L[0]); } }
+    else if(e.key === 'Escape') show(box, false);
+  });
+  return { pinta, cerrar: () => show(box, false) };
+}
+const subCliente = t => t.contratos || '';
+const subProveedor = t => [t.gastos, t.docs ? t.docs + (t.docs === 1 ? ' documento' : ' documentos') : ''].filter(Boolean).join(' · ');
 // PDF de un comprobante guardado (CI/CE): enlace firmado de 10 minutos; el permiso lo decide la base por sociedad
 async function urlPdf(ruta){
   const { data, error } = await sb.storage.from('recibos').createSignedUrl(ruta, 600);
@@ -4554,17 +4604,17 @@ async function cargaProveedores(){
     const obras = () => { const e = $('pvSoc').value; $('pvObra').innerHTML = '<option value="">Todas (con y sin obra)</option>' + (PVF.obras||[]).filter(o => !e || String(o.entidad_id)===e).map(o => `<option value="${o.id}">${esc(o.n)}</option>`).join(''); };
     socFija('pvSoc'); obras(); $('pvSoc').onchange = () => { obras(); pvConsulta(); };
     ['pvObra','pvDesde','pvHasta'].forEach(id => $(id).onchange = pvConsulta);
-    $('pvB').oninput = pvPinta;
+    combo($('pvB'), { lista: () => PVT, cargar: async () => { const r = await sb.rpc('pg_proveedores_buscar'); if(!r.error) PVT = r.data; }, texto: subProveedor, sub: subProveedor, pick: t => pvEscoge(t.codigo) });
     $('pvIr').onclick = () => {
       if(PVSEL) return pvConsulta();
-      const b = $('pvR').querySelectorAll('.pvEs');
-      if(b.length === 1) return b[0].click();
-      msg($('pvMsg'), b.length ? 'Hay varios proveedores con ese nombre: pulse «Escoger» en el que corresponde.' : 'Escriba el nombre, la cédula o el NIT del proveedor.');
+      const l = cmbFiltra(PVT, $('pvB').value, subProveedor);
+      if($('pvB').value.trim() && l.length === 1) return pvEscoge(l[0].codigo);
+      msg($('pvMsg'), $('pvB').value.trim() && l.length ? 'Hay varios proveedores: escoja uno de la lista.' : 'Toque el campo y escoja el proveedor de la lista, o escriba nombre, NIT o tipo de gasto.');
     };
     $('pvB').addEventListener('keydown', e => { if(e.key === 'Enter') $('pvIr').click(); });
   }
   if(!PVT){ const r = await sb.rpc('pg_proveedores_buscar'); if(!r.error) PVT = r.data; }
-  pvPinta(); pvAbrirPendiente();
+  pvAbrirPendiente();
 }
 // Abrir el movimiento de un proveedor desde Cuentas por pagar o Registrar egreso (2026-12-07): busca el tercero por código o documento.
 let PVIR = null;
@@ -4573,22 +4623,14 @@ function pvAbrirPendiente(){
   const p = PVIR; PVIR = null; if(!p) return;
   const t = (PVT||[]).find(x => (p.codigo && x.codigo === p.codigo) || (p.doc && String(x.doc||'') === String(p.doc)));
   if(!t) return msg($('pvMsg'), 'No se encontró ese proveedor en la lista de terceros.');
-  PVSEL = null; show($('pvSel'), false); show($('pvW'), true);
-  $('pvB').value = t.nombre; pvPinta();
-  const b = [...$('pvR').querySelectorAll('.pvEs')].find(x => x.dataset.c === t.codigo); if(b) b.click();
+  pvEscoge(t.codigo);
 }
-function pvPinta(){
-  const q = $('pvB').value.trim().toLowerCase(), qd = q.replace(/\D/g,'');
-  if(q.length < 2){ $('pvR').innerHTML = ''; return; }
-  const l = (PVT||[]).filter(t => (t.nombre||'').toLowerCase().includes(q) || (qd.length>=4 && String(t.doc||'').includes(qd))).slice(0, 8);
-  $('pvR').innerHTML = l.map(t => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(t.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="btn2 pvEs" data-c="${esc(t.codigo)}" style="padding:6px 10px">Escoger</button></div><div class="meta">${esc(docTer(t))}</div></div>`).join('') || '<p class="muted">No hay terceros con ese nombre o documento.</p>';
-  $('pvR').querySelectorAll('.pvEs').forEach(b => b.onclick = () => {
-    PVSEL = (PVT||[]).find(t => t.codigo===b.dataset.c);
-    $('pvSel').innerHTML = `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(PVSEL.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="link" id="pvCam">Cambiar</button></div><div class="meta">${esc(docTer(PVSEL))}</div></div>`;
-    show($('pvSel'), true); show($('pvW'), false);
-    $('pvCam').onclick = () => { PVSEL = null; show($('pvSel'), false); show($('pvW'), true); show($('pvOut'), false); $('pvB').focus(); };
-    pvConsulta();
-  });
+function pvEscoge(codigo){
+  PVSEL = (PVT||[]).find(t => t.codigo===codigo); if(!PVSEL) return;
+  $('pvSel').innerHTML = `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(PVSEL.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="link" id="pvCam">Cambiar</button></div><div class="meta">${esc(docTer(PVSEL))}${subProveedor(PVSEL) ? ' · ' + esc(subProveedor(PVSEL)) : ''}</div></div>`;
+  show($('pvSel'), true); show($('pvW'), false); $('pvB').value = '';
+  $('pvCam').onclick = () => { PVSEL = null; show($('pvSel'), false); show($('pvW'), true); show($('pvOut'), false); $('pvB').focus(); };
+  pvConsulta();
 }
 async function pvConsulta(){
   if(!PVSEL) return; $('pvMsg').innerHTML = '';
@@ -4964,39 +5006,31 @@ async function cargaClientes(){
     CLF = data;
     $('clSoc').innerHTML = '<option value="">Todas las sociedades</option>' + (CLF.sociedades||[]).map(x => `<option value="${x.id}">${esc(x.n)}</option>`).join('');
     socFija('clSoc'); ['clSoc','clDesde','clHasta'].forEach(id => $(id).onchange = clConsulta);
-    $('clB').oninput = clPinta;
+    combo($('clB'), { lista: () => CLT, cargar: async () => { const r = await sb.rpc('pg_clientes_buscar'); if(!r.error) CLT = r.data; }, texto: subCliente, sub: subCliente, pick: t => clEscoge(t.codigo) });
     $('clIr').onclick = () => {
       if(CLSEL) return clConsulta();
-      const b = $('clR').querySelectorAll('.clEs');
-      if(b.length === 1) return b[0].click();
-      msg($('clMsg'), b.length ? 'Hay varios clientes con ese nombre: pulse «Escoger» en el que corresponde.' : 'Escriba el nombre, la cédula o el NIT del cliente.');
+      const l = cmbFiltra(CLT, $('clB').value, subCliente);
+      if($('clB').value.trim() && l.length === 1) return clEscoge(l[0].codigo);
+      msg($('clMsg'), $('clB').value.trim() && l.length ? 'Hay varios clientes: escoja uno de la lista.' : 'Toque el campo y escoja el cliente de la lista, o escriba nombre, NIT, contrato o inmueble.');
     };
     $('clB').addEventListener('keydown', e => { if(e.key === 'Enter') $('clIr').click(); });
   }
   if(!CLT){ const r = await sb.rpc('pg_clientes_buscar'); if(!r.error) CLT = r.data; }
-  clPinta(); clAbrirPendiente();
+  clAbrirPendiente();
 }
 function clAbrir(codigo, doc){ CLIR = { codigo, doc }; tab('tCli'); }
 function clAbrirPendiente(){
   const p = CLIR; CLIR = null; if(!p) return;
   const t = (CLT||[]).find(x => (p.codigo && x.codigo === p.codigo) || (p.doc && String(x.doc||'') === String(p.doc)));
   if(!t) return msg($('clMsg'), 'No se encontró ese cliente en la lista.');
-  CLSEL = null; show($('clSel'), false); show($('clW'), true);
-  $('clB').value = t.nombre; clPinta();
-  const b = [...$('clR').querySelectorAll('.clEs')].find(x => x.dataset.c === t.codigo); if(b) b.click();
+  clEscoge(t.codigo);
 }
-function clPinta(){
-  const q = $('clB').value.trim().toLowerCase(), qd = q.replace(/\D/g,'');
-  if(q.length < 2){ $('clR').innerHTML = ''; return; }
-  const l = (CLT||[]).filter(t => (t.nombre||'').toLowerCase().includes(q) || (qd.length>=4 && String(t.doc||'').includes(qd))).slice(0, 8);
-  $('clR').innerHTML = l.map(t => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(t.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="btn2 clEs" data-c="${esc(t.codigo)}" style="padding:6px 10px">Escoger</button></div><div class="meta">${esc(docTer(t))}</div></div>`).join('') || '<p class="muted">No hay clientes con ese nombre o documento.</p>';
-  $('clR').querySelectorAll('.clEs').forEach(b => b.onclick = () => {
-    CLSEL = (CLT||[]).find(t => t.codigo===b.dataset.c);
-    $('clSel').innerHTML = `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(CLSEL.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="link" id="clCam">Cambiar</button></div><div class="meta">${esc(docTer(CLSEL))}</div></div>`;
-    show($('clSel'), true); show($('clW'), false);
-    $('clCam').onclick = () => { CLSEL = null; show($('clSel'), false); show($('clW'), true); show($('clOut'), false); $('clB').focus(); };
-    clConsulta();
-  });
+function clEscoge(codigo){
+  CLSEL = (CLT||[]).find(t => t.codigo===codigo); if(!CLSEL) return;
+  $('clSel').innerHTML = `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(CLSEL.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="link" id="clCam">Cambiar</button></div><div class="meta">${esc(docTer(CLSEL))}${CLSEL.contratos ? ' · ' + esc(CLSEL.contratos) : ''}</div></div>`;
+  show($('clSel'), true); show($('clW'), false); $('clB').value = '';
+  $('clCam').onclick = () => { CLSEL = null; show($('clSel'), false); show($('clW'), true); show($('clOut'), false); $('clB').focus(); };
+  clConsulta();
 }
 async function clConsulta(){
   if(!CLSEL) return; $('clMsg').innerHTML = '';
@@ -5058,7 +5092,8 @@ async function siCarga(){
     $('siTipo').querySelectorAll('.siTp').forEach(b => b.onclick = () => { SITIPO = b.dataset.c; $('siTipo').querySelectorAll('.siTp').forEach(x => x.classList.toggle('on', x===b)); siCampos(); });
     $('siFecha').value = hoyCO();
     $('siValor').addEventListener('input', e => { const n=num(e.target.value); e.target.value = n? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
-    $('siCliB').oninput = siPintaCli; $('siSoc').onchange = () => { siCuentas(); siContratos(); };
+    combo($('siCliB'), { lista: () => CLT, cargar: async () => { const r = await sb.rpc('pg_clientes_buscar'); if(!r.error) CLT = r.data; }, texto: subCliente, sub: subCliente, pick: t => { $('siCliB').value = ''; siEscogeCli(t.codigo); } });
+    $('siSoc').onchange = () => { siCuentas(); siContratos(); };
     $('siK').onchange = siCuentas;
     siSocs();
   }
@@ -5074,16 +5109,9 @@ function siCuentas(){
   const e = Number($('siSoc').value);
   $('siCta').innerHTML = '<option value="">No sé / no aplica</option>' + (SICTX.cuentas||[]).filter(c => c.entidad_id === e).map(c => `<option value="${c.id}">${esc(c.n)}</option>`).join('');
 }
-function siPintaCli(){
-  const q = $('siCliB').value.trim().toLowerCase(), qd = q.replace(/\D/g,'');
-  if(q.length < 2){ $('siCliR').innerHTML = ''; return; }
-  const l = (CLT||[]).filter(t => (t.nombre||'').toLowerCase().includes(q) || (qd.length>=4 && String(t.doc||'').includes(qd))).slice(0, 8);
-  $('siCliR').innerHTML = l.map(t => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(t.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="btn2 siEs" data-c="${esc(t.codigo)}" style="padding:6px 10px">Escoger</button></div><div class="meta">${esc(docTer(t))}</div></div>`).join('') || '<p class="muted">No hay clientes con ese nombre o documento.</p>';
-  $('siCliR').querySelectorAll('.siEs').forEach(b => b.onclick = () => siEscogeCli(b.dataset.c));
-}
 function siEscogeCli(cod){
   SICLI = (CLT||[]).find(t => t.codigo===cod) || null;
-  $('siCliSel').innerHTML = SICLI ? `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(SICLI.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="link" id="siCliC">Cambiar</button></div><div class="meta">${esc(docTer(SICLI))}</div></div>` : '';
+  $('siCliSel').innerHTML = SICLI ? `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(SICLI.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="link" id="siCliC">Cambiar</button></div><div class="meta">${esc(docTer(SICLI))}${SICLI.contratos ? ' · ' + esc(SICLI.contratos) : ''}</div></div>` : '';
   show($('siCliSel'), !!SICLI); show($('siCliW'), !SICLI);
   if(SICLI) $('siCliC').onclick = () => { SICLI = null; show($('siCliSel'),false); show($('siCliW'),true); siContratos(); $('siCliB').focus(); };
   siContratos();
