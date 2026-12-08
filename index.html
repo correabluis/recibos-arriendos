@@ -80,9 +80,9 @@
   .muted{color:var(--muted);font-size:13px}
   details summary{cursor:pointer;color:var(--brandtx);font-size:14px;margin-top:10px}
 .tpB.on{background:var(--brand);color:#fff;border-color:transparent}
-.sTp{border:2px solid transparent;transition:background .15s,border-color .15s}
-.sTp.on{background:var(--brand);color:#fff;border-color:#fff;box-shadow:0 0 0 2px var(--brand)}
-.sTp.on::before{content:"✓ "}
+.sTp,.siTp{border:2px solid transparent;transition:background .15s,border-color .15s}
+.sTp.on,.siTp.on{background:var(--brand);color:#fff;border-color:#fff;box-shadow:0 0 0 2px var(--brand)}
+.sTp.on::before,.siTp.on::before{content:"✓ "}
   /* Separar facturas por capítulo (Luis 2026-12-04): casilla a la izquierda y asignación en bloque */
   .rcBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0 10px;position:sticky;top:64px;background:var(--card);z-index:2;border-bottom:1px solid var(--line)}
   .rcBar .rcMas{flex:1 1 220px;width:auto;padding:8px}.rcBar .rcMasB{padding:9px 12px}.rcBar .rcCnt{flex-basis:100%;font-size:12.5px}
@@ -690,7 +690,7 @@
   <section id="vApp" class="hide">
     <div id="avCre" class="avCre hide" role="alert" aria-live="polite"></div>
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <nav class="tabs" aria-label="Menú"><button id="tIni" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg><span>Inicio</span></button><div class="tgrp">Ingresos</div><button id="tRec" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Registrar ingreso</span></button><button id="tList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span>Consultar ingresos</span></button><button id="tCaja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><span>Efectivo por entregar</span></button><div class="tgrp">Arriendos</div><button id="tReaj" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Reajustes</span></button><button id="tMora" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg><span>Cartera y mora</span></button><button id="tGar" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Garantías</span></button><button id="tFac" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6M9 9h2"/></svg><span>Facturas de venta</span></button><button id="tAvi" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 14h4"/></svg><span>Avisos</span></button><div class="tgrp">Egresos</div><button id="tPag" class="egr hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></svg><span>Registrar egreso</span></button><button id="tCxp" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M12 14v3l2 1"/></svg><span>Cuentas por pagar</span></button><button id="tPrv" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 7h13v9H1z"/><path d="M14 10h4l4 3v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><span>Movimiento por proveedor</span></button><button id="tSop" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><span>Subir factura o recibo</span></button><button id="tBan" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z"/></svg><span>Bandeja de Drive</span></button><div class="tgrp">Bancos</div><button id="tCon" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18"/><path d="M12 3 3 8v2h18V8z"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 21h18"/></svg><span>Conciliación bancaria</span></button><button id="tTes" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3M8 17h6"/></svg><span>Saldos y vencimientos</span></button><button id="tFlu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/><path d="M16 7h4v4"/></svg><span>Flujo de caja</span></button><div class="tgrp">Obras y socios</div><button id="tPro" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg><span>Proyectos</span></button><button id="tPre" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/><path d="M15 17l1.5 1.5L19 16"/></svg><span>Presupuestos</span></button><button id="tCot" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 11h6M9 15h4"/></svg><span>Cotizaciones</span></button><button id="tSoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 6 5.5"/></svg><span>Aportes de socios</span></button><button id="tCor" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="m9 13 2 2 4-4"/></svg><span>Cortes de obra</span></button><div class="tgrp">Informes y consultas</div><button id="tCom" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Comprobantes</span></button><button id="tAle" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Alertas</span></button><div class="tgrp">Administración</div><button id="tCie" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg><span>Cierres de periodo</span></button><button id="tDoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m9 15 2 2 4-4"/></svg><span>Documentos legales</span></button><button id="tTer" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h5M14 14h3"/></svg><span>Terceros</span></button><button id="tUsu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg><span>Usuarios</span></button></nav>
+    <nav class="tabs" aria-label="Menú"><button id="tIni" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg><span>Inicio</span></button><div class="tgrp">Ingresos</div><button id="tRec" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Registrar ingreso</span></button><button id="tCxc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M12 14v3l2 1"/></svg><span>Cuentas por cobrar</span></button><button id="tCli" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 8h6M16 12h6M18 16h4"/></svg><span>Movimiento por cliente</span></button><button id="tSopI" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><span>Subir factura o recibo</span></button><button id="tList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span>Consultar ingresos</span></button><button id="tCaja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><span>Efectivo por entregar</span></button><div class="tgrp">Arriendos</div><button id="tReaj" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Reajustes</span></button><button id="tMora" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg><span>Cartera y mora</span></button><button id="tGar" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Garantías</span></button><button id="tFac" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6M9 9h2"/></svg><span>Facturas de venta</span></button><button id="tAvi" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 14h4"/></svg><span>Avisos</span></button><div class="tgrp">Egresos</div><button id="tPag" class="egr hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></svg><span>Registrar egreso</span></button><button id="tCxp" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M12 14v3l2 1"/></svg><span>Cuentas por pagar</span></button><button id="tPrv" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 7h13v9H1z"/><path d="M14 10h4l4 3v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><span>Movimiento por proveedor</span></button><button id="tSop" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><span>Subir factura o recibo</span></button><button id="tBan" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z"/></svg><span>Bandeja de Drive</span></button><div class="tgrp">Bancos</div><button id="tCon" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18"/><path d="M12 3 3 8v2h18V8z"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 21h18"/></svg><span>Conciliación bancaria</span></button><button id="tTes" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3M8 17h6"/></svg><span>Saldos y vencimientos</span></button><button id="tFlu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/><path d="M16 7h4v4"/></svg><span>Flujo de caja</span></button><div class="tgrp">Obras y socios</div><button id="tPro" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg><span>Proyectos</span></button><button id="tPre" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/><path d="M15 17l1.5 1.5L19 16"/></svg><span>Presupuestos</span></button><button id="tCot" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 11h6M9 15h4"/></svg><span>Cotizaciones</span></button><button id="tSoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 6 5.5"/></svg><span>Aportes de socios</span></button><button id="tCor" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="m9 13 2 2 4-4"/></svg><span>Cortes de obra</span></button><div class="tgrp">Informes y consultas</div><button id="tCom" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Comprobantes</span></button><button id="tAle" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Alertas</span></button><div class="tgrp">Administración</div><button id="tCie" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg><span>Cierres de periodo</span></button><button id="tDoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m9 15 2 2 4-4"/></svg><span>Documentos legales</span></button><button id="tTer" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h5M14 14h3"/></svg><span>Terceros</span></button><button id="tUsu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg><span>Usuarios</span></button></nav>
 
     <!-- Inicio (2026-12-06): cifras de la empresa escogida; cada cifra lleva a su pantalla -->
     <div id="pIni" class="hide">
@@ -1138,6 +1138,56 @@
         <button class="btn" id="pvIr" style="margin-top:10px">Consultar</button>
       </div>
       <div id="pvOut" class="card hide"></div>
+    </div>
+    <!-- Ingresos con el mismo esquema de Egresos (Luis 2026-12-08): Cuentas por cobrar, Movimiento por cliente, Subir factura o recibo -->
+    <div id="pCxc" class="hide">
+      <section class="caja pr-sec">
+        <div class="caja-h pr-h"><div style="min-width:0"><b style="color:#fff">Cuentas por cobrar</b><div class="pr-s" id="ccSub">Lo que deben los clientes, ordenado por vencimiento</div></div>
+          <div style="display:flex;gap:8px"><button class="btn2" id="ccCsv" style="padding:7px 12px">Excel</button><button class="btn2" id="ccPdf" style="padding:7px 12px">Imprimir / PDF</button></div></div>
+        <div class="caja-b">
+          <div class="row"><div><label for="ccSoc">Sociedad</label><select id="ccSoc"></select></div><div><label for="ccBus">Cliente o contrato</label><input id="ccBus" placeholder="Nombre, documento o contrato (C33…)" autocomplete="off"></div></div>
+          <div id="ccMsg"></div>
+          <div id="ccKpi" class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:12px"></div>
+          <div class="muted" id="ccFil" style="font-size:12.5px;margin-top:8px"></div>
+          <div style="overflow-x:auto;margin-top:10px" id="ccTab"></div>
+          <div class="muted" style="font-size:12px;margin-top:8px" id="ccNota">Cada cobro vence en la fecha pactada en el contrato. Los contratos con acuerdo de pago muestran las cuotas del acuerdo, no los cánones viejos. Valores en pesos colombianos.</div>
+        </div>
+      </section>
+    </div>
+    <div id="pCli" class="hide">
+      <div class="card">
+        <h2>Movimiento por cliente</h2>
+        <div class="muted" style="font-size:12.5px">Todo lo cobrado a un cliente por la empresa: cánones y demás cobros, facturas, comprobantes de ingreso, retenciones y saldo. Reúne todos sus contratos, también los de acuerdo de pago.</div>
+        <label for="clB">Cliente</label>
+        <div id="clSel" class="hide"></div>
+        <div id="clW"><input id="clB" placeholder="Escriba nombre, cédula o NIT" autocomplete="off"><div id="clR"></div></div>
+        <div class="row"><div><label for="clSoc">Sociedad</label><select id="clSoc"></select></div><div></div></div>
+        <div class="row"><div><label for="clDesde">Desde</label><input id="clDesde" type="date"></div><div><label for="clHasta">Hasta</label><input id="clHasta" type="date"></div></div>
+        <div id="clMsg"></div>
+        <button class="btn" id="clIr" style="margin-top:10px">Consultar</button>
+      </div>
+      <div id="clOut" class="card hide"></div>
+    </div>
+    <div id="pSopI" class="hide">
+      <div class="card">
+        <h2>Subir soporte</h2>
+        <div class="muted" style="font-size:12.5px">Factura de venta o soporte de pago de un cliente. El documento se une solo al cobro (por el número de la factura) o al comprobante de ingreso (mismo contrato, mismo valor y fecha cercana). Si el comprobante aún no existe, queda esperando y se une cuando se registre el ingreso.</div>
+        <label>Qué documento es</label><div id="siTipo" class="row"></div>
+        <label for="siArch">Foto o PDF del documento</label><input id="siArch" type="file" accept="image/*,application/pdf">
+        <div><label for="siSoc">Sociedad que cobra</label><select id="siSoc"></select></div>
+        <label for="siCliB">Cliente</label>
+        <div id="siCliSel" class="hide"></div>
+        <div id="siCliW"><input id="siCliB" placeholder="Escriba nombre, cédula o NIT" autocomplete="off"><div id="siCliR"></div></div>
+        <label for="siK">Contrato</label><select id="siK"><option value="">Primero escoja el cliente</option></select>
+        <div id="siNumW" class="hide"><label for="siNum">Número de la factura</label><input id="siNum" maxlength="40" placeholder="FE-670"></div>
+        <div class="row"><div><label for="siValor">Valor total (COP)</label><input id="siValor" inputmode="numeric" placeholder="0"></div>
+          <div><label for="siFecha">Fecha del documento</label><input id="siFecha" type="date"></div></div>
+        <div id="siCtaW" class="hide"><label for="siCta">¿A qué cuenta entró el pago?</label><select id="siCta"></select></div>
+        <label for="siDesc">Qué se cobra o qué se pagó</label><input id="siDesc" maxlength="200">
+        <div id="siMsg"></div>
+        <button class="btn" id="siSubir" style="margin-top:10px">Subir soporte</button>
+      </div>
+      <div class="card"><h2>Mis soportes</h2><div id="siMios" class="muted">Cargando…</div></div>
     </div>
     <!-- Presupuestos de obra (Luis 2026-12-04): los ven administrador y encargados de obra; solo el administrador los modifica -->
     <div id="pPre" class="hide">
@@ -1685,7 +1735,7 @@ $('salir').onclick = async () => { store.removeItem('ctx_soc'); await sb.auth.si
 
 // ---------- App ----------
 // Formularios por usuario (Luis 2026-12-04): el administrador escoge en Usuarios qué pantallas ve cada persona.
-const FORM_TAB = { inicio:'tIni', registrar_ingreso:'tRec', consultar_ingresos:'tList', efectivo_entregar:'tCaja', reajustes:'tReaj', mora:'tMora', garantias:'tGar', facturas:'tFac', registrar_egreso:'tPag', cuentas_por_pagar:'tCxp', soportes:'tSop',
+const FORM_TAB = { inicio:'tIni', registrar_ingreso:'tRec', consultar_ingresos:'tList', efectivo_entregar:'tCaja', reajustes:'tReaj', mora:'tMora', garantias:'tGar', facturas:'tFac', registrar_egreso:'tPag', cuentas_por_pagar:'tCxp', soportes:'tSop', cuentas_por_cobrar:'tCxc', clientes:'tCli', subir_ingreso:'tSopI',
   proyectos:'tPro', presupuestos:'tPre', aportes_socios:'tSoc', cortes_obra:'tCor', comprobantes:'tCom', proveedores:'tPrv', alertas:'tAle', terceros:'tTer', usuarios:'tUsu', documentos_legales:'tDoc', cotizaciones:'tCot', conciliacion:'tCon', tesoreria:'tTes', flujo:'tFlu', cierres:'tCie', avisos:'tAvi', bandeja:'tBan' };
 let MIS_FORMS = null;
 async function aplicaFormularios(inicial){
@@ -1791,6 +1841,7 @@ async function iniciar(){
   show($('tCxp'), CTX.rol==='admin');
   show($('tSoc'), CTX.rol==='admin');
   show($('tPrv'), CTX.rol==='admin');
+  ['tCxc','tCli','tSopI'].forEach(t => show($(t), CTX.rol==='admin'));
   show($('tCom'), CTX.rol==='admin');
   show($('tUsu'), CTX.rol==='admin');
   show($('tDoc'), CTX.rol==='admin');
@@ -2067,7 +2118,7 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tIni','pIni'],['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tReaj','pReaj'],['tMora','pMora'],['tGar','pGar'],['tFac','pFac'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tCxp','pCxp'],['tSoc','pSoc'],['tPrv','pPrv'],['tCom','pCom'],['tUsu','pUsu'],['tPre','pPre'],['tDoc','pDoc'],['tCot','pCot'],['tCon','pCon'],['tTes','pTes'],['tFlu','pFlu'],['tCie','pCie'],['tAvi','pAvi'],['tBan','pBan']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
+  [['tIni','pIni'],['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tReaj','pReaj'],['tMora','pMora'],['tGar','pGar'],['tFac','pFac'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tCxp','pCxp'],['tCxc','pCxc'],['tCli','pCli'],['tSopI','pSopI'],['tSoc','pSoc'],['tPrv','pPrv'],['tCom','pCom'],['tUsu','pUsu'],['tPre','pPre'],['tDoc','pDoc'],['tCot','pCot'],['tCon','pCon'],['tTes','pTes'],['tFlu','pFlu'],['tCie','pCie'],['tAvi','pAvi'],['tBan','pBan']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
   if(cual==='tIni') inCarga();
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
@@ -2083,6 +2134,9 @@ function tab(cual){
   if(cual==='tFac') faCarga();
   if(cual==='tPag') cargaPagos();
   if(cual==='tCxp') cxCarga();
+  if(cual==='tCxc') ccCarga();
+  if(cual==='tCli') cargaClientes();
+  if(cual==='tSopI') siCarga();
   if(cual==='tSoc') soCarga();
   if(cual==='tCor') cargaCortes();
   if(cual==='tAle') cargaAlertas();
@@ -2104,6 +2158,9 @@ document.querySelectorAll('#vApp>.tabs button').forEach(b => b.addEventListener(
 }));
 $('tIni').onclick = () => tab('tIni');
 $('tRec').onclick = () => tab('tRec');
+$('tCxc').onclick = () => tab('tCxc');
+$('tCli').onclick = () => tab('tCli');
+$('tSopI').onclick = () => tab('tSopI');
 $('tList').onclick = () => tab('tList');
 $('tCaja').onclick = () => tab('tCaja');
 $('tReaj').onclick = () => tab('tReaj');
@@ -4810,6 +4867,274 @@ function pvPdf(){
     <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
   w.document.close();
 }
+// ===== Ingresos con el mismo esquema de Egresos (Luis 2026-12-08) =====
+// Comprobantes de un cobro: CI con PDF en storage, HI con PDF en Drive, o abono sin documento (HI histórico sin número = «Pago histórico», igual que en proveedores)
+const cobroTx = p => { const c = String(p.codigo||'').replace(/^HI\s+/, '').trim(); return c && c !== 'HI' ? c : 'Pago histórico'; };
+const cobroH = l => (l||[]).map(p => p.pdf ? `<button class="link ccCi" data-pdf="${esc(p.pdf)}" style="font-size:12px;white-space:nowrap">${esc(p.codigo||'Comprobante')} ↗</button>`
+  : p.pdf_drive ? `<a href="https://drive.google.com/file/d/${encodeURIComponent(p.pdf_drive)}/view" target="_blank" rel="noopener" style="font-size:12px;white-space:nowrap">${esc(cobroTx(p))} ↗</a>`
+  : `<span class="muted" style="font-size:12px">${esc(cobroTx(p))}</span>`).join('<br>');
+const ciLinks = box => box.querySelectorAll('.ccCi').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); try { w.location = await urlPdf(b.dataset.pdf); } catch(e){ w.close(); alert(e.message); } });
+const descargaCsv = (f, nombre) => { if(!f.length) return;
+  const cols = Object.keys(f[0]); const q = v => typeof v === 'number' ? String(v) : '"' + String(v).replace(/"/g,'""') + '"';
+  const csv = '﻿' + [cols.join(';'), ...f.map(r => cols.map(c => q(r[c])).join(';'))].join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+  a.download = nombre.normalize('NFD').replace(/[̀-ͯ]/g,'') + '.csv'; a.click(); };
+const estiloPdf = `body{font-family:Helvetica,Arial,sans-serif;color:#1d2321;margin:28px;font-size:11px} h1{font-size:17px;margin:0} .m{color:#66706c}
+    .hd{display:flex;gap:16px;align-items:center;border-bottom:2px solid #1d2321;padding-bottom:10px;margin-bottom:12px}
+    .k{display:flex;gap:10px;margin:10px 0 14px} .k div{border:1px solid #c9cfcc;border-left:4px solid #1f6b4f;border-radius:6px;padding:6px 10px;flex:1} .k b{display:block;font-size:13px}
+    table{width:100%;border-collapse:collapse} th{text-align:left;font-size:9px;text-transform:uppercase;color:#66706c;border-bottom:1px solid #1d2321;padding:4px} td{padding:4px;border-bottom:1px solid #e3e7e5;vertical-align:top}
+    .n{text-align:right;white-space:nowrap} .v{color:#b52b27;font-weight:700} tfoot td{font-weight:700;border-top:1px solid #1d2321} @page{size:landscape;margin:12mm}`;
+// ----- Cuentas por cobrar (pg_cxc_consulta, 0111): espejo de Cuentas por pagar -----
+let CCD = null, CCF = 'todo';
+async function ccCarga(){
+  $('ccMsg').innerHTML = ''; $('ccTab').innerHTML = '<p class="muted">Cargando…</p>';
+  const { data, error } = await sb.rpc('pg_cxc_consulta', { p:{ entidad_id:(socActual() && !$('ccSoc').dataset.ok ? socActual() : $('ccSoc').value)||null } });
+  if(error){ $('ccTab').innerHTML = ''; return msg($('ccMsg'), limpiaErr(error)); }
+  CCD = data;
+  if(!$('ccSoc').dataset.ok){
+    $('ccSoc').innerHTML = '<option value="">Todas</option>' + (data.sociedades||[]).map(s=>`<option value="${s.id}">${esc(s.n)}</option>`).join('');
+    $('ccSoc').dataset.ok = 1; $('ccSoc').onchange = ccCarga; $('ccBus').oninput = ccPinta;
+    $('ccCsv').onclick = () => descargaCsv(ccFilas(), `Cuentas por cobrar ${hoyCO()}`); $('ccPdf').onclick = ccPdf; socFija('ccSoc');
+  }
+  ccPinta();
+}
+function ccLista(){
+  const q = sinTilde($('ccBus').value.trim()).replace(/\./g,'');
+  return (CCD?.docs||[]).filter(d => !q || sinTilde([d.cli, d.doc, d.contrato, d.inmueble].join(' ')).replace(/\./g,'').includes(q));
+}
+function ccPinta(){
+  const D = ccLista(), sum = l => l.reduce((a,d)=>a+Number(d.saldo),0);
+  const g = { vencido:D.filter(d=>cxGrupo(d)==='vencido'), semana:D.filter(d=>cxGrupo(d)==='semana'), despues:D.filter(d=>cxGrupo(d)==='despues') };
+  const k = (id, l, arr, color) => `<button class="pr-kpi ccK" data-f="${id}" style="text-align:left;cursor:pointer;font:inherit;color:inherit;${color?'border-left-color:'+color+';':''}${CCF===id?'outline:2px solid var(--brand);':''}">
+      <div class="l">${l}</div><div class="v">${fmt(sum(arr))}</div><div class="s">${arr.length} ${arr.length===1?'cobro':'cobros'}</div></button>`;
+  $('ccKpi').innerHTML = k('vencido','Vencido',g.vencido,'#d9534f') + k('semana','Vence en 7 días',g.semana,'#e0a75e') + k('despues','Vence después',g.despues) + k('todo','Total pendiente',D);
+  $('ccKpi').querySelectorAll('.ccK').forEach(b => b.onclick = () => { CCF = b.dataset.f; ccPinta(); });
+  const L = CCF==='todo' ? D : g[CCF];
+  $('ccFil').textContent = CCF==='todo' ? '' : 'Mostrando: ' + ({vencido:'vencidos', semana:'vencen en los próximos 7 días', despues:'vencen después'})[CCF] + ' · toque «Total pendiente» para ver todos.';
+  const est = d => d.dias > 0 ? `<span style="color:#d9534f;font-weight:600">Vencido hace ${d.dias} ${d.dias===1?'día':'días'}</span>`
+    : d.dias === 0 ? '<span style="color:#e0a75e;font-weight:600">Vence hoy</span>'
+    : d.dias >= -7 ? `<span style="color:#e0a75e;font-weight:600">Vence en ${-d.dias} ${d.dias===-1?'día':'días'}</span>` : `<span class="muted">En ${-d.dias} días</span>`;
+  const puedeCobrar = !!$('tRec') && !$('tRec').classList.contains('hide');
+  const unaSoc = !!$('ccSoc').value;
+  $('ccTab').innerHTML = `<table class="pr-tab"><thead><tr><th>Vence</th><th>Cliente</th><th>Documento</th><th>${unaSoc?'Contrato':'Sociedad · Contrato'}</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Abonado</th><th class="n">Saldo</th><th></th></tr></thead><tbody>
+    ${L.map(d => `<tr style="${d.dias>0?'background:rgba(217,83,79,.07)':d.dias>=-7?'background:rgba(224,167,94,.08)':''}">
+      <td style="white-space:nowrap">${fecha(d.vence)}<br><span style="font-size:12px">${est(d)}</span></td>
+      <td><button class="link ccMov" data-t="${esc(d.ter||'')}" data-d="${esc(d.doc||'')}" title="Ver todo el movimiento de este cliente" style="font-weight:700;text-align:left;padding:0">${esc(d.cli||'')}</button><br><span class="muted" style="font-size:12px">${esc(docTer({doc:d.doc, tipo_doc:d.tipo_doc, dv:d.dv}))}</span></td>
+      <td>${esc(d.tipo_n||d.tipo)}${d.numero?' · Factura '+esc(d.numero):''}<br><span class="muted" style="font-size:12px">${d.cuota?'vence el '+fecha(d.vence):'periodo '+esc(d.periodo||'')}</span></td>
+      <td style="font-size:12.5px">${unaSoc?'':esc(d.soc_n)+'<br>'}<b>${esc(d.contrato)}</b>${d.inmueble?'<br><span class="muted">'+esc(d.inmueble)+'</span>':''}</td>
+      <td class="n">${fmt(d.total)}</td><td class="n">${Number(d.ret)?fmt(d.ret):''}</td><td class="n">${Number(d.abonado)?fmt(d.abonado):''}</td>
+      <td class="n" style="font-weight:700">${fmt(d.saldo)}</td>
+      <td style="white-space:nowrap">${d.soporte?`<a href="https://drive.google.com/file/d/${encodeURIComponent(d.soporte)}/view" target="_blank" rel="noopener" style="font-size:12px">Factura ↗</a>`:''}
+        ${puedeCobrar?`<br><button class="btn2 ccCob" data-k="${d.contrato_id}" style="padding:5px 10px;margin-top:4px;font-size:12.5px">Cobrar</button>`:''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No hay cuentas por cobrar en esta selección.</td></tr>'}
+    </tbody><tfoot><tr class="pr-tot"><td colspan="7">Total ${L.length} ${L.length===1?'cobro':'cobros'}</td><td class="n">${fmt(sum(L))}</td><td></td></tr></tfoot></table>`;
+  $('ccTab').querySelectorAll('.ccCob').forEach(b => b.onclick = () => ccCobrar(Number(b.dataset.k)));
+  $('ccTab').querySelectorAll('.ccMov').forEach(b => b.onclick = () => clAbrir(b.dataset.t, b.dataset.d));
+}
+function ccCobrar(id){
+  tab('tRec');
+  if(!(CTX?.contratos||[]).some(k => k.id === id)) return alert('Ese contrato no aparece en «Registrar ingreso» para la empresa escogida.');
+  abrir(id);
+}
+function ccFilas(){
+  const L = CCF==='todo' ? ccLista() : ccLista().filter(d => cxGrupo(d)===CCF);
+  return L.map(d => ({ Vence:d.vence, Estado:d.dias>0?'Vencido '+d.dias+' dias':d.dias===0?'Vence hoy':'Faltan '+(-d.dias)+' dias', Cliente:d.cli||'', Documento_cliente:docTer({doc:d.doc, tipo_doc:d.tipo_doc, dv:d.dv}),
+    Tipo:d.tipo_n||d.tipo, Factura:d.numero||'', Periodo:d.periodo||'', Sociedad:d.soc_n, Contrato:d.contrato, Inmueble:d.inmueble||'', Valor:Number(d.total), Retencion:Number(d.ret), Abonado:Number(d.abonado), Saldo:Number(d.saldo) }));
+}
+async function ccPdf(){
+  const f = ccFilas(), e = $('ccSoc').value, titular = e ? $('ccSoc').selectedOptions[0].text : 'Sociedades de Luis Carlos Correa Betancur';
+  const w = window.open('', '_blank'); const lg = e ? await logoSoc(Number(e)) : null;
+  const tot = f.reduce((a,x)=>a+x.Saldo,0), venc = f.filter(x=>x.Estado.startsWith('Vencido')).reduce((a,x)=>a+x.Saldo,0);
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Cuentas por cobrar ${hoyCO()}</title><style>${estiloPdf}</style></head><body>
+    <div class="hd">${lg?`<img src="${lg}" style="height:70px">`:''}<div><h1>${esc(titular)}</h1><div class="m">RELACIÓN DE CUENTAS POR COBRAR · ${esc(CAT.ciudad)}, ${fecha(hoyCO())}</div></div></div>
+    <div class="k"><div>Vencido<b>${fmt(venc)}</b></div><div>Por vencer<b>${fmt(tot-venc)}</b></div><div>Total pendiente<b>${fmt(tot)}</b></div></div>
+    <table><thead><tr><th>Vence</th><th>Estado</th><th>Cliente</th><th>Documento</th><th>Sociedad · Contrato</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Abonado</th><th class="n">Saldo</th></tr></thead><tbody>
+    ${f.map(x => `<tr><td>${fecha(x.Vence)}</td><td class="${x.Estado.startsWith('Vencido')?'v':''}">${esc(x.Estado.replace('dias','días'))}</td><td>${esc(x.Cliente)}<br><span class="m">${esc(x.Documento_cliente)}</span></td><td>${esc(x.Tipo)}${x.Factura?' · Factura '+esc(x.Factura):''}<br><span class="m">${esc(x.Periodo)}</span></td>
+      <td>${esc(x.Sociedad)}<br><span class="m">${esc(x.Contrato)}${x.Inmueble?' · '+esc(x.Inmueble):''}</span></td><td class="n">${fmt(x.Valor)}</td><td class="n">${x.Retencion?fmt(x.Retencion):''}</td><td class="n">${x.Abonado?fmt(x.Abonado):''}</td><td class="n"><b>${fmt(x.Saldo)}</b></td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="8">Total ${f.length} cobros</td><td class="n">${fmt(tot)}</td></tr></tfoot></table>
+    <p class="m" style="margin-top:10px">${esc($('ccNota').textContent)}</p>
+    <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
+  w.document.close();
+}
+// ----- Movimiento por cliente (pg_cliente_relacion, pg_clientes_buscar; 0111): espejo de Movimiento por proveedor -----
+let CLF = null, CLT = null, CLSEL = null, CLD = null, CLIR = null;
+async function cargaClientes(){
+  if(!CLF){
+    const { data, error } = await sb.rpc('pg_cliente_relacion', { p:{} });
+    if(error) return msg($('clMsg'), limpiaErr(error));
+    CLF = data;
+    $('clSoc').innerHTML = '<option value="">Todas las sociedades</option>' + (CLF.sociedades||[]).map(x => `<option value="${x.id}">${esc(x.n)}</option>`).join('');
+    socFija('clSoc'); ['clSoc','clDesde','clHasta'].forEach(id => $(id).onchange = clConsulta);
+    $('clB').oninput = clPinta;
+    $('clIr').onclick = () => {
+      if(CLSEL) return clConsulta();
+      const b = $('clR').querySelectorAll('.clEs');
+      if(b.length === 1) return b[0].click();
+      msg($('clMsg'), b.length ? 'Hay varios clientes con ese nombre: pulse «Escoger» en el que corresponde.' : 'Escriba el nombre, la cédula o el NIT del cliente.');
+    };
+    $('clB').addEventListener('keydown', e => { if(e.key === 'Enter') $('clIr').click(); });
+  }
+  if(!CLT){ const r = await sb.rpc('pg_clientes_buscar'); if(!r.error) CLT = r.data; }
+  clPinta(); clAbrirPendiente();
+}
+function clAbrir(codigo, doc){ CLIR = { codigo, doc }; tab('tCli'); }
+function clAbrirPendiente(){
+  const p = CLIR; CLIR = null; if(!p) return;
+  const t = (CLT||[]).find(x => (p.codigo && x.codigo === p.codigo) || (p.doc && String(x.doc||'') === String(p.doc)));
+  if(!t) return msg($('clMsg'), 'No se encontró ese cliente en la lista.');
+  CLSEL = null; show($('clSel'), false); show($('clW'), true);
+  $('clB').value = t.nombre; clPinta();
+  const b = [...$('clR').querySelectorAll('.clEs')].find(x => x.dataset.c === t.codigo); if(b) b.click();
+}
+function clPinta(){
+  const q = $('clB').value.trim().toLowerCase(), qd = q.replace(/\D/g,'');
+  if(q.length < 2){ $('clR').innerHTML = ''; return; }
+  const l = (CLT||[]).filter(t => (t.nombre||'').toLowerCase().includes(q) || (qd.length>=4 && String(t.doc||'').includes(qd))).slice(0, 8);
+  $('clR').innerHTML = l.map(t => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(t.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="btn2 clEs" data-c="${esc(t.codigo)}" style="padding:6px 10px">Escoger</button></div><div class="meta">${esc(docTer(t))}</div></div>`).join('') || '<p class="muted">No hay clientes con ese nombre o documento.</p>';
+  $('clR').querySelectorAll('.clEs').forEach(b => b.onclick = () => {
+    CLSEL = (CLT||[]).find(t => t.codigo===b.dataset.c);
+    $('clSel').innerHTML = `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(CLSEL.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="link" id="clCam">Cambiar</button></div><div class="meta">${esc(docTer(CLSEL))}</div></div>`;
+    show($('clSel'), true); show($('clW'), false);
+    $('clCam').onclick = () => { CLSEL = null; show($('clSel'), false); show($('clW'), true); show($('clOut'), false); $('clB').focus(); };
+    clConsulta();
+  });
+}
+async function clConsulta(){
+  if(!CLSEL) return; $('clMsg').innerHTML = '';
+  $('clOut').innerHTML = '<p class="muted">Cargando…</p>'; show($('clOut'), true);
+  const { data, error } = await sb.rpc('pg_cliente_relacion', { p:{ tercero_codigo:CLSEL.codigo, entidad_id:$('clSoc').value||null, desde:$('clDesde').value||null, hasta:$('clHasta').value||null } });
+  if(error){ $('clOut').innerHTML = ''; return msg($('clMsg'), limpiaErr(error)); }
+  CLD = data; const r = data.resumen, D = data.docs || [];
+  const k = (l, v, s) => `<div class="pr-kpi"><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
+  const favor = Number(r.saldo_total) < 0;
+  const unaSoc = !!$('clSoc').value || (data.por_sociedad||[]).length <= 1;
+  $('clOut').innerHTML = `
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start">
+      <div><h2 style="margin:0">${esc(data.cliente.nombre)}</h2><div class="muted" style="font-size:13px">${esc(docTer({doc:data.cliente.num_doc, tipo_doc:data.cliente.tipo_doc, dv:data.cliente.dv}))} · ${r.n} cobros · ${(data.contratos||[]).map(esc).join(', ') || 'sin contratos'}</div></div>
+      <div style="display:flex;gap:8px"><button class="btn2" id="clCsv" style="padding:8px 12px">Excel</button><button class="btn2" id="clPdf" style="padding:8px 12px">Imprimir / PDF</button></div>
+    </div>
+    <div class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:12px 0">
+      ${k('Total cobrado', fmt(r.facturado), Number(r.iva) ? 'IVA: ' + fmt(r.iva) : 'Sin IVA')}${k('Retenciones', fmt(r.retenciones))}${k('Abonado', fmt(r.pagado))}${k(favor ? 'Saldo a favor del cliente' : 'Saldo por cobrar', fmt(favor ? -r.saldo_total : r.saldo), favor ? 'abonó más de lo cobrado' : Number(r.saldo) > 0 ? 'pendiente' : 'al día')}
+    </div>
+    ${(data.por_sociedad||[]).length > 1 ? `<table class="pr-tab" style="margin-bottom:12px"><thead><tr><th>Sociedad</th><th class="n">Cobros</th><th class="n">Cobrado</th><th class="n">Abonado</th><th class="n">Saldo</th></tr></thead><tbody>${data.por_sociedad.map(z => `<tr><td>${esc(z.n)}</td><td class="n">${z.docs}</td><td class="n">${fmt(z.facturado)}</td><td class="n">${fmt(z.pagado)}</td><td class="n">${fmt(z.saldo)}</td></tr>`).join('')}</tbody></table>` : ''}
+    <div style="overflow-x:auto"><table class="pr-tab"><thead><tr><th>Fecha</th><th>Documento</th><th>${unaSoc?'Contrato':'Sociedad · Contrato'}</th><th>Periodo</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Abonado</th><th class="n">Saldo</th><th>Cobro</th><th></th></tr></thead><tbody>
+    ${D.map(d => `<tr><td style="white-space:nowrap">${fecha(d.f)}</td><td>${esc(d.tipo_n||d.tipo)}${d.numero?'<br><span class="muted" style="font-size:12px">Factura '+esc(d.numero)+'</span>':''}</td>
+      <td style="font-size:12.5px">${unaSoc?'':esc(d.soc)+' · '}<b>${esc(d.contrato)}</b>${d.inmueble?'<br><span class="muted">'+esc(d.inmueble)+'</span>':''}</td><td style="white-space:nowrap">${esc(d.periodo||'')}</td>
+      <td class="n">${fmt(d.total)}</td><td class="n">${Number(d.ret) ? fmt(d.ret) : ''}</td><td class="n">${fmt(d.pagado)}</td>
+      <td class="n" style="${Number(d.saldo)>0?'color:#e0a75e;font-weight:600':''}">${fmt(d.saldo)}</td><td>${cobroH(d.pagos)}</td>
+      <td>${d.soporte_drive_id ? `<a href="https://drive.google.com/file/d/${encodeURIComponent(d.soporte_drive_id)}/view" target="_blank" rel="noopener" style="font-size:12px;white-space:nowrap">Factura ↗</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">Sin cobros con esos filtros.</td></tr>'}
+    </tbody><tfoot><tr class="pr-tot"><td colspan="4">Total</td><td class="n">${fmt(r.facturado)}</td><td class="n">${fmt(r.retenciones)}</td><td class="n">${fmt(r.pagado)}</td><td class="n">${fmt(r.saldo)}</td><td colspan="2"></td></tr></tfoot></table></div>
+    ${Number(r.saldo_total) !== Number(r.saldo) ? `<div class="muted" style="font-size:12.5px;margin-top:8px">Con todos los cobros y abonos, sin filtro de fechas: cobrado ${fmt(r.causado_total)}, abonado ${fmt(r.abonado_total)}, ${Number(r.saldo_total) < 0 ? 'saldo a favor del cliente ' + fmt(-r.saldo_total) : 'saldo ' + fmt(r.saldo_total)}.</div>` : ''}`;
+  ciLinks($('clOut'));
+  $('clCsv').onclick = () => descargaCsv(clFilas(), `Movimiento ${CLD.cliente.nombre} ${hoyCO()}`); $('clPdf').onclick = clPdf;
+}
+function clFilas(){
+  return (CLD.docs||[]).map(d => ({ Fecha:d.f, Documento:d.tipo_n||d.tipo, Factura:d.numero||'', Sociedad:d.soc_n, Contrato:d.contrato, Inmueble:d.inmueble||'', Periodo:d.periodo||'',
+    Valor:Number(d.total), IVA:Number(d.iva), Retencion:Number(d.ret), Abonado:Number(d.pagado), Saldo:Number(d.saldo), Comprobantes:(d.pagos||[]).map(cobroTx).join(' ') }));
+}
+async function clPdf(){
+  const r = CLD.resumen, f = clFilas(), soc = (CLD.por_sociedad||[]);
+  const titular = soc.length === 1 ? soc[0].n : 'Sociedades de Luis Carlos Correa Betancur';
+  const w = window.open('', '_blank'); const e = $('clSoc').value; const lg = e ? await logoSoc(Number(e)) : null;
+  const filtros = [$('clDesde').value ? 'desde ' + fecha($('clDesde').value) : '', $('clHasta').value ? 'hasta ' + fecha($('clHasta').value) : ''].filter(Boolean).join(' · ');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Movimiento ${esc(CLD.cliente.nombre)}</title><style>${estiloPdf}</style></head><body>
+    <div class="hd">${lg?`<img src="${lg}" style="height:70px">`:''}<div><h1>${esc(titular)}</h1><div class="m">RELACIÓN DE COBROS Y ABONOS POR CLIENTE · ${esc(CAT.ciudad)}, ${fecha(hoyCO())}</div></div></div>
+    <p><b>Cliente:</b> ${esc(CLD.cliente.nombre)} · ${esc(docTer({doc:CLD.cliente.num_doc, tipo_doc:CLD.cliente.tipo_doc, dv:CLD.cliente.dv}))} · Contratos ${(CLD.contratos||[]).map(esc).join(', ')}${filtros ? ' · ' + esc(filtros) : ''}</p>
+    <div class="k"><div>Total cobrado<b>${fmt(r.facturado)}</b></div><div>Retenciones<b>${fmt(r.retenciones)}</b></div><div>Abonado<b>${fmt(r.pagado)}</b></div><div>Saldo por cobrar<b>${fmt(r.saldo)}</b></div></div>
+    <table><thead><tr><th>Fecha</th><th>Documento</th><th>Sociedad · Contrato</th><th>Periodo</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Abonado</th><th class="n">Saldo</th><th>Comprobantes</th></tr></thead><tbody>
+    ${f.map(x => `<tr><td>${fecha(x.Fecha)}</td><td>${esc(x.Documento)}${x.Factura?' · Factura '+esc(x.Factura):''}</td><td>${esc(x.Sociedad)} · ${esc(x.Contrato)}</td><td>${esc(x.Periodo)}</td><td class="n">${fmt(x.Valor)}</td><td class="n">${x.Retencion?fmt(x.Retencion):''}</td><td class="n">${fmt(x.Abonado)}</td><td class="n">${fmt(x.Saldo)}</td><td>${esc(x.Comprobantes)}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="4">Total (${r.n} cobros)</td><td class="n">${fmt(r.facturado)}</td><td class="n">${fmt(r.retenciones)}</td><td class="n">${fmt(r.pagado)}</td><td class="n">${fmt(r.saldo)}</td><td></td></tr></tfoot></table>
+    <p class="m" style="margin-top:14px">Relación generada desde «${esc(marcaTx())}». Valores en pesos colombianos (COP).</p>
+    <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
+  w.document.close();
+}
+// ----- Subir factura o recibo de ingresos (pg_doc_ingreso_*, 0112): espejo de «Subir soporte» de egresos -----
+let SICTX = null, SITIPO = null, SICLI = null;
+async function siCarga(){
+  const { data, error } = await sb.rpc('pg_doc_ingreso_contexto');
+  if(error){ $('siMios').textContent = ''; return msg($('siMsg'), limpiaErr(error)); }
+  SICTX = data;
+  if(!$('siTipo').children.length){
+    $('siTipo').innerHTML = (SICTX.tipos||[]).map(t => `<button class="btn2 siTp" data-c="${esc(t.c)}" type="button">${esc(t.n)}</button>`).join('');
+    $('siTipo').querySelectorAll('.siTp').forEach(b => b.onclick = () => { SITIPO = b.dataset.c; $('siTipo').querySelectorAll('.siTp').forEach(x => x.classList.toggle('on', x===b)); siCampos(); });
+    $('siFecha').value = hoyCO();
+    $('siValor').addEventListener('input', e => { const n=num(e.target.value); e.target.value = n? n.toLocaleString('es-CO').replace(/,/g,'.') : ''; });
+    $('siCliB').oninput = siPintaCli; $('siSoc').onchange = () => { siCuentas(); siContratos(); };
+    $('siK').onchange = siCuentas;
+    siSocs();
+  }
+  if(!CLT){ const r = await sb.rpc('pg_clientes_buscar'); if(!r.error) CLT = r.data; }
+  siPintaMios();
+}
+function siSocs(){
+  $('siSoc').innerHTML = (SICTX.sociedades||[]).map(e => `<option value="${e.id}">${esc(e.nombre)}</option>`).join('');
+  socFija('siSoc'); siCuentas(); siContratos();
+}
+function siCampos(){ show($('siNumW'), SITIPO === 'factura_venta'); show($('siCtaW'), SITIPO === 'pago_cliente'); }
+function siCuentas(){
+  const e = Number($('siSoc').value);
+  $('siCta').innerHTML = '<option value="">No sé / no aplica</option>' + (SICTX.cuentas||[]).filter(c => c.entidad_id === e).map(c => `<option value="${c.id}">${esc(c.n)}</option>`).join('');
+}
+function siPintaCli(){
+  const q = $('siCliB').value.trim().toLowerCase(), qd = q.replace(/\D/g,'');
+  if(q.length < 2){ $('siCliR').innerHTML = ''; return; }
+  const l = (CLT||[]).filter(t => (t.nombre||'').toLowerCase().includes(q) || (qd.length>=4 && String(t.doc||'').includes(qd))).slice(0, 8);
+  $('siCliR').innerHTML = l.map(t => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(t.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="btn2 siEs" data-c="${esc(t.codigo)}" style="padding:6px 10px">Escoger</button></div><div class="meta">${esc(docTer(t))}</div></div>`).join('') || '<p class="muted">No hay clientes con ese nombre o documento.</p>';
+  $('siCliR').querySelectorAll('.siEs').forEach(b => b.onclick = () => siEscogeCli(b.dataset.c));
+}
+function siEscogeCli(cod){
+  SICLI = (CLT||[]).find(t => t.codigo===cod) || null;
+  $('siCliSel').innerHTML = SICLI ? `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(SICLI.nombre)}</div><div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:13px"><button class="link" id="siCliC">Cambiar</button></div><div class="meta">${esc(docTer(SICLI))}</div></div>` : '';
+  show($('siCliSel'), !!SICLI); show($('siCliW'), !SICLI);
+  if(SICLI) $('siCliC').onclick = () => { SICLI = null; show($('siCliSel'),false); show($('siCliW'),true); siContratos(); $('siCliB').focus(); };
+  siContratos();
+}
+async function siContratos(){
+  if(!SICLI){ $('siK').innerHTML = '<option value="">Primero escoja el cliente</option>'; return; }
+  const { data, error } = await sb.rpc('pg_doc_ingreso_contratos', { p:{ tercero_codigo:SICLI.codigo, entidad_id:$('siSoc').value||null } });
+  if(error) return msg($('siMsg'), limpiaErr(error));
+  $('siK').innerHTML = (data||[]).length ? (data.length > 1 ? '<option value="">— Escoja —</option>' : '') + data.map(k => `<option value="${k.id}">${esc(k.codigo)}${k.inmueble?' · '+esc(k.inmueble):''}${k.estado!=='vigente'?' ('+esc(k.estado)+')':''}</option>`).join('')
+    : '<option value="">Este cliente no tiene contratos con esta sociedad</option>';
+}
+function siPintaMios(){
+  const l = SICTX?.mios || [];
+  const col = e => e === 'enlazado' || e === 'enlazado_factura' ? 'var(--brandtx)' : e === 'anulado' ? 'var(--muted)' : '#e0a75e';
+  $('siMios').innerHTML = l.length ? l.map(d => `<div class="rec rec2"><div class="ben" style="font-size:14px">${esc(d.tipo_n)} · ${esc(d.cliente)}</div>
+      <div class="money" style="font-family:Inter,system-ui,sans-serif;font-size:14px">${fmt(d.valor)}</div>
+      <div class="meta">N.º ${d.id} · ${esc(d.soc)} · ${esc(d.contrato)} · ${fecha(d.fecha)}${d.numero?' · Factura '+esc(d.numero):''}<br>
+        <span style="color:${col(d.estado)};font-weight:600">${esc(d.estado_n)}${d.comprobante?' '+esc(d.comprobante):''}${d.periodo?' del periodo '+esc(d.periodo):''}</span>${d.motivo?' · '+esc(d.motivo):''}
+        · <button class="link siVer" data-id="${d.id}">Ver documento ↗</button></div></div>`).join('') : '<p class="muted">Aún no ha subido documentos.</p>';
+  $('siMios').querySelectorAll('.siVer').forEach(b => b.onclick = () => siVer(Number(b.dataset.id)));
+}
+async function siVer(id){
+  const w = window.open('', '_blank');
+  const { data, error } = await sb.rpc('pg_doc_ingreso_archivo', { p_id:id });
+  if(error){ if(w) w.close(); return alert(limpiaErr(error)); }
+  const bin = Uint8Array.from(atob(data.base64), c => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bin], { type:data.mime }));
+  if(w) w.location = url; else window.open(url, '_blank');
+}
+$('siSubir').onclick = async () => {
+  if(!SITIPO) return msg($('siMsg'),'Escoja qué documento es.');
+  if(!$('siArch').files.length) return msg($('siMsg'),'Tome la foto o adjunte el PDF.');
+  if(!SICLI) return msg($('siMsg'),'Escoja el cliente.');
+  if(!$('siK').value) return msg($('siMsg'),'Escoja el contrato.');
+  if(SITIPO === 'factura_venta' && !$('siNum').value.trim()) return msg($('siMsg'),'Escriba el número de la factura.');
+  $('siSubir').disabled = true;
+  try {
+    const archivo = await leerArchivo($('siArch'));
+    const p = { tipo:SITIPO, tercero_codigo:SICLI.codigo, contrato_id:Number($('siK').value), numero:SITIPO==='factura_venta' ? $('siNum').value : null,
+      valor:num($('siValor').value), fecha:$('siFecha').value, cuenta_id:SITIPO==='pago_cliente' && $('siCta').value ? Number($('siCta').value) : null, descripcion:$('siDesc').value, archivo };
+    const { data, error } = await sb.rpc('pg_doc_ingreso_subir', { p });
+    if(error) throw new Error(limpiaErr(error));
+    const ok = String(data.estado).startsWith('enlazado');
+    $('siMsg').innerHTML = `<div class="msg ${ok?'ok':''}">Soporte N.º ${data.id} subido. ${esc(data.estado_n)}${data.comprobante?' '+esc(data.comprobante):''}${data.periodo?' del periodo '+esc(data.periodo):''}.${data.motivo?' '+esc(data.motivo):''} <button class="link" id="siVerUlt">Ver documento ↗</button></div>`;
+    $('siVerUlt').onclick = () => siVer(data.id);
+    $('siArch').value=''; $('siValor').value=''; $('siDesc').value=''; $('siNum').value=''; $('siCta').value='';
+    SITIPO=null; $('siTipo').querySelectorAll('.siTp').forEach(x => x.classList.remove('on')); siCampos();
+    await siCarga();
+  } catch(e){ msg($('siMsg'), e.message); }
+  $('siSubir').disabled = false;
+};
 const docTer = t => { if(!t.doc) return 'Sin documento'; const n = /^\d+$/.test(t.doc) ? Number(t.doc).toLocaleString('es-CO').replace(/,/g,'.') : t.doc;
   return `${({CC:'C.C.',NIT:'NIT',CE:'C.E.',PP:'Pasaporte'})[t.tipo_doc]||t.tipo_doc||''} ${n}${t.tipo_doc==='NIT'&&t.dv!=null?'-'+t.dv:''}`.trim(); };
 const tarjetaTer = (t, boton) => `
@@ -5485,6 +5810,9 @@ function recargaPantallaSoc(){
   if(on && on.id === 'tSoc' && $('soSoc').dataset.ok){ socFija('soSoc'); $('soObra').dataset.e = ''; soConsulta(); }
   if(on && on.id === 'tDoc' && $('dlSoc').options.length){ socFija('dlSoc'); dlPinta(); }
   if(on && on.id === 'tPrv' && $('pvSoc').options.length){ socFija('pvSoc'); $('pvSoc').onchange(); }
+  if(on && on.id === 'tCxc' && $('ccSoc').dataset.ok){ socFija('ccSoc'); ccCarga(); }
+  if(on && on.id === 'tCli' && $('clSoc').options.length){ socFija('clSoc'); clConsulta(); }
+  if(on && on.id === 'tSopI' && SICTX){ siSocs(); }
   if(on && on.id === 'tReaj') reCarga();
   if(on && on.id === 'tAle') cargaAlertas();
   if(on && on.id === 'tMora') moCarga();
