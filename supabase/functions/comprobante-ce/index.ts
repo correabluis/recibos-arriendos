@@ -78,7 +78,13 @@ async function procesarEgreso(id: number, uid: string, usr: any, body: any) {
   // «rehacer» (2026-12-05): el PDF se vuelve a generar con el mismo contenido económico y mejor detalle (p. ej. el anticipo
   // descontado); reemplaza la huella y el archivo de Drive. Solo con boleto del sistema o sesión de administrador.
   const rehacer = !!body.rehacer && !anulado;
-  if (!anulado) await sql`update tesoreria.comprobante set pdf_storage_path = ${ruta}, pdf_sha256 = ${sha} where id = ${id} and (pdf_sha256 is null or ${rehacer})`;
+  // Cambiar el PDF ya registrado solo se permite al rehacer: la base guarda la huella y el archivo anteriores en
+  // tesoreria.comprobante_pdf_historial (privado.fn_comprobante_inmutable, permiso de la transacción tesoreria.rehacer_pdf).
+  // deno-lint-ignore no-explicit-any
+  if (!anulado) await sql.begin(async (tx: any) => {
+    if (rehacer) await tx`select set_config('tesoreria.rehacer_pdf', 'on', true)`;
+    await tx`update tesoreria.comprobante set pdf_storage_path = ${ruta}, pdf_sha256 = ${sha} where id = ${id} and (pdf_sha256 is null or ${rehacer})`;
+  });
   // Firma RECIBIDO llegó después de archivar: el PDF firmado reemplaza al de Drive (decisión de Luis 2026-12-02)
   const [fr] = await sql`select firmado_en from documentos.firma where comprobante_id = ${id} and papel = 'recibido' limit 1`;
   const [ar] = await sql`select drive_id, archivado_en from tesoreria.comprobante_archivo where comprobante_id = ${id} and not anulado`;
@@ -93,7 +99,11 @@ async function procesarEgreso(id: number, uid: string, usr: any, body: any) {
   // Drive al instante (se espera, para devolver el enlace al formulario)
   const driveId = await archivarEnDrive(sql, id, anulado);
   if (refirmar && driveId && driveId !== ar.drive_id) {
-    await sql`update tesoreria.comprobante set pdf_drive_id = ${driveId} where id = ${id}`;
+    // deno-lint-ignore no-explicit-any
+    await sql.begin(async (tx: any) => {
+      await tx`select set_config('tesoreria.rehacer_pdf', 'on', true)`;
+      await tx`update tesoreria.comprobante set pdf_drive_id = ${driveId} where id = ${id}`;
+    });
     const tkd = await accessToken(sql).catch(() => null);
     if (tkd) await papelera(tkd, ar.drive_id).catch(() => {});
   }
