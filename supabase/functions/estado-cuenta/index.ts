@@ -90,8 +90,15 @@ async function datosPdf(contratoId: number, periodo: string, rango?: { desde: st
         left join tesoreria.v_comprobante vc on vc.id = c.id
        where l.contrato_id = ${contratoId}) x
     order by fecha, ord, id`;
+  // 0101: contrato en acuerdo de pago → antigüedad por cuotas del acuerdo (mismo criterio de la ficha)
+  const [ap] = await sql`select a.radicado, a.capital::bigint as capital,
+      (select json_agg(json_build_object('numero', q.numero, 'vencimiento', q.vencimiento::text, 'valor', q.valor::bigint) order by q.numero)
+         from arriendos.acuerdo_cuota q where q.acuerdo_id = a.id) as cuotas
+    from arriendos.acuerdo_pago a where a.contrato_id = ${contratoId} and privado.fn_contrato_por_acuerdo(${contratoId})
+    order by a.fecha desc limit 1`;
+  const acuerdo = ap ? { radicado: ap.radicado, capital: Number(ap.capital), cuotas: (ap.cuotas ?? []).map((q: { numero: number; vencimiento: string; valor: number }) => ({ ...q, valor: Number(q.valor) })) } : null;
   const ahora = bogota();
-  const c = calcular(movs as never, periodo, ahora.fecha, k.estado_cuenta_desde ? String(k.estado_cuenta_desde).slice(0, 10) : null, Number(tope), rango);
+  const c = calcular(movs as never, periodo, ahora.fecha, k.estado_cuenta_desde ? String(k.estado_cuenta_desde).slice(0, 10) : null, Number(tope), rango, acuerdo);
   const juridica = arr?.tipo_persona === "juridica";
   const d = {
     contrato: { codigo: k.codigo },
