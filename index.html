@@ -5447,13 +5447,10 @@ async function cargaContextoSoc(){
   sel.disabled = socs.length === 1 && !data.consolidado;
   show($('ctxW'), true);
   if(data.rol === 'admin'){ show($('tReaj'), true); show($('tMora'), true); show($('tGar'), true); }
-  if(data.rol === 'admin') sb.rpc('pg_facturas_lista', { p:{ sociedad: socActual() } }).then(r => show($('tFac'), !r.error));   // Facturas solo si su función ya está instalada
-  if(data.rol === 'admin') sb.rpc('pg_conciliacion_resumen', { p:{ sociedad: socActual() } }).then(r => show($('tCon'), !r.error));   // Conciliación solo si 0019 ya está instalado
-  if(data.rol === 'admin') sb.rpc('pg_tesoreria', { p:{ sociedad: socActual(), dias:7 } }).then(r => show($('tTes'), !r.error));   // Saldos y vencimientos solo si 0022 ya está instalado
-  if(data.rol === 'admin') sb.rpc('pg_flujo', { p:{ sociedad: socActual() } }).then(r => show($('tFlu'), !r.error));   // Flujo de caja solo si 0026 ya está instalado
-  if(data.rol === 'admin') sb.rpc('pg_cierres', { p:{ sociedad: socActual() } }).then(r => show($('tCie'), !r.error));   // Cierres solo si 0027 ya está instalado
-  if(data.rol === 'admin') sb.rpc('pg_avisos_lista', { p:{ sociedad: socActual() } }).then(r => show($('tAvi'), !r.error));   // Avisos solo si 0028 ya está instalado
-  if(data.rol === 'admin') sb.rpc('pg_bandeja_lista', { p_estado:'por_revisar' }).then(r => show($('tBan'), !r.error));   // Bandeja solo si 0091 ya está instalado
+  // 2026-12-08: estas pantallas ya están instaladas. Antes se llamaba su función pesada solo para saber si existía:
+  // 7 consultas a la vez en cada entrada y cambio de empresa recargaban la base (statement timeout). Ahora se muestran
+  // al administrador sin consultar; cada pantalla avisa si su función falla al abrirla.
+  if(data.rol === 'admin') ['tFac','tCon','tTes','tFlu','tCie','tAvi','tBan'].forEach(t => show($(t), true));
   if(!store.getItem('ctx_soc')){ await escogeEmpresa(); recargaPantallaSoc(); }
   sel.value = store.getItem('ctx_soc');
   pintaLogo();
@@ -5569,10 +5566,18 @@ const fmtIn = n => { n = Number(n)||0; const a = Math.abs(n);
   if(a >= 1e3) return Math.round(n/1e3).toLocaleString('es-CO') + ' mil'; return String(Math.round(n)); };
 const fmtV = n => (Math.round(Number(n)||0)).toLocaleString('es-CO').replace(/,/g,'.') + '<small>COP</small>';
 // Entrada: si la función existe, el administrador (o quien tenga «Inicio») entra por aquí; si no, el app sigue igual
+// Si pg_inicio falla por un momento (base ocupada, «statement timeout»), Inicio NO se esconde: se reintenta una vez
+// y, si sigue fallando, la pestaña queda con el aviso. Solo se esconde si la función no existe (2026-12-08).
+const noExisteFn = e => !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function|does not exist/i.test(e.message||''));
+async function inPedir(){
+  let r = await sb.rpc('pg_inicio', { p:{ sociedad: socActual() } });
+  if(r.error && !noExisteFn(r.error)){ await new Promise(ok => setTimeout(ok, 1500)); r = await sb.rpc('pg_inicio', { p:{ sociedad: socActual() } }); }
+  return r;
+}
 async function inEntrada(){
-  const { data, error } = await sb.rpc('pg_inicio', { p:{ sociedad: socActual() } });
-  if(error) { show($('tIni'), false); return; }
-  show($('tIni'), true); IN_PRE = data; tab('tIni');
+  const { data, error } = await inPedir();
+  if(error && noExisteFn(error)) { show($('tIni'), false); return; }
+  show($('tIni'), true); IN_PRE = error ? null : data; tab('tIni');
 }
 // Contadores del menú: lo que espera una decisión en la empresa escogida (salen de pg_inicio)
 function pintaContadores(d){
@@ -5836,8 +5841,10 @@ async function inCarga(){
   let d = IN_PRE; IN_PRE = null;
   if(!d){
     $('inK').innerHTML = '<p class="muted">Cargando…</p>';
-    const r = await sb.rpc('pg_inicio', { p:{ sociedad: socActual() } });
-    if(r.error){ $('inK').innerHTML = ''; $('inSerie').innerHTML = ''; $('inPend').innerHTML = ''; return msg($('inMsg'), limpiaErr(r.error)); }
+    const r = await inPedir();
+    if(r.error){ $('inK').innerHTML = ''; $('inSerie').innerHTML = ''; $('inPend').innerHTML = '';
+      msg($('inMsg'), 'No se pudo cargar el resumen en este momento' + (r.error.code === '57014' ? ': la base de datos estuvo ocupada. ' : ' (' + limpiaErr(r.error) + '). '));
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.textContent = 'Reintentar'; b.onclick = () => inCarga(); $('inMsg').append(b); return; }
     d = r.data;
   }
   pintaContadores(d);
