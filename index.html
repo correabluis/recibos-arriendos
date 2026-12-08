@@ -4732,7 +4732,10 @@ async function pvConsulta(){
   if(error){ $('pvOut').innerHTML = ''; return msg($('pvMsg'), limpiaErr(error)); }
   PVD = data; const r = data.resumen, D = data.docs || [], F = data.facturas || [], C = data.cuadre;
   const k = (l, v, s) => `<div class="pr-kpi"><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
-  const pagosH = d => (d.pagos||[]).map(p => p.codigo && p.pdf ? `<button class="link pvCe" data-pdf="${esc(p.pdf)}" style="font-size:12px;white-space:nowrap">${esc(p.codigo)} ↗</button>` : `<span class="muted" style="font-size:12px">${p.codigo ? esc(p.codigo) : 'Pago histórico'}</span>`).join('<br>');
+  // CE del aplicativo: PDF en storage; CE del sistema anterior registrados como HE: PDF en Drive (0116)
+  const pagosH = d => (d.pagos||[]).map(p => p.codigo && p.pdf ? `<button class="link pvCe" data-pdf="${esc(p.pdf)}" style="font-size:12px;white-space:nowrap">${esc(p.codigo)} ↗</button>`
+    : p.pdf_drive ? `<a href="https://drive.google.com/file/d/${encodeURIComponent(p.pdf_drive)}/view" target="_blank" rel="noopener" style="font-size:12px;white-space:nowrap">${esc(p.codigo || 'Comprobante')} ↗</a>`
+    : `<span class="muted" style="font-size:12px">${p.codigo ? esc(p.codigo) : 'Pago histórico'}</span>`).join('<br>');
   $('pvOut').innerHTML = `
     <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start">
       <div><h2 style="margin:0">${esc(data.proveedor.nombre)}</h2><div class="muted" style="font-size:13px">${esc(docTer({doc:data.proveedor.num_doc, tipo_doc:data.proveedor.tipo_doc, dv:data.proveedor.dv}))} · ${r.n} documentos</div></div>
