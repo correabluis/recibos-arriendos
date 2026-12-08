@@ -1955,7 +1955,7 @@ async function abrir(id){
   const fLarga = s => { const [y,m,d] = String(s).split('-').map(Number); return `${d} de ${MES_L[m-1]} de ${y}`; };
   const ac = DET.acuerdo; // 0101: contrato que se cobra por cuotas de un acuerdo de pago
   $('kCaus').innerHTML = ac ? `<b>Acuerdo de pago ${esc(ac.radicado)}:</b> ${ac.cuotas} cuotas de ${fmt(ac.valor_cuota)} · paga ${esc(ac.pagador||'')} · ${ac.pagadas} pagadas`
-      + (ac.proxima ? ` · cuota ${ac.proxima.numero}: ${fLarga(ac.proxima.vencimiento)}${Number(ac.proxima.pendiente) < Number(ac.valor_cuota) ? ' (falta ' + fmt(ac.proxima.pendiente) + ')' : ''}` : '')
+      + (ac.proxima ? ` · cuota ${ac.proxima.numero}: ${acEstado(ac.proxima, fLarga)}${Number(ac.proxima.pendiente) < Number(ac.valor_cuota) ? ' (falta ' + fmt(ac.proxima.pendiente) + ')' : ''}` : '')
     : cz && cz.dia ? `<b>Causación:</b> día ${cz.dia} de cada mes` + (cz.proxima ? ` · próxima: ${fLarga(cz.proxima)}` : '') : '<b>Causación:</b> sin cánones mensuales';
   const adm = DET.administrador, des = DET.descuentos||[];
   $('kSub').textContent += adm ? ` · Administración: por agencia (${adm.nombre}); no se le escribe al arrendatario` : ' · Administración: directa';
@@ -1969,7 +1969,7 @@ async function abrir(id){
   if(s>0) chips.push(['Saldo', s]);
   if(DET.canon_actual && Number(DET.canon_actual)!==s) chips.push(['Canon', DET.canon_actual]);
   if(ac && Number(ac.vencidas) > 1) chips.push([`${ac.vencidas} cuotas vencidas`, ac.vencido]);
-  else if(ac && ac.proxima) chips.push([`Cuota ${ac.proxima.numero} de ${ac.cuotas}`, ac.proxima.pendiente]);
+  else if(ac && ac.proxima) chips.push([`Cuota ${ac.proxima.numero} de ${ac.cuotas}${ac.proxima.estado==='en_mora' ? ' en mora' : Number(ac.vencidas) ? ' vencida' : ''}`, ac.proxima.pendiente]);
   if(DET.liquidacion_agencia) chips.unshift(['Debe llegar de la agencia', DET.liquidacion_agencia.debe_llegar]);
   $('chips').innerHTML = chips.map(([t,v])=>`<button type="button" data-v="${v}">${t}: ${fmt(v)}</button>`).join('');
   $('chips').querySelectorAll('button').forEach(b=>b.onclick=()=>{ $('valor').value = fmt(b.dataset.v).replace(' COP',''); costoAuto(); });
@@ -5032,6 +5032,22 @@ function clEscoge(codigo){
   $('clCam').onclick = () => { CLSEL = null; show($('clSel'), false); show($('clW'), true); show($('clOut'), false); $('clB').focus(); };
   clConsulta();
 }
+// Estado de una cuota de acuerdo de pago (0102): vence, vencida con plazo de tolerancia o en mora
+function acEstado(q, f = fecha){
+  if(!q) return '';
+  if(q.estado === 'en_mora') return `vencida el ${f(q.vencimiento)}, en mora desde ${f(q.mora_desde)}`;
+  if(q.estado === 'vencida_en_tolerancia') return `vencida el ${f(q.vencimiento)}, plazo de tolerancia hasta ${f(q.mora_desde)}`;
+  return `vence ${f(q.vencimiento)}`;
+}
+// Recuadro de acuerdos de pago del cliente (0102): una sola deuda, deudor principal y pagador
+function clAcuerdosH(l){
+  return (l||[]).map(a => `<div class="rec" style="margin:10px 0;padding:10px 12px;border-left:4px solid #e0a75e">
+    <b>${esc(a.contrato)} · acuerdo de pago ${esc(a.radicado)}</b> (acta ${fecha(a.fecha)}): ${a.cuotas} cuotas de ${fmt(a.valor_cuota)}, ${a.pagadas} pagadas, saldo ${fmt(a.saldo)}.
+    <div class="muted" style="font-size:12.5px;margin-top:4px">${a.rol === 'pagador'
+      ? `Paga el acuerdo como codeudor; el deudor principal es ${esc(a.deudor||'')}. Aquí se ven las cuotas del acuerdo, no los cánones viejos del contrato.`
+      : `Desde el acta, la deuda la paga ${esc(a.pagador||'')} (codeudor) por cuotas. Es la misma deuda: no se suma dos veces.`}
+      ${a.proxima ? `Cuota ${a.proxima.numero}: ${acEstado(a.proxima)}, falta ${fmt(a.proxima.pendiente)}.` : ''}</div></div>`).join('');
+}
 async function clConsulta(){
   if(!CLSEL) return; $('clMsg').innerHTML = '';
   $('clOut').innerHTML = '<p class="muted">Cargando…</p>'; show($('clOut'), true);
@@ -5046,12 +5062,13 @@ async function clConsulta(){
       <div><h2 style="margin:0">${esc(data.cliente.nombre)}</h2><div class="muted" style="font-size:13px">${esc(docTer({doc:data.cliente.num_doc, tipo_doc:data.cliente.tipo_doc, dv:data.cliente.dv}))} · ${r.n} cobros · ${(data.contratos||[]).map(esc).join(', ') || 'sin contratos'}</div></div>
       <div style="display:flex;gap:8px"><button class="btn2" id="clCsv" style="padding:8px 12px">Excel</button><button class="btn2" id="clPdf" style="padding:8px 12px">Imprimir / PDF</button></div>
     </div>
+    ${clAcuerdosH(data.acuerdos)}
     <div class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:12px 0">
       ${k('Total cobrado', fmt(r.facturado), Number(r.iva) ? 'IVA: ' + fmt(r.iva) : 'Sin IVA')}${k('Retenciones', fmt(r.retenciones))}${k('Abonado', fmt(r.pagado))}${k(favor ? 'Saldo a favor del cliente' : 'Saldo por cobrar', fmt(favor ? -r.saldo_total : r.saldo), favor ? 'abonó más de lo cobrado' : Number(r.saldo) > 0 ? 'pendiente' : 'al día')}
     </div>
     ${(data.por_sociedad||[]).length > 1 ? `<table class="pr-tab" style="margin-bottom:12px"><thead><tr><th>Sociedad</th><th class="n">Cobros</th><th class="n">Cobrado</th><th class="n">Abonado</th><th class="n">Saldo</th></tr></thead><tbody>${data.por_sociedad.map(z => `<tr><td>${esc(z.n)}</td><td class="n">${z.docs}</td><td class="n">${fmt(z.facturado)}</td><td class="n">${fmt(z.pagado)}</td><td class="n">${fmt(z.saldo)}</td></tr>`).join('')}</tbody></table>` : ''}
     <div style="overflow-x:auto"><table class="pr-tab"><thead><tr><th>Fecha</th><th>Documento</th><th>${unaSoc?'Contrato':'Sociedad · Contrato'}</th><th>Periodo</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Abonado</th><th class="n">Saldo</th><th>Cobro</th><th></th></tr></thead><tbody>
-    ${D.map(d => `<tr><td style="white-space:nowrap">${fecha(d.f)}</td><td>${esc(d.tipo_n||d.tipo)}${d.numero?'<br><span class="muted" style="font-size:12px">Factura '+esc(d.numero)+'</span>':''}</td>
+    ${D.map(d => `<tr><td style="white-space:nowrap">${fecha(d.f)}</td><td>${esc(d.tipo_n||d.tipo)}${d.cuota?'<br><span class="muted" style="font-size:12px">'+esc(d.cuota)+'</span>':''}${d.numero?'<br><span class="muted" style="font-size:12px">Factura '+esc(d.numero)+'</span>':''}</td>
       <td style="font-size:12.5px">${unaSoc?'':esc(d.soc)+' · '}<b>${esc(d.contrato)}</b>${d.inmueble?'<br><span class="muted">'+esc(d.inmueble)+'</span>':''}</td><td style="white-space:nowrap">${esc(d.periodo||'')}</td>
       <td class="n">${fmt(d.total)}</td><td class="n">${Number(d.ret) ? fmt(d.ret) : ''}</td><td class="n">${fmt(d.pagado)}</td>
       <td class="n" style="${Number(d.saldo)>0?'color:#e0a75e;font-weight:600':''}">${fmt(d.saldo)}</td><td>${cobroH(d.pagos)}</td>
@@ -5062,7 +5079,7 @@ async function clConsulta(){
   $('clCsv').onclick = () => descargaCsv(clFilas(), `Movimiento ${CLD.cliente.nombre} ${hoyCO()}`); $('clPdf').onclick = clPdf;
 }
 function clFilas(){
-  return (CLD.docs||[]).map(d => ({ Fecha:d.f, Documento:d.tipo_n||d.tipo, Factura:d.numero||'', Sociedad:d.soc_n, Contrato:d.contrato, Inmueble:d.inmueble||'', Periodo:d.periodo||'',
+  return (CLD.docs||[]).map(d => ({ Fecha:d.f, Documento:(d.tipo_n||d.tipo) + (d.cuota ? ' · ' + d.cuota : ''), Factura:d.numero||'', Sociedad:d.soc_n, Contrato:d.contrato, Inmueble:d.inmueble||'', Periodo:d.periodo||'',
     Valor:Number(d.total), IVA:Number(d.iva), Retencion:Number(d.ret), Abonado:Number(d.pagado), Saldo:Number(d.saldo), Comprobantes:(d.pagos||[]).map(cobroTx).join(' ') }));
 }
 async function clPdf(){
