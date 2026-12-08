@@ -2027,9 +2027,39 @@ $('ecSi').onclick = async () => {
       </div>
       <div class="muted" style="font-size:12px;margin-top:6px">El enlace dura 24 horas. Para enviarlo al arrendatario use «Compartir»: va el archivo PDF, no el enlace.</div></div>`;
     $('ecComp').onclick = () => ecCompartir(j);
+    if(j.envio_id) ecDestinos(j.envio_id);
   } catch(e){ $('ecOut').innerHTML = ''; msg($('ecMsg'), limpiaErr(e)); }
   $('ecSi').disabled = false;
 };
+// Envío desde la empresa (0115): se propone en «Avisos» y sale solo cuando el administrador lo aprueba
+async function ecDestinos(envioId){
+  const w = document.createElement('div'); w.id = 'ecEnv'; w.style.marginTop = '10px'; $('ecOut').appendChild(w);
+  const { data, error } = await sb.rpc('pg_estado_cuenta_destinos', { p:{ envio_id: envioId } });
+  if(error) return; // sin 0115 aplicado: queda solo «Compartir»
+  const nota = [data.modo !== 'real' ? 'Los avisos están en <b>modo prueba</b>: el envío le llega a usted, no al arrendatario.' : '',
+    data.agencia ? 'El contrato lo administra una agencia: no se le escribe al arrendatario.' : '',
+    !data.buzon ? 'La empresa no tiene buzón de correo con permiso de envío.' : ''].filter(Boolean).join(' ');
+  w.innerHTML = `<b>Enviar desde la empresa</b><div class="muted" style="font-size:12.5px">Queda en Avisos y sale solo cuando se aprueba.${nota ? ' ' + nota : ''}</div>` +
+    (data.destinos||[]).map(d => `<div style="display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-top:8px">
+      <span style="flex:1 1 180px">${esc(d.nombre)} <span class="muted" style="font-size:12px">(${esc(d.rol)}${d.autorizado ? '' : ', sin autorización de datos'})</span></span>
+      <button class="btn2 ecEnv" type="button" data-t="${esc(d.codigo)}" data-c="whatsapp" style="width:auto;padding:6px 10px" ${d.celular && !data.agencia ? '' : 'disabled'}>WhatsApp ${esc(d.celular || 'sin celular')}</button>
+      <button class="btn2 ecEnv" type="button" data-t="${esc(d.codigo)}" data-c="correo" style="width:auto;padding:6px 10px" ${d.correo && data.buzon && !data.agencia ? '' : 'disabled'}>Correo ${esc(d.correo || 'sin correo')}</button></div>`).join('') +
+    '<div id="ecEnvMsg"></div>';
+  w.querySelectorAll('.ecEnv').forEach(b => b.onclick = async () => {
+    b.disabled = true; msg($('ecEnvMsg'), '');
+    const r = await sb.rpc('pg_estado_cuenta_proponer', { p:{ envio_id: envioId, tercero: b.dataset.t, canal: b.dataset.c } });
+    if(r.error){ b.disabled = false; return msg($('ecEnvMsg'), limpiaErr(r.error)); }
+    const bl = r.data.bloqueo ? ' ' + (AVI_BLOQ[r.data.bloqueo] || r.data.bloqueo) + '.' : '';
+    if(!r.data.admin) return msg($('ecEnvMsg'), 'Quedó en Avisos para que el administrador lo apruebe.' + bl, true);
+    $('ecEnvMsg').innerHTML = `<div class="msg ok">Quedó propuesto en Avisos.${esc(bl)}</div><button class="btn" id="ecAprob" type="button" style="width:auto;padding:8px 14px;margin-top:6px">Aprobar y enviar</button>`;
+    $('ecAprob').onclick = async () => {
+      $('ecAprob').disabled = true;
+      const a = await sb.rpc('pg_avisos_decidir', { p:{ accion:'aprobar', ids:[r.data.aviso_id] } });
+      if(a.error){ $('ecAprob').disabled = false; return msg($('ecEnvMsg'), limpiaErr(a.error)); }
+      msg($('ecEnvMsg'), (r.data.bloqueo === 'fuera_de_horario' ? 'Aprobado. Sale en la próxima franja permitida' : 'Aprobado. Sale en un momento') + '; el resultado queda en Avisos.', true);
+    };
+  });
+}
 async function ecCompartir(j){
   try {
     const b = await (await fetch(j.url)).blob();
