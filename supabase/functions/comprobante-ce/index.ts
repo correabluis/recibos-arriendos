@@ -64,6 +64,7 @@ async function procesarEgreso(id: number, uid: string, usr: any, body: any) {
   usarTextos((await sql`select tesoreria.fn_textos_pdf() as t`)[0].t);
   const [logo] = await sql`select logo, logo_mime from maestros.entidad_propia where codigo = ${d.titular.codigo}`;
   const soloComprobante = await generarPdfEgreso(d, logo?.logo ? { bytes: new Uint8Array(logo.logo), mime: logo.logo_mime || "image/jpeg" } : null);
+  await anexarDocumentosDrive(id);
   const soportes = await sql`select contenido, mime, origen, nombre, creado_en from tesoreria.comprobante_soporte where comprobante_id = ${id} order by id`;
   const bytes = await unirSoportes(soloComprobante, soportes, d.codigo);
   const sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -149,4 +150,34 @@ async function procesarEgreso(id: number, uid: string, usr: any, body: any) {
   }
   return json({ ok: true, codigo: d.codigo, url, archivo: nombreArchivo, drive: arch?.drive_id ? `https://drive.google.com/file/d/${arch.drive_id}/view` : null,
     drive_pendiente: !arch?.drive_id && !driveId, envio, soportes: soportes.length });
+}
+
+// Documento de la cuenta por pagar archivado en Drive (factura, recibo, foto del soporte): se guarda como soporte del
+// comprobante para que el PDF lo lleve después del CE (Luis 2026-12-08: «cada CE lleva su soporte»). Si el mismo archivo
+// ya es soporte (misma huella), no se duplica. Formatos admitidos: los del check de tesoreria.comprobante_soporte.
+async function anexarDocumentosDrive(id: number) {
+  const docs = await sql`select distinct x.soporte_drive_id as fid from tesoreria.comprobante_linea l
+      join tesoreria.cuenta_por_pagar x on x.id = l.cuenta_por_pagar_id
+     where l.comprobante_id = ${id} and x.soporte_drive_id is not null
+       and not exists (select 1 from tesoreria.comprobante_soporte s where s.comprobante_id = ${id} and s.origen_ref = 'drive:' || x.soporte_drive_id)`;
+  if (!docs.length) return;
+  const tk = await accessToken(sql).catch(() => null);
+  if (!tk) return;
+  for (const { fid } of docs) {
+    try {
+      const api = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fid)}`;
+      const m = await fetch(`${api}?fields=name,mimeType&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${tk}` } });
+      if (!m.ok) { console.error("soporte Drive", fid, m.status); continue; }
+      const meta = await m.json();
+      const r = await fetch(`${api}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${tk}` } });
+      if (!r.ok) { console.error("soporte Drive", fid, r.status); continue; }
+      const b = new Uint8Array(await r.arrayBuffer());
+      const sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b))).map((x) => x.toString(16).padStart(2, "0")).join("");
+      await sql`insert into tesoreria.comprobante_soporte (comprobante_id, contenido, mime, origen, origen_ref, nombre, sha256)
+        values (${id}, ${Buffer.from(b)}, ${meta.mimeType}, 'drive', ${"drive:" + fid}, ${meta.name}, ${sha})
+        on conflict (comprobante_id, sha256) do nothing`;
+    } catch (e) {
+      console.error("soporte Drive", fid, String((e as Error)?.message || e));
+    }
+  }
 }
