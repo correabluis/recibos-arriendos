@@ -49,13 +49,14 @@ function lineaTxt(v: string): string {
   return m ? `+57 ${m[1]} ${m[2]} ${m[3]}` : n;
 }
 const marcas = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (x, k) => v[k] ?? x);
-const TEXTOS = ["pdf_ec_pie_efectivo", "pdf_ec_pie_sin_efectivo", "pdf_ec_elaborado", "pdf_ec_generado", "pdf_ec_privacidad", "whatsapp_remitente", "pdf_ciudad_expedicion",
-  "pdf_ec_generado_app", "pdf_ec_privacidad_app"];
+const TEXTOS = ["pdf_ec_pie_efectivo", "pdf_ec_pie_sin_efectivo", "pdf_ec_elaborado", "pdf_ec_generado", "pdf_ec_privacidad", "whatsapp_remitente", "pdf_ciudad_expedicion"];
+const TEXTOS_APP = ["pdf_ec_generado_app", "pdf_ec_privacidad_app"]; // 0114: solo los exige el modo aplicativo
 
 async function datosPdf(contratoId: number, periodo: string, rango?: { desde: string | null; hasta: string }, app = false) {
   // Textos, línea, ciudad y tope salen de la base (fase 1 regla de oro, 0056). Si falta uno, no se genera el PDF.
-  const tx = Object.fromEntries((await sql`select clave, valor from maestros.parametro_texto where clave = any(${TEXTOS})`).map((r) => [r.clave, r.valor]));
-  const falta = TEXTOS.filter((k) => !tx[k]);
+  const claves = app ? [...TEXTOS, ...TEXTOS_APP] : TEXTOS;
+  const tx = Object.fromEntries((await sql`select clave, valor from maestros.parametro_texto where clave = any(${claves})`).map((r) => [r.clave, r.valor]));
+  const falta = claves.filter((k) => !tx[k]);
   if (falta.length) throw new Error(`Faltan textos en maestros.parametro_texto: ${falta.join(", ")}`);
   const [{ tope }] = await sql`select privado.fn_parametro('tope_ajuste_al_peso', current_date) as tope`;
   if (tope == null) throw new Error("Falta tope_ajuste_al_peso en tesoreria.parametro");
@@ -89,8 +90,15 @@ async function datosPdf(contratoId: number, periodo: string, rango?: { desde: st
         left join tesoreria.v_comprobante vc on vc.id = c.id
        where l.contrato_id = ${contratoId}) x
     order by fecha, ord, id`;
+  // 0101: contrato en acuerdo de pago → antigüedad por cuotas del acuerdo (mismo criterio de la ficha)
+  const [ap] = await sql`select a.radicado, a.capital::bigint as capital,
+      (select json_agg(json_build_object('numero', q.numero, 'vencimiento', q.vencimiento::text, 'valor', q.valor::bigint) order by q.numero)
+         from arriendos.acuerdo_cuota q where q.acuerdo_id = a.id) as cuotas
+    from arriendos.acuerdo_pago a where a.contrato_id = ${contratoId} and privado.fn_contrato_por_acuerdo(${contratoId})
+    order by a.fecha desc limit 1`;
+  const acuerdo = ap ? { radicado: ap.radicado, capital: Number(ap.capital), cuotas: (ap.cuotas ?? []).map((q: { numero: number; vencimiento: string; valor: number }) => ({ ...q, valor: Number(q.valor) })) } : null;
   const ahora = bogota();
-  const c = calcular(movs as never, periodo, ahora.fecha, k.estado_cuenta_desde ? String(k.estado_cuenta_desde).slice(0, 10) : null, Number(tope), rango);
+  const c = calcular(movs as never, periodo, ahora.fecha, k.estado_cuenta_desde ? String(k.estado_cuenta_desde).slice(0, 10) : null, Number(tope), rango, acuerdo);
   const juridica = arr?.tipo_persona === "juridica";
   const d = {
     contrato: { codigo: k.codigo },
@@ -131,9 +139,9 @@ async function desdeApp(req: Request, body: Record<string, unknown>) {
     if (up.error) throw new Error("No se pudo guardar el PDF: " + up.error.message);
     const { data: f } = await sb.storage.from("estados-cuenta").createSignedUrl(ruta, 24 * 3600);
     if (!f?.signedUrl) throw new Error("No se pudo crear el enlace del PDF");
-    await sql`insert into arriendos.estado_cuenta_envio (contrato_id, paso, periodo, desde, hasta, generado_por, ruta)
-              values (${Number(per.contrato_id)}, 'app', 'rango', ${desde}, ${hasta}, ${per.usuario}, ${ruta})`;
-    return json({ url: f.signedUrl, nombre: `Estado de cuenta ${d.contrato.codigo} al ${hasta}.pdf`, saldo: d.saldo, corte: d.corteTxt, contrato: d.contrato.codigo });
+    const [reg] = await sql`insert into arriendos.estado_cuenta_envio (contrato_id, paso, periodo, desde, hasta, generado_por, ruta)
+              values (${Number(per.contrato_id)}, 'app', 'rango', ${desde}, ${hasta}, ${per.usuario}, ${ruta}) returning id`;
+    return json({ envio_id: reg.id, url: f.signedUrl, nombre: `Estado de cuenta ${d.contrato.codigo} al ${hasta}.pdf`, saldo: d.saldo, corte: d.corteTxt, contrato: d.contrato.codigo });
   } catch (e) {
     return json({ error: String((e as Error).message || e) }, 500);
   }

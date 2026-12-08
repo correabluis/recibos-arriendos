@@ -82,8 +82,12 @@ export async function generarEstadoCuenta(d: J, logo?: { bytes: Uint8Array; mime
   y -= 42;
 
   // Antigüedad del saldo pendiente al corte (solo si hay pendientes)
+  if (d.acuerdoTxt) {
+    for (const l of partir(d.acuerdoTxt, R, 8.5, AN)) { txt(l, M, y); y -= 11; }
+    y -= 6;
+  }
   if (d.tramos && d.pendientes.length) {
-    txt("Antigüedad del saldo pendiente al corte", M, y, { f: B, size: 9 }); y -= 6;
+    txt(d.acuerdoTxt ? "Antigüedad de las cuotas vencidas al corte" : "Antigüedad del saldo pendiente al corte", M, y, { f: B, size: 9 }); y -= 6;
     const tr: [string, number][] = [["0 a 30 días", d.tramos.d0_30], ["31 a 60 días", d.tramos.d31_60], ["61 a 90 días", d.tramos.d61_90], ["Más de 90 días", d.tramos.d90]];
     const cwT = AN / tr.length;
     tr.forEach(([t, v], i) => {
@@ -94,10 +98,15 @@ export async function generarEstadoCuenta(d: J, logo?: { bytes: Uint8Array; mime
     });
     y -= 46;
   }
+  if (d.acuerdoTxt && d.porVencer > 0) {
+    txt(`Cuotas del acuerdo por vencer (${d.cuotasPorVencer}):`, M, y, { f: B, size: 9 });
+    der(cop(d.porVencer), M + AN, y, { f: B, size: 9 });
+    y -= 18;
+  }
 
   // Pendientes
   if (d.pendientes.length) {
-    txt("Valores pendientes", M, y, { f: B, size: 9 }); y -= 6;
+    txt(d.acuerdoTxt ? "Cuotas vencidas del acuerdo" : "Valores pendientes", M, y, { f: B, size: 9 }); y -= 6;
     const cw = [AN - 270, 90, 100, 80];
     const enc = ["Concepto", "Vencimiento", "Pendiente", "Días de mora"];
     page.drawRectangle({ x: M, y: y - 15, width: AN, height: 15, color: CELESTE });
