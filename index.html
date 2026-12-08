@@ -5447,13 +5447,10 @@ async function cargaContextoSoc(){
   sel.disabled = socs.length === 1 && !data.consolidado;
   show($('ctxW'), true);
   if(data.rol === 'admin'){ show($('tReaj'), true); show($('tMora'), true); show($('tGar'), true); }
-  if(data.rol === 'admin') sb.rpc('pg_facturas_lista', { p:{ sociedad: socActual() } }).then(r => show($('tFac'), !r.error));   // Facturas solo si su función ya está instalada
-  if(data.rol === 'admin') sb.rpc('pg_conciliacion_resumen', { p:{ sociedad: socActual() } }).then(r => show($('tCon'), !r.error));   // Conciliación solo si 0019 ya está instalado
-  if(data.rol === 'admin') sb.rpc('pg_tesoreria', { p:{ sociedad: socActual(), dias:7 } }).then(r => show($('tTes'), !r.error));   // Saldos y vencimientos solo si 0022 ya está instalado
-  if(data.rol === 'admin') sb.rpc('pg_flujo', { p:{ sociedad: socActual() } }).then(r => show($('tFlu'), !r.error));   // Flujo de caja solo si 0026 ya está instalado
-  if(data.rol === 'admin') sb.rpc('pg_cierres', { p:{ sociedad: socActual() } }).then(r => show($('tCie'), !r.error));   // Cierres solo si 0027 ya está instalado
-  if(data.rol === 'admin') sb.rpc('pg_avisos_lista', { p:{ sociedad: socActual() } }).then(r => show($('tAvi'), !r.error));   // Avisos solo si 0028 ya está instalado
-  if(data.rol === 'admin') sb.rpc('pg_bandeja_lista', { p_estado:'por_revisar' }).then(r => show($('tBan'), !r.error));   // Bandeja solo si 0091 ya está instalado
+  // 2026-12-08: estas pantallas ya están instaladas. Antes se llamaba su función pesada solo para saber si existía:
+  // 7 consultas a la vez en cada entrada y cambio de empresa recargaban la base (statement timeout). Ahora se muestran
+  // al administrador sin consultar; cada pantalla avisa si su función falla al abrirla.
+  if(data.rol === 'admin') ['tFac','tCon','tTes','tFlu','tCie','tAvi','tBan'].forEach(t => show($(t), true));
   if(!store.getItem('ctx_soc')){ await escogeEmpresa(); recargaPantallaSoc(); }
   sel.value = store.getItem('ctx_soc');
   pintaLogo();
