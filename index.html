@@ -1271,7 +1271,8 @@
         <div class="caja-h pr-h"><b style="color:#fff">Indicadores</b></div>
         <div class="caja-b"><div id="prGraf" class="pr-graf">
           <div id="gRubBox" class="pr-ancho hide"><div class="pr-gt">Discriminación del costo del proyecto</div><div id="gRubW" style="height:300px"><canvas id="gRub"></canvas></div><div class="muted" id="gRubNota" style="font-size:11.5px;margin-top:4px"></div></div>
-          <div id="gProvBox" class="pr-ancho hide"><div class="pr-gt">Costo por proveedor</div><div id="gProvW" style="height:300px"><canvas id="gProv"></canvas></div><div class="muted" style="font-size:11.5px;margin-top:4px">Toque un proveedor para ver cuánto es de cada rubro; tóquelo otra vez para abrir su movimiento.</div></div>
+          <div id="gProvBox" class="pr-ancho hide"><div class="pr-gt">Costo por proveedor</div><div id="gProvW" style="height:300px"><canvas id="gProv"></canvas></div><div class="muted" style="font-size:11.5px;margin-top:4px">Toque un proveedor para ver cuánto es de cada rubro; tóquelo otra vez para abrir su movimiento.</div>
+            <details id="gProvOtros" class="hide" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600"></summary><div style="overflow-x:auto" id="gProvOtrosT"></div></details></div>
           <div><div class="pr-gt">Inversión mensual y acumulada</div><div style="height:270px"><canvas id="gMes"></canvas></div></div>
           <div><div class="pr-gt">Distribución del costo por fase</div><div style="height:270px"><canvas id="gFase"></canvas></div></div>
           <div><div class="pr-gt">Presupuesto vs. real por capítulo</div><div id="gPvrW" style="height:300px"><canvas id="gPvr"></canvas></div><div class="muted" style="font-size:11.5px;margin-top:4px">El real no incluye gastos históricos aún sin capítulo.</div></div>
@@ -2472,7 +2473,17 @@ async function pintaGraficas(d){
   const prv = d.por_proveedor || [];
   show($('gProvBox'), prv.length > 0 && rub.length > 0);
   if(prv.length && rub.length){
-    $('gProvW').style.height = Math.max(200, 34 * prv.length + 90) + 'px';
+    $('gProvW').style.height = Math.max(200, 28 * prv.length + 90) + 'px';
+    // «Otros» se abre: cada proveedor menor con su valor y porcentaje, y enlace a su movimiento
+    const otros = prv.find(p => p.otros);
+    show($('gProvOtros'), !!otros?.detalle?.length);
+    if(otros?.detalle?.length){
+      $('gProvOtros').querySelector('summary').textContent = `Ver uno por uno: ${otros.nombre} (${fmt(otros.total)})`;
+      $('gProvOtrosT').innerHTML = otros.detalle.map((p, i) => `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px">
+          <span>${p.codigo || p.doc ? `<button class="link gpoMov" data-i="${i}" style="text-align:left;padding:0">${esc(p.nombre)}</button>` : esc(p.nombre)}</span>
+          <span style="white-space:nowrap">${fmt(p.total)} <span class="muted">· ${fmtPct(p.pct)}</span></span></div>`).join('');
+      $('gProvOtrosT').querySelectorAll('.gpoMov').forEach(b => b.onclick = () => { const p = otros.detalle[Number(b.dataset.i)]; pvAbrir(p.codigo, p.doc); });
+    }
     let tocado = null;
     GRAF.prov = new Chart($('gProv'), { type:'bar', plugins:[valoresBarra],
       data:{ labels: prv.map(p => p.nombre), totales: prv.map(p => Number(p.total)), pcts: prv.map(p => p.pct),
