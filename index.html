@@ -1244,6 +1244,27 @@
           </div>
         </div>
       </section>
+      <section class="caja pr-sec hide" id="soSec">
+        <div class="caja-h pr-h"><b style="color:#fff">Indicadores para socios</b><span class="pr-s">Costo por m², proyección al terminar y rentabilidad esperada</span></div>
+        <div class="caja-b">
+          <div id="soKpi" class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"></div>
+          <div id="soAviso" class="muted" style="font-size:12px;margin-top:8px"></div>
+          <div class="pr-graf" style="margin-top:14px"><div class="pr-ancho"><div class="pr-gt">Presupuesto vs. proyectado al terminar, por capítulo</div><div id="gDevW" style="height:300px"><canvas id="gDev"></canvas></div>
+            <div class="muted" style="font-size:11.5px;margin-top:4px">Proyectado = gastado + lo que falta por terminar. Solo capítulos con presupuesto.</div></div></div>
+          <details style="margin-top:12px" id="soSupD"><summary style="cursor:pointer;font-weight:600">Supuestos del proyecto (área, canon, vacancia)</summary>
+            <div class="row"><div><label for="soAreaC">Área construida (m²)</label><input id="soAreaC" inputmode="decimal"></div><div><label for="soAreaA">Área arrendable (m²)</label><input id="soAreaA" inputmode="decimal"></div></div>
+            <div class="row"><div><label for="soCanon">Canon mensual esperado sin IVA (COP)</label><input id="soCanon" inputmode="numeric" placeholder="0"></div><div><label for="soFin">Fecha estimada de terminación</label><input id="soFin" type="date"></div></div>
+            <div class="row"><div><label for="soVac">Vacancia esperada (%)</label><input id="soVac" inputmode="decimal"></div><div><label for="soGas">Gastos del propietario (% del canon)</label><input id="soGas" inputmode="decimal"></div></div>
+            <label for="soObs">Observación (opcional)</label><input id="soObs" placeholder="P. ej. canon según oferta de …">
+            <div id="soSupMsg"></div><button class="btn" id="soSupG" style="margin-top:8px">Guardar supuestos</button>
+          </details>
+          <details style="margin-top:12px" id="soTerD"><summary style="cursor:pointer;font-weight:600">Costo por terminar por capítulo</summary>
+            <div class="muted" style="font-size:12px;margin:6px 0">Lo que falta por gastar, con IVA. Si no lo ha estimado, el sistema propone el mayor entre lo contratado que falta por cortar y el presupuesto que falta por gastar.</div>
+            <div style="overflow-x:auto" id="soTer"></div>
+            <div id="soTerMsg"></div><button class="btn" id="soTerG" style="margin-top:8px">Guardar costo por terminar</button>
+          </details>
+        </div>
+      </section>
       <section class="caja pr-sec" id="apSec">
         <div class="caja-h pr-h"><b style="color:#fff">Financiación del proyecto · aportes de socios</b><span class="pr-s">Préstamos de los socios a la sociedad</span></div>
         <div class="caja-b">
@@ -2368,7 +2389,7 @@ async function cargaProyecto(obraId, cambioSoc){
   if(error) return msg($('prMsg'), limpiaErr(error));
   data.obras = (data.obras||[]).filter(o => obraOk(o.id));
   PRO = data;
-  pintaHero(data); pintaGraficas(data); cargaAportes(data);
+  pintaHero(data); pintaGraficas(data); cargaAportes(data); cargaIndicadores(data.obra.id);
   $('prObra').innerHTML = data.obras.map(o => `<option value="${o.id}"${o.id===data.obra.id?' selected':''}>${esc(o.nombre)}</option>`).join('');
   const T = Number(data.total), P = Number(data.pagado), porPagar = Number(data.por_pagar), presu = Number(data.presupuesto), contr = Number(data.contratado);
   const kpi = (t, v, sub, color) => `<div class="pr-kpi"${color?` style="border-left-color:${color}"`:''}><div class="l">${t}</div><div class="v">${fmt(v)}</div><div class="s">${sub||'&nbsp;'}</div></div>`;
@@ -2419,7 +2440,8 @@ const valoresBarra = { id:'valoresBarra', afterDatasetsDraw(ch){
       if(x !== null) ctx.fillText(fmtM(ch.data.totales[j]) + (ch.data.pcts ? ' · ' + fmtPct(ch.data.pcts[j]) : ''), x + 4, y); });
     ctx.restore(); return; }
   ch.data.datasets.forEach((ds, i) => { const meta = ch.getDatasetMeta(i); if(meta.hidden) return;
-    meta.data.forEach((bar, j) => { const v = Number(ds.data[j]); if(!v) return; ctx.fillText(fmtM(v) + (ds.pcts ? ' · ' + fmtPct(ds.pcts[j]) : ''), bar.x + 4, bar.y); }); });
+    if(ds.sinValor) return;
+    meta.data.forEach((bar, j) => { const v = Number(ds.data[j]); if(ds.etiquetas){ ctx.fillText(ds.etiquetas[j], bar.x + 4, bar.y); return; } if(!v) return; ctx.fillText(fmtM(v) + (ds.pcts ? ' · ' + fmtPct(ds.pcts[j]) : ''), bar.x + 4, bar.y); }); });
   ctx.restore(); } };
 // Opciones comunes de las barras horizontales con valor: espacio a la derecha para el número y etiquetas cortas en celular
 const optBarH = (extra = {}, derecha = 52) => ({ indexAxis:'y', maintainAspectRatio:false, layout:{ padding:{ right:derecha } }, ...extra,
@@ -2944,6 +2966,65 @@ async function apCuadre(id, w){
     </body></html>`);
   w.document.close();
 }
+// ---------- Indicadores para socios (pg_proyecto_indicadores, SQL 0132; solo admin). Todo se calcula en la base. ----------
+let SOI = null;
+const numDec = v => { const t = String(v??'').trim().replace(/\./g,'').replace(',', '.'); return t === '' ? '' : t; };
+async function cargaIndicadores(obra, dato){
+  let d = dato;
+  if(!d){ const r = await sb.rpc('pg_proyecto_indicadores', { p_obra: obra }); if(r.error){ show($('soSec'), false); return; } d = r.data; }
+  SOI = { obra, d }; show($('soSec'), true);
+  const s = d.supuestos || {}, sinSup = !d.supuestos;
+  const kpi = (t, v, sub, color) => `<div class="pr-kpi"${color?` style="border-left-color:${color}"`:''}><div class="l">${t}</div><div class="v">${v}</div><div class="s">${sub||'&nbsp;'}</div></div>`;
+  const falta = 'Falta el supuesto';
+  $('soKpi').innerHTML = kpi('Costo proyectado al terminar', fmt(d.costo_proyectado), `gastado ${fmt(d.costo_actual)} + por terminar ${fmt(d.por_terminar)}`, '#2f9a6c')
+    + kpi('Costo por m² (total)', d.costo_m2 != null ? fmt(d.costo_m2) : falta, d.costo_m2 != null ? `con el lote · ${Number(s.area_construida_m2).toLocaleString('es-CO')} m² construidos` : 'área construida', '#5b8def')
+    + kpi('Costo por m² (construcción)', d.costo_m2_construccion != null ? fmt(d.costo_m2_construccion) : falta, 'directos, indirectos e IVA', '#7fd6ad')
+    + kpi('Desviación vs. presupuesto', d.presupuesto > 0 ? fmt(d.desviacion) : '—', d.presupuesto > 0 ? `${fmtPct(d.pct_desviacion)} sobre ${fmt(d.presupuesto)} presupuestados` : 'sin presupuesto', Number(d.desviacion) > 0 ? '#e07a6e' : '#7fd6ad')
+    + kpi('Rentabilidad bruta anual', d.rentabilidad_bruta != null ? fmtPct(d.rentabilidad_bruta) : falta, d.canon_anual != null ? `canon ${fmt(d.canon_anual)} al año${d.canon_m2 != null ? ' · ' + fmt(d.canon_m2) + '/m² mes' : ''}` : 'canon esperado', '#f2b65c')
+    + kpi('Rentabilidad neta anual', d.rentabilidad_neta != null ? fmtPct(d.rentabilidad_neta) : falta, d.rentabilidad_neta != null ? `vacancia ${fmtPct(s.vacancia_pct)} · gastos ${fmtPct(s.gastos_propietario_pct)}` : 'canon, vacancia y gastos', '#f2b65c')
+    + kpi('Años de recuperación', d.anios_recuperacion != null ? Number(d.anios_recuperacion).toLocaleString('es-CO') + ' años' : falta, d.ingreso_neto_anual != null ? `ingreso neto ${fmt(d.ingreso_neto_anual)} al año` : '', '#a68bd8');
+  $('soAviso').textContent = [sinSup ? 'Registre los supuestos del proyecto para ver el costo por m² y la rentabilidad.' : `Supuestos guardados el ${String(s.fecha).slice(0,10)}${s.fecha_fin_estimada ? ' · terminación estimada ' + s.fecha_fin_estimada : ''}.`,
+    d.capitulos_sin_estimar > 0 ? `${d.capitulos_sin_estimar} capítulo(s) usan el costo por terminar propuesto por el sistema.` : '',
+    'Rentabilidad antes de impuestos.'].filter(Boolean).join(' ');
+  // Supuestos
+  $('soAreaC').value = s.area_construida_m2 ?? ''; $('soAreaA').value = s.area_arrendable_m2 ?? '';
+  $('soCanon').value = s.canon_mes != null ? Number(s.canon_mes).toLocaleString('es-CO') : ''; $('soFin').value = s.fecha_fin_estimada ?? '';
+  $('soVac').value = s.vacancia_pct ?? ''; $('soGas').value = s.gastos_propietario_pct ?? ''; $('soObs').value = '';
+  // Costo por terminar
+  const caps = d.capitulos || [];
+  $('soTer').innerHTML = `<table class="pr-tab movT"><thead><tr><th>Capítulo</th><th class="n pr-hm">Presupuesto</th><th class="n">Gastado</th><th class="n pr-hm">Propuesto</th><th class="n">Por terminar</th></tr></thead><tbody>`
+    + caps.map(c => `<tr><td><b>${esc(c.codigo)}</b> <span class="pr-hm">${esc(c.nombre)}</span></td><td class="n pr-hm">${Number(c.presupuesto) ? fmt(c.presupuesto) : '—'}</td><td class="n">${fmt(c.gastado)}</td><td class="n pr-hm">${fmt(c.propuesto)}</td>
+        <td class="n"><input class="soPt" data-c="${c.capitulo_id}" inputmode="numeric" value="${Number(c.por_terminar).toLocaleString('es-CO')}" style="width:130px;text-align:right${c.estimado?'':';font-style:italic'}" title="${c.estimado?'Estimado por usted':'Propuesto por el sistema'}"></td></tr>`).join('')
+    + `</tbody></table>`;
+  $('soTer').querySelectorAll('.soPt').forEach(i => i.addEventListener('input', () => { const v = i.value.replace(/\D/g,''); i.value = v ? Number(v).toLocaleString('es-CO') : ''; i.style.fontStyle = 'normal'; }));
+  // Gráfica: presupuesto vs. gastado + por terminar (apilado)
+  try { await cargaChart(); } catch { return; }
+  const cp = caps.filter(c => Number(c.presupuesto) > 0);
+  $('gDevW').style.height = Math.max(200, 40 * cp.length + 70) + 'px';
+  if(GRAF.dev) GRAF.dev.destroy();
+  GRAF.dev = new Chart($('gDev'), { type:'bar', plugins:[valoresBarra], data:{ labels: cp.map(c => c.codigo + ' ' + c.nombre), datasets:[
+      { label:'Presupuesto', data: cp.map(c => Number(c.presupuesto)), backgroundColor:'#5b8def', stack:'p' },
+      { label:'Gastado', data: cp.map(c => Number(c.gastado)), backgroundColor: cp.map(c => Number(c.desviacion) > 0 ? '#e07a6e' : '#2f9a6c'), stack:'r', sinValor:true },
+      { label:'Por terminar', data: cp.map(c => Number(c.por_terminar)), backgroundColor:'rgba(242,182,92,.75)', stack:'r', etiquetas: cp.map(c => fmtM(c.proyectado) + (c.pct_desviacion != null ? ' · ' + (Number(c.pct_desviacion) > 0 ? '+' : '') + fmtPct(c.pct_desviacion) : '')) } ] },
+    options: (o => { o.scales.x.stacked = true; o.scales.y.stacked = true; return o; })(optBarH({ plugins:{ legend:{ position:'bottom', labels:{ boxWidth:12 } },
+      tooltip:{ callbacks:{ label: c => ` ${c.dataset.label}: ${fmt(c.raw)}`, footer: c => { const x = cp[c[0].dataIndex]; return x ? `Proyectado: ${fmt(x.proyectado)} · desviación ${fmt(x.desviacion)}` : ''; } } } } }, 110)) });
+}
+$('soCanon').addEventListener('input', () => { const v = $('soCanon').value.replace(/\D/g,''); $('soCanon').value = v ? Number(v).toLocaleString('es-CO') : ''; });
+$('soSupG').onclick = async () => {
+  if(!SOI) return;
+  const p = { obra: SOI.obra, area_construida_m2: numDec($('soAreaC').value), area_arrendable_m2: numDec($('soAreaA').value), canon_mes: $('soCanon').value.replace(/\D/g,''),
+    vacancia_pct: numDec($('soVac').value), gastos_propietario_pct: numDec($('soGas').value), fecha_fin_estimada: $('soFin').value, observacion: $('soObs').value };
+  const { data, error } = await sb.rpc('pg_proyecto_supuestos_guardar', { p });
+  if(error) return msg($('soSupMsg'), limpiaErr(error));
+  msg($('soSupMsg'), 'Supuestos guardados.', true); cargaIndicadores(SOI.obra, data);
+};
+$('soTerG').onclick = async () => {
+  if(!SOI) return;
+  const capitulos = [...$('soTer').querySelectorAll('.soPt')].map(i => ({ capitulo_id: Number(i.dataset.c), valor: Number(i.value.replace(/\D/g,'') || 0) }));
+  const { data, error } = await sb.rpc('pg_proyecto_por_terminar_guardar', { p: { obra: SOI.obra, capitulos } });
+  if(error) return msg($('soTerMsg'), limpiaErr(error));
+  msg($('soTerMsg'), 'Costo por terminar guardado.', true); cargaIndicadores(SOI.obra, data);
+};
 async function cargaAportes(d){
   const { data, error } = await sb.rpc('pg_proyecto_aportes', { p_obra: d.obra.id });
   if(error || (!data.socios.length && !data.movimientos.length)){ show($('apSec'), false); return; }
