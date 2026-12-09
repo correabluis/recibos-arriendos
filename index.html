@@ -1047,7 +1047,7 @@
       <div class="muted" style="font-size:12.5px">Comprobantes emitidos desde el aplicativo, con su PDF. Los registros históricos del Excel no tienen PDF y no salen aquí.</div>
       <div class="row"><div><label for="cmSoc">Sociedad</label><select id="cmSoc"></select></div><div><label for="cmTipo">Tipo</label><select id="cmTipo"><option value="">Ingresos y egresos</option><option value="CI">Comprobantes de ingreso</option><option value="CE">Comprobantes de egreso</option></select></div></div>
       <div class="row"><div><label for="cmDesde">Desde</label><input id="cmDesde" type="date"></div><div><label for="cmHasta">Hasta</label><input id="cmHasta" type="date"></div></div>
-      <label for="cmQ">Buscar (nombre, cédula, NIT o número)</label><input id="cmQ" autocomplete="off">
+      <label for="cmQ">Buscar (nombre, cédula, NIT, número u obra)</label><input id="cmQ" autocomplete="off">
       <div id="cmMsg"></div><button class="btn" id="cmIr" style="margin-top:10px">Consultar</button>
     </div><div id="cmOut" class="card hide"></div></div>
     <!-- Documentos legales de las sociedades (Luis 2026-12-04): el vigente de cada tipo, para enviarlo desde el celular por WhatsApp o correo -->
@@ -4553,11 +4553,11 @@ async function cmConsulta(){
   const ing = vig.filter(f => f.tipo==='CI').reduce((a,f) => a + Number(f.valor||0), 0), egr = vig.filter(f => f.tipo==='CE').reduce((a,f) => a + Number(f.valor||0) - Number(f.retencion||0), 0);
   const k = (l, v, s, c) => `<div class="pr-kpi"${c?` style="border-left-color:${c}"`:''}><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s||'&nbsp;'}</div></div>`;
   $('cmOut').innerHTML = `<div class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:12px">${k('Ingresos', fmt(ing), vig.filter(f=>f.tipo==='CI').length + ' comprobantes', '#2f9a6c')}${k('Egresos (neto pagado)', fmt(egr), vig.filter(f=>f.tipo==='CE').length + ' comprobantes', '#e07a6e')}${k('Anulados', F.length - vig.length, 'no suman')}</div>
-    <div style="overflow-x:auto"><table class="pr-tab"><thead><tr><th>Fecha</th><th>Comprobante</th><th>Tercero</th><th>Detalle</th><th class="n">Valor</th><th class="n">Retención</th><th>Medio</th><th></th></tr></thead><tbody>
+    <div style="overflow-x:auto"><table class="pr-tab"><thead><tr><th>Fecha</th><th>Comprobante</th><th>Tercero</th><th>Obra</th><th>Detalle</th><th class="n">Valor</th><th class="n">Retención</th><th>Medio</th><th></th></tr></thead><tbody>
     ${F.map(f => `<tr${f.estado==='anulado'?' style="opacity:.55"':''}><td style="white-space:nowrap">${fecha(f.fecha)}</td><td style="white-space:nowrap"><b style="color:${f.tipo==='CI'?'var(--ing)':'var(--egr)'}">${esc(f.codigo)}</b>${f.estado==='anulado'?'<br><span class="chip mal">Anulado</span>':''}</td>
-      <td>${esc(f.tercero||'')}</td><td style="font-size:12.5px;max-width:300px">${esc(f.detalle||'')}${f.motivo?'<br><span class="muted">Motivo: '+esc(f.motivo)+'</span>':''}</td>
+      <td>${esc(f.tercero||'')}</td><td style="font-size:12.5px;min-width:150px">${cmDestino(f)}</td><td style="font-size:12.5px;max-width:300px">${esc(f.detalle||'')}${f.motivo?'<br><span class="muted">Motivo: '+esc(f.motivo)+'</span>':''}</td>
       <td class="n">${fmt(f.valor)}</td><td class="n">${Number(f.retencion)?fmt(f.retencion):''}</td><td style="font-size:12.5px">${esc(MEDIOS_TX[f.medio]||f.medio||'')}</td>
-      <td>${f.tipo==='CE'&&!f.historico&&f.estado==='anulado'?`<button class="link cmAnu" data-id="${f.id}" style="font-size:12.5px;white-space:nowrap">PDF anulado ↗</button>`:f.pdf?`<button class="link cmPdf" data-pdf="${esc(f.pdf)}" style="font-size:12.5px;white-space:nowrap">PDF ↗</button>`:f.drive?`<a class="link" href="${esc(f.drive)}" target="_blank" rel="noopener" style="font-size:12.5px;white-space:nowrap">PDF ↗</a>`:f.tipo==='CE'&&f.id?`<button class="link cmGen" data-id="${Number(f.id)}" style="font-size:12.5px;white-space:nowrap">Generar PDF</button>`:''}${f.tipo==='CE'&&f.id&&f.estado!=='anulado'?`<br><button class="link cmEnv" data-id="${Number(f.id)}" style="font-size:12.5px;white-space:nowrap">Enviar por WhatsApp</button>`:''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No hay comprobantes con esos filtros.</td></tr>'}
+      <td>${f.tipo==='CE'&&!f.historico&&f.estado==='anulado'?`<button class="link cmAnu" data-id="${f.id}" style="font-size:12.5px;white-space:nowrap">PDF anulado ↗</button>`:f.pdf?`<button class="link cmPdf" data-pdf="${esc(f.pdf)}" style="font-size:12.5px;white-space:nowrap">PDF ↗</button>`:f.drive?`<a class="link" href="${esc(f.drive)}" target="_blank" rel="noopener" style="font-size:12.5px;white-space:nowrap">PDF ↗</a>`:f.tipo==='CE'&&f.id?`<button class="link cmGen" data-id="${Number(f.id)}" style="font-size:12.5px;white-space:nowrap">Generar PDF</button>`:''}${f.tipo==='CE'&&f.id&&f.estado!=='anulado'?`<br><button class="link cmEnv" data-id="${Number(f.id)}" style="font-size:12.5px;white-space:nowrap">Enviar por WhatsApp</button>`:''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No hay comprobantes con esos filtros.</td></tr>'}
     </tbody></table></div>`;
   $('cmOut').querySelectorAll('.cmPdf').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); try { w.location = await urlPdf(b.dataset.pdf); } catch(e){ w.close(); alert(e.message); } });
   // CE anulado (2026-12-07): el PDF se pide a la función, que lo devuelve con el sello ANULADO (y lo archiva en Drive si faltaba)
@@ -4572,6 +4572,15 @@ async function cmConsulta(){
   // Comprobante de egreso cuyo PDF falló al emitir (2026-12-05): se genera aquí mismo
   $('cmOut').querySelectorAll('.cmGen').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); b.disabled = true;
     try { const j = await procesarEgreso(Number(b.dataset.id)); w.location = j.url; cargaComprobantes(); } catch(e){ w.close(); b.disabled = false; alert(e.message); } });
+}
+// Obra de cada egreso (Luis 2026-12-08): sale de la cuenta por pagar que paga (pg_comprobantes_consulta.destino, SQL 0131).
+// Varias obras: cada una con su valor. Sin obra: el inmueble, si lo hay.
+function cmDestino(f){
+  if(f.tipo !== 'CE') return '';
+  const d = f.destino || {}, o = d.obras || [];
+  if(o.length) return o.map(x => `<b>${esc(x.obra)}</b>${o.length > 1 ? ' · ' + fmt(x.valor) : ''}${(x.capitulos||[]).length ? '<br><span class="muted">' + esc(x.capitulos.join(' · ')) + '</span>' : ''}`).join('<br>');
+  if((d.inmuebles||[]).length) return `<span class="muted">Sin obra · inmueble ${esc(d.inmuebles.join(', '))}</span>`;
+  return '<span class="muted">Sin obra</span>';
 }
 let MEDIOS_TX = {}; // de la base: cargaListasApp()
 // ===== Usuarios (administrador) =====
