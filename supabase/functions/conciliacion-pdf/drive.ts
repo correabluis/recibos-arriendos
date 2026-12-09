@@ -37,12 +37,21 @@ async function carpeta(tk: string, padre: string, nombres: string[]): Promise<st
   return (await r.json()).id;
 }
 
-// d = drive de privado.fn_conciliacion_pdf_datos: { raiz, carpetas_mes[], subcarpeta, nombre }
+// d = drive de privado.fn_conciliacion_pdf_datos: { raiz, contable, entidad_id, anio, carpetas_mes[], subcarpeta, nombre }
 // deno-lint-ignore no-explicit-any
 export async function subirConciliacion(sql: any, d: any, bytes: Uint8Array): Promise<{ id: string; carpeta: string }> {
   const tk = await accessToken(sql);
   if (!d.carpetas_mes?.length) throw new Error("Falta el parámetro egresos_drive_carpeta_mes_variantes");
-  const idMes = await carpeta(tk, d.raiz, d.carpetas_mes);
+  let raiz: string = d.raiz;
+  if (!raiz) {
+    // Año sin «Egresos» (p. ej. LCC 2022-2025, que no existen): se crea «<año>» > «2. Egresos» en la carpeta
+    // contable (tesoreria.carpeta_contable_drive) y se registra para que la usen también CE y créditos.
+    const idAnio = await carpeta(tk, d.contable.drive_id, [d.contable.anio]);
+    raiz = await carpeta(tk, idAnio, [d.contable.egresos]);
+    await sql`insert into tesoreria.carpeta_egresos_drive (entidad_propia_id, anio, drive_id) values (${d.entidad_id}, ${d.anio}, ${raiz})
+              on conflict (entidad_propia_id, anio) do nothing`;
+  }
+  const idMes = await carpeta(tk, raiz, d.carpetas_mes);
   const destino = d.subcarpeta ? await carpeta(tk, idMes, [d.subcarpeta]) : idMes;
   const ya = (await buscar(tk, destino, d.nombre, false)).find((x) => Number(x.size) === bytes.length);
   if (ya) return { id: ya.id, carpeta: destino };

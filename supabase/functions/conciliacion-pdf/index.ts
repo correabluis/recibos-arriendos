@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
     if (up.error) throw new Error("No se pudo guardar el PDF: " + up.error.message);
     await sql`update tesoreria.conciliacion_pdf set nombre = ${d.drive.nombre}, storage_path = ${d.drive.storage}, sha256 = ${sha},
                 generado_en = now(), intentos = intentos + 1 where id = ${id}`;
-    if (!d.drive.raiz) throw new Error(`Falta registrar la carpeta «Egresos ${d.extracto.anio}» de ${d.empresa.codigo} en tesoreria.carpeta_egresos_drive`);
+    if (!d.drive.raiz && !d.drive.contable) throw new Error(`Falta registrar la carpeta «Egresos ${d.extracto.anio}» de ${d.empresa.codigo} en tesoreria.carpeta_egresos_drive`);
     const r = await subirConciliacion(sql, d.drive, bytes);
     await sql`update tesoreria.conciliacion_pdf set estado = 'archivado', drive_id = ${r.id}, drive_carpeta_id = ${r.carpeta}, error = null where id = ${id}`;
     return json({ ok: true, drive: r.id, nombre: d.drive.nombre });
