@@ -7113,9 +7113,11 @@ function cbMeses(){
         <span class="chip ${cls}">${txt}</span></div>
       <div class="moB"><i class="a" style="width:${pct}%;background:var(--brand)"></i></div>
       <div class="sub">${ok} de ${tot} conciliados${Number(m.pendientes) ? ` · <b>${m.pendientes} pendiente(s)</b>: entradas ${fmt(m.entradas_sin)}, salidas ${fmt(m.salidas_sin)}` : ''}${Number(m.diferencias) ? ` · ${m.diferencias} con diferencia` : ''}${Number(m.explicados) ? ` · ${m.explicados} explicado(s) sin soporte` : ''}</div>
+      <div class="sub cbDoc" data-x="${m.extracto_id}"></div>
       <div class="reAc">${acc.join('')}</div>
     </div>`;
   }).join('') || '<p class="muted">Esta cuenta aún no tiene extractos cargados.</p>');
+  cbDocs({ cuenta_id: c.cuenta_id });
   $('cbLista').querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
     const id = Number(b.dataset.x);
     if(b.dataset.a === 'ver') cbMes(id);
@@ -7143,10 +7145,41 @@ function cbPintaMes(){
   const av = cerrado ? '<div class="reAv i">Mes cerrado: no se puede modificar. Para corregir, el administrador lo reabre con motivo.</div>'
     : x.motivo_reapertura ? `<div class="reAv w">Reabierto: ${esc(x.motivo_reapertura)}</div>` : '';
   const cerrar = puede && r.puede_cerrar ? `<div class="reAc"><button class="btn" id="cbCerrarMes">Cerrar ${esc(cbMesTxt(x.periodo))}</button></div>` : '';
-  $('cbLista').innerHTML = av + seg + (ls.map(m => cbMov(m, puede)).join('') || '<p class="muted">Todos los movimientos de este mes están conciliados.</p>') + cerrar;
+  $('cbLista').innerHTML = `<div class="sub cbDoc" data-x="${x.id}" style="margin:6px 0 2px"></div>` + av + seg + (ls.map(m => cbMov(m, puede)).join('') || '<p class="muted">Todos los movimientos de este mes están conciliados.</p>') + cerrar;
   $('cbSeg').querySelectorAll('button').forEach(b => b.onclick = () => { CB.vista = b.dataset.v; cbPintaMes(); });
   $('cbLista').querySelectorAll('[data-m]').forEach(b => b.onclick = () => cbAccion(Number(b.dataset.m), b.dataset.a, b.dataset));
   if($('cbCerrarMes')) $('cbCerrarMes').onclick = () => cbCerrar(x.id);
+  cbDocs({ extracto_id: x.id });
+}
+// Link al extracto del mes y al PDF de la conciliación (0150, regla de Luis 2026-12-09: cada mes conciliado
+// deja su PDF en la carpeta de egresos del mes). Si el RPC no existe aún, no se muestra nada.
+const drvCarpeta = id => 'https://drive.google.com/drive/folders/' + encodeURIComponent(id);
+async function cbDocs(p){
+  const { data, error } = await sb.rpc('pg_conciliacion_documentos', { p });
+  if(error || !data) return;
+  const lk = (u, t) => `<a href="${u}" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600;margin-right:12px">${t} ↗</a>`;
+  for(const it of data.items || []){
+    const el = document.querySelector(`#cbLista .cbDoc[data-x="${it.extracto_id}"]`); if(!el) continue;
+    const h = [];
+    if(it.extracto_drive) h.push(lk(drvVer(it.extracto_drive), 'Extracto del mes' + (it.consolidado ? ' (consolidado)' : '')));
+    const f = it.pdf;
+    if(f && f.estado === 'archivado'){
+      h.push(lk(drvVer(f.drive_id), 'PDF de la conciliación' + (f.version > 1 ? ' v' + f.version : '')));
+      if(f.carpeta_id) h.push(lk(drvCarpeta(f.carpeta_id), 'Carpeta del mes'));
+    } else if(f && f.estado === 'error'){
+      h.push(`<span style="color:var(--bad)">PDF de la conciliación sin subir: ${esc(f.error || 'error')}</span>`
+        + (cbPuede() ? ` <a href="#" data-r="${it.extracto_id}" style="margin-left:6px">Reintentar</a>` : ''));
+    } else if(f){
+      h.push('<span class="muted">PDF de la conciliación en proceso…</span>');
+    }
+    el.innerHTML = h.join('');
+    el.querySelectorAll('[data-r]').forEach(a => a.onclick = async ev => {
+      ev.preventDefault();
+      const { error: e2 } = await sb.rpc('pg_conciliacion_documentos', { p:{ extracto_id:Number(a.dataset.r), accion:'reintentar' } });
+      if(e2) return msg($('cbMsg'), limpiaErr(e2));
+      msg($('cbMsg'), 'Se volvió a pedir el PDF; en un minuto aparece el enlace.', true);
+    });
+  }
 }
 function cbMov(m, puede){
   const [cls, txt] = CB_EST[m.estado] || ['pend', m.estado];
@@ -7240,7 +7273,8 @@ async function cbCerrar(id){
   const { data, error } = await sb.rpc('pg_conciliacion_cerrar', { p:{ extracto_id:id } });
   if(error) return msg($('cbMsg'), limpiaErr(error));
   await cbCarga();
-  msg($('cbMsg'), 'Mes cerrado.' + (data && data.aviso ? ' ' + data.aviso + '.' : '') + (data && Number(data.explicados_sin_soporte) ? ` (${data.explicados_sin_soporte} movimiento(s) explicado(s) sin soporte)` : ''), true);
+  setTimeout(() => { if(!CB.mes) cbDocs({ cuenta_id: CB.cta }); }, 20000);
+  msg($('cbMsg'), 'Mes cerrado. El PDF de la conciliación se guarda en la carpeta de egresos del mes en Drive.' + (data && data.aviso ? ' ' + data.aviso + '.' : '') + (data && Number(data.explicados_sin_soporte) ? ` (${data.explicados_sin_soporte} movimiento(s) explicado(s) sin soporte)` : ''), true);
 }
 $('cbVolver').onclick = () => { CB.mes = null; show($('cbVolver'), false); cbCarga(); };
 
