@@ -179,7 +179,7 @@
   .pr-sub td{font-size:12.5px;color:var(--muted);padding:5px 8px 5px 28px;cursor:pointer}.pr-sub:hover td{background:var(--field)}
   .pr-tot td{font-weight:700;border-top:2px solid var(--brand);border-bottom:none}
   .pr-bar{height:6px;background:var(--line);border-radius:3px;min-width:60px}.pr-bar>i{display:block;height:6px;border-radius:3px;background:var(--brand)}
-  .pr-graf{display:grid;grid-template-columns:1fr;gap:20px}
+  .pr-graf{display:grid;grid-template-columns:1fr;gap:20px}.pr-ancho{grid-column:1/-1}
   .pr-gt{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:6px}
   .pr-det td{background:var(--bg);padding:0 8px 8px}
   @media (max-width:700px){.pr-hm{display:none}.pr-kpi .v{font-size:16px}}
@@ -1270,6 +1270,10 @@
       <section class="caja pr-sec">
         <div class="caja-h pr-h"><b style="color:#fff">Indicadores</b></div>
         <div class="caja-b"><div id="prGraf" class="pr-graf">
+          <div id="gRubBox" class="pr-ancho hide"><div class="pr-gt">Discriminación del costo del proyecto</div><div id="gRubW" style="height:300px"><canvas id="gRub"></canvas></div><div class="muted" id="gRubNota" style="font-size:11.5px;margin-top:4px"></div></div>
+          <div id="gProvBox" class="pr-ancho hide"><div class="pr-gt">Costo por proveedor</div><div id="gProvW" style="height:300px"><canvas id="gProv"></canvas></div><div class="muted" style="font-size:11.5px;margin-top:4px">Toque un proveedor para ver cuánto es de cada rubro; tóquelo otra vez para abrir su movimiento.</div>
+            <details id="gProvOtros" class="hide" style="margin-top:8px"><summary style="cursor:pointer;font-weight:600"></summary><div style="overflow-x:auto" id="gProvOtrosT"></div></details></div>
+          <div id="gDesg" class="pr-ancho pr-graf hide"></div>
           <div><div class="pr-gt">Inversión mensual y acumulada</div><div style="height:270px"><canvas id="gMes"></canvas></div></div>
           <div><div class="pr-gt">Distribución del costo por fase</div><div style="height:270px"><canvas id="gFase"></canvas></div></div>
           <div><div class="pr-gt">Presupuesto vs. real por capítulo</div><div id="gPvrW" style="height:300px"><canvas id="gPvr"></canvas></div><div class="muted" style="font-size:11.5px;margin-top:4px">El real no incluye gastos históricos aún sin capítulo.</div></div>
@@ -2404,6 +2408,23 @@ const COLG = ['#2f9a6c','#7fd6ad','#f2b65c','#5b8def','#e07a6e','#a68bd8','#c9d4
 const fmtM = v => { const n = Number(v||0); return Math.abs(n) >= 1e6 ? (n/1e6).toLocaleString('es-CO',{maximumFractionDigits:1}) + ' M' : n.toLocaleString('es-CO'); };
 const MES_TX = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 let GRAF = {}, chartPromesa = null;
+// Valor al final de cada barra horizontal, abreviado (352 M) para que se lea en el celular (Luis 2026-12-08)
+const valoresBarra = { id:'valoresBarra', afterDatasetsDraw(ch){
+  const { ctx } = ch, css = getComputedStyle(document.documentElement), chico = ch.width < 520;
+  ctx.save(); ctx.font = `600 ${chico ? 10.5 : 11.5}px Inter, system-ui, sans-serif`; ctx.fillStyle = css.getPropertyValue('--ink').trim();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  if(ch.data.totales){ // barras apiladas: un solo número, el total, al final de cada barra
+    ch.data.labels.forEach((_, j) => { let x = null, y = null;
+      ch.data.datasets.forEach((ds, i) => { const m = ch.getDatasetMeta(i), b = m.data[j]; if(m.hidden || !b || !Number(ds.data[j])) return; if(x === null || b.x > x){ x = b.x; y = b.y; } });
+      if(x !== null) ctx.fillText(fmtM(ch.data.totales[j]) + (ch.data.pcts ? ' · ' + fmtPct(ch.data.pcts[j]) : ''), x + 4, y); });
+    ctx.restore(); return; }
+  ch.data.datasets.forEach((ds, i) => { const meta = ch.getDatasetMeta(i); if(meta.hidden) return;
+    meta.data.forEach((bar, j) => { const v = Number(ds.data[j]); if(!v) return; ctx.fillText(fmtM(v) + (ds.pcts ? ' · ' + fmtPct(ds.pcts[j]) : ''), bar.x + 4, bar.y); }); });
+  ctx.restore(); } };
+// Opciones comunes de las barras horizontales con valor: espacio a la derecha para el número y etiquetas cortas en celular
+const optBarH = (extra = {}, derecha = 52) => ({ indexAxis:'y', maintainAspectRatio:false, layout:{ padding:{ right:derecha } }, ...extra,
+  scales:{ x:{ grace:'8%', ticks:{ callback:fmtM, maxRotation:0, autoSkipPadding:12 } },
+           y:{ ticks:{ callback(v){ const t = this.getLabelForValue(v), max = this.chart.width < 520 ? 17 : 46; return t.length > max ? t.slice(0, max - 1) + '…' : t; } } } } });
 function cargaChart(){
   if(window.Chart) return Promise.resolve();
   return chartPromesa ??= new Promise((ok, mal) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'; sc.onload = ok; sc.onerror = mal; document.head.appendChild(sc); });
@@ -2434,14 +2455,61 @@ async function pintaGraficas(d){
       tooltip:{ callbacks:{ label: c => ` ${fmt(c.raw)} · ${fmtPct(pctF(c.dataIndex))}` } } } } });
   const pvr = d.presu_vs_real || [];
   $('gPvrW').style.height = Math.max(180, 34 * pvr.length + 60) + 'px';
-  GRAF.pvr = new Chart($('gPvr'), { type:'bar', data:{ labels: pvr.map(c => c.codigo + ' ' + (c.nombre||'')), datasets:[
+  GRAF.pvr = new Chart($('gPvr'), { type:'bar', plugins:[valoresBarra], data:{ labels: pvr.map(c => c.codigo + ' ' + (c.nombre||'')), datasets:[
       { label:'Presupuesto', data: pvr.map(c => Number(c.presupuesto)), backgroundColor:'#5b8def' },
       { label:'Real', data: pvr.map(c => Number(c.real)), backgroundColor: pvr.map(c => Number(c.real) > Number(c.presupuesto) ? '#e07a6e' : '#2f9a6c') } ] },
-    options:{ indexAxis:'y', maintainAspectRatio:false, plugins:{ tooltip:tip, legend:{ position:'bottom' } }, scales:{ x:{ ticks:{ callback:fmtM } } } } });
+    options: optBarH({ plugins:{ tooltip:tip, legend:{ position:'bottom' } } }) });
+  // Discriminación del costo: rubros y nombres vienen de la base (catálogo tipo_costo_obra, pg_proyecto_resumen.por_rubro)
+  const rub = (d.por_rubro || []).filter(r => Number(r.total) > 0), rubCero = (d.por_rubro || []).filter(r => !(Number(r.total) > 0));
+  const colRub = cod => COLG[Math.max(0, rub.findIndex(r => r.codigo === cod)) % COLG.length]; // mismo color del rubro en las dos gráficas
+  show($('gRubBox'), rub.length > 0);
+  if(rub.length){
+    $('gRubW').style.height = Math.max(180, 34 * rub.length + 40) + 'px';
+    $('gRubNota').textContent = rubCero.length ? 'Sin valor en este proyecto: ' + rubCero.map(r => r.nombre).join(', ') + '.' : '';
+    GRAF.rub = new Chart($('gRub'), { type:'bar', plugins:[valoresBarra], data:{ labels: rub.map(r => r.nombre),
+        datasets:[{ data: rub.map(r => Number(r.total)), pcts: rub.map(r => r.pct), backgroundColor: rub.map(r => colRub(r.codigo)) }] },
+      options: optBarH({ plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ title: c => rub[c[0].dataIndex]?.nombre_largo, label: c => ` ${fmt(c.raw)} · ${fmtPct(rub[c.dataIndex]?.pct)}` } } } }, 96) });
+  }
+  // Costo por proveedor: los N de mayor valor (parámetro obra_proveedores_top) apilados por rubro; «Otros» al final
+  const prv = d.por_proveedor || [];
+  show($('gProvBox'), prv.length > 0 && rub.length > 0);
+  if(prv.length && rub.length){
+    $('gProvW').style.height = Math.max(200, 28 * prv.length + 90) + 'px';
+    // «Otros» se abre: cada proveedor menor con su valor y porcentaje, y enlace a su movimiento
+    const otros = prv.find(p => p.otros);
+    show($('gProvOtros'), !!otros?.detalle?.length);
+    if(otros?.detalle?.length){
+      $('gProvOtros').querySelector('summary').textContent = `Ver uno por uno: ${otros.nombre} (${fmt(otros.total)})`;
+      $('gProvOtrosT').innerHTML = otros.detalle.map((p, i) => `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px">
+          <span>${p.codigo || p.doc ? `<button class="link gpoMov" data-i="${i}" style="text-align:left;padding:0">${esc(p.nombre)}</button>` : esc(p.nombre)}</span>
+          <span style="white-space:nowrap">${fmt(p.total)} <span class="muted">· ${fmtPct(p.pct)}</span></span></div>`).join('');
+      $('gProvOtrosT').querySelectorAll('.gpoMov').forEach(b => b.onclick = () => { const p = otros.detalle[Number(b.dataset.i)]; pvAbrir(p.codigo, p.doc); });
+    }
+    let tocado = null;
+    GRAF.prov = new Chart($('gProv'), { type:'bar', plugins:[valoresBarra],
+      data:{ labels: prv.map(p => p.nombre), totales: prv.map(p => Number(p.total)), pcts: prv.map(p => p.pct),
+        datasets: rub.filter(r => prv.some(p => Number(p.rubros?.[r.codigo]))).map(r => ({ label: r.nombre, data: prv.map(p => Number(p.rubros?.[r.codigo] || 0)), backgroundColor: colRub(r.codigo) })) },
+      options: (o => { o.scales.x.stacked = true; o.scales.y.stacked = true; return o; })(optBarH({
+        interaction:{ mode:'index', axis:'y', intersect:false },
+        plugins:{ legend:{ position:'bottom', labels:{ boxWidth:12 } }, tooltip:{ filter: c => Number(c.raw) > 0,
+          callbacks:{ label: c => ` ${c.dataset.label}: ${fmt(c.raw)}`, footer: c => `Total: ${fmt(prv[c[0].dataIndex]?.total)}` } } },
+        onClick(ev, els){ const j = els[0]?.index; if(j == null) return; const p = prv[j];
+          if(tocado === j && p && !p.otros && (p.codigo || p.doc)){ tocado = null; pvAbrir(p.codigo, p.doc); } else tocado = j; } }, 96)) });
+  }
+  // Desglose por capítulo de los rubros que la base indica (catálogo rubro_desglose: directos e indirectos), sin IVA
+  const desg = (d.desglose || []).filter(x => x.capitulos?.length);
+  show($('gDesg'), desg.length > 0);
+  $('gDesg').innerHTML = desg.map((x, i) => `<div><div class="pr-gt">${esc(x.titulo)} · ${fmtM(x.total)}</div><div id="gDsW${i}"><canvas id="gDs${i}"></canvas></div><div class="muted" style="font-size:11.5px;margin-top:4px">Valores sin IVA.</div></div>`).join('');
+  desg.forEach((x, i) => {
+    $('gDsW' + i).style.height = Math.max(160, 30 * x.capitulos.length + 40) + 'px';
+    GRAF['ds' + i] = new Chart($('gDs' + i), { type:'bar', plugins:[valoresBarra], data:{ labels: x.capitulos.map(c => c.codigo + ' ' + c.nombre),
+        datasets:[{ data: x.capitulos.map(c => Number(c.total)), pcts: x.capitulos.map(c => c.pct), backgroundColor: colRub(x.rubro) }] },
+      options: optBarH({ plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: c => ` ${fmt(c.raw)} · ${fmtPct(x.capitulos[c.dataIndex]?.pct)}` } } } }, 96) });
+  });
   const tipos = d.por_tipo || [];
   $('gTipoW').style.height = Math.max(180, 30 * tipos.length + 40) + 'px';
-  GRAF.tipo = new Chart($('gTipo'), { type:'bar', data:{ labels: tipos.map(t => t.tipo), datasets:[{ data: tipos.map(t => Number(t.total)), backgroundColor: COLG }] },
-    options:{ indexAxis:'y', maintainAspectRatio:false, plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: c => ` ${fmt(c.raw)} · ${fmtPct(tipos[c.dataIndex]?.pct)}` } } }, scales:{ x:{ ticks:{ callback:fmtM } } } } });
+  GRAF.tipo = new Chart($('gTipo'), { type:'bar', plugins:[valoresBarra], data:{ labels: tipos.map(t => t.tipo), datasets:[{ data: tipos.map(t => Number(t.total)), backgroundColor: COLG }] },
+    options: optBarH({ plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label: c => ` ${fmt(c.raw)} · ${fmtPct(tipos[c.dataIndex]?.pct)}` } } } }) });
 }
 const FOTOS = {};
 async function pintaHero(d){
