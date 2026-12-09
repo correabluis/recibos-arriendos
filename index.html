@@ -1711,6 +1711,8 @@ const $ = id => document.getElementById(id);
 const fmt = n => (Math.round(Number(n)||0)).toLocaleString('es-CO').replace(/,/g,'.') + ' COP';
 const num = s => Number(String(s||'').replace(/[^\d]/g,''))||0;
 const fecha = d => { if(!d) return ''; const [y,m,dd]=String(d).slice(0,10).split('-'); return `${dd}/${m}/${y}`; };
+// Enlace a un archivo de Drive a partir de su id guardado en la base (0140: extractos)
+const drvVer = id => 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view';
 const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let MEDIOS = {};
 function show(el,on){ el.classList.toggle('hide',!on); }
@@ -6163,7 +6165,7 @@ function avcPinta(dias){
       : a.clase === 'tarjeta' && !a.obligacion_id ? '<div class="s">Se quita al llegar el extracto siguiente</div>'
       : cons && a.obligacion_id ? '<div class="s">Escoja la empresa arriba para registrar el pago</div>' : '';
     return `<div class="avI${v ? ' v' : ''}"><div style="min-width:0"><div class="n">${esc(a.nombre || '')}</div>
-      <div class="s"><span class="d">${cuando}</span>${esc(fecha(a.fecha))} · ${cons ? esc(a.sociedad) + ' · ' : ''}${esc(a.titular || '')}${det ? '<br>' + det : ''}</div></div>
+      <div class="s"><span class="d">${cuando}</span>${esc(fecha(a.fecha))} · ${cons ? esc(a.sociedad) + ' · ' : ''}${esc(a.titular || '')}${det ? '<br>' + det : ''}${a.extracto_drive ? `<br><a href="${drvVer(a.extracto_drive)}" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600">Ver extracto${a.extracto_corte ? ' (corte ' + esc(fecha(a.extracto_corte)) + ')' : ''} ↗</a>` : ''}</div></div>
       <div class="r"><div class="m">${val}</div>${btn}</div></div>`;
   };
   const max = 3, vis = ls.slice(0, max), mas = ls.slice(max);
@@ -7356,8 +7358,13 @@ function tsPinta(){
       : tsEsTc(c) ? `${Number(c.saldo) > 0 ? 'saldo a favor' : 'deuda'} al corte del ${esc(fecha(c.fecha_corte))} (pago total del extracto)`
       : `extracto al ${esc(fecha(c.fecha_corte))}${Number(c.n_posteriores) ? ` · ${c.n_posteriores} movimiento(s) después: ${Number(c.posteriores) < 0 ? '−' : '+'} ${fmt(Math.abs(Number(c.posteriores)))}` : ''}`;
     const tc = tsEsTc(c), neg = c.saldo != null && Number(c.saldo) < 0 && !tc, usd = tsUsd(c);
+    const x = c.extracto, nx = x ? Number(x.n) || 0 : 0;
+    const ext = !x || !x.drive_id ? '' : `<div class="sub" style="margin-top:2px"><a href="${drvVer(x.drive_id)}" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600">Último extracto (corte ${esc(fecha(x.corte))}) ↗</a>`
+      + (x.consolidado ? ' <span class="muted">· extracto consolidado del banco (trae otras cuentas)</span>' : '')
+      + (nx > 1 ? ` · <button class="link exVer" type="button" data-c="${c.cuenta_id}" style="flex:none;padding:0;font-size:12.5px">Ver los ${nx} extractos</button>` : '')
+      + `<div id="exL-c${c.cuenta_id}"></div></div>`;
     return `<div class="reC tsF"><div class="t"><div style="min-width:0"><b>${esc(ctaLbl(tsId(c), c.cuenta))}</b>
-      <div class="sub">${esc(c.cuenta)} · ${sub}${usd ? ' · no suma en pesos' : ''}</div></div>
+      <div class="sub">${esc(c.cuenta)} · ${sub}${usd ? ' · no suma en pesos' : ''}</div>${ext}</div>
       <div style="text-align:right"><span class="chip ${cls}">${txt}</span><div style="font-weight:700;font-size:14.5px;margin-top:2px;white-space:nowrap;${neg || (tc && Number(c.saldo) < 0) ? 'color:var(--bad)' : ''}">${c.saldo == null ? '—' : tc ? (Number(c.saldo) < 0 ? 'Debe ' : 'A favor ') + fmt(Math.abs(Number(c.saldo))) : (neg ? '− ' : '') + fmt(Math.abs(Number(c.saldo)))}</div></div></div>
       ${neg ? '<div class="reAv w">Saldo negativo: falta registrar un ingreso, el pago salió de otra cuenta o la cuenta está en sobregiro.</div>' : ''}</div>`;
   };
@@ -7370,6 +7377,7 @@ function tsPinta(){
         + g.items.map(tsFila).join('')).join('')
       + '</details>';
   }).join('') || '<p class="muted">Esta empresa no tiene cuentas registradas.</p>');
+  $('tsCtas').querySelectorAll('.exVer').forEach(b => b.onclick = () => exLista($('exL-c' + b.dataset.c), { cuenta_id: Number(b.dataset.c) }, b));
   tsVen();
   tsCre();
   const pre = d.prestamos_socios || [], cs = d.creditos_sin_datos || [];
@@ -7431,7 +7439,8 @@ function tsCre(){
           ${tc ? detTc
                : `${c.tasa_ea != null ? `Tasa ${tsPct(c.tasa_ea)} E.A. (${tsPct(c.tasa_mensual)} mensual)` : 'Tasa sin dato'} · ${plazo}<br>
           Próxima cuota ${c.proxima_fecha ? esc(fecha(c.proxima_fecha)) : '—'}: ${cuota}`}<br>
-          ${c.extracto_url ? `<a href="${esc(c.extracto_url)}" target="_blank" rel="noopener">Ver último extracto</a> (corte ${esc(fecha(c.fecha_corte))})` : 'Sin extracto cargado'}
+          ${c.extracto_url ? `<a href="${esc(c.extracto_url)}" target="_blank" rel="noopener">Ver último extracto</a> (corte ${esc(fecha(c.fecha_corte))}) · <button class="link exVerO" type="button" data-id="${c.id}" style="flex:none;padding:0;font-size:12.5px">Ver todos</button>` : 'Sin extracto cargado'}
+          <div id="exL-o${c.id}"></div>
         </div>
         ${viejo ? `<div class="reAv w">El último extracto es de hace ${c.dias_desde_corte} días: saldo y cuota pueden haber cambiado. Cargue el más reciente.</div>` : ''}
         <div class="row" style="margin-top:8px;gap:8px;justify-content:flex-start"><button class="btn2 pcReg" type="button" data-id="${c.id}" style="flex:none;padding:6px 12px;font-size:13px">Registrar pago</button>
@@ -7440,7 +7449,22 @@ function tsCre(){
     }).join('');
   $('tsCre').querySelectorAll('.pcReg').forEach(b => b.onclick = () => pcAbrir(Number(b.dataset.id)));
   $('tsCre').querySelectorAll('.pcVer').forEach(b => b.onclick = () => pcLista(Number(b.dataset.id), true));
+  $('tsCre').querySelectorAll('.exVerO').forEach(b => b.onclick = () => exLista($('exL-o' + b.dataset.id), { obligacion_id: Number(b.dataset.id) }, b));
   cs.forEach(c => pcAvisoSinCe(c.id));
+}
+// Todos los extractos con archivo de una cuenta, tarjeta o crédito (0140, Luis 2026-12-09).
+// Sale de los extractos ya guardados en la base (fuente única); un clic abre o cierra la lista.
+async function exLista(el, q, btn){
+  if(!el) return;
+  if(el.dataset.abierto){ el.innerHTML = ''; delete el.dataset.abierto; return; }
+  el.dataset.abierto = '1'; el.innerHTML = '<div class="muted" style="font-size:12px">Cargando…</div>';
+  const { data, error } = await sb.rpc('pg_cuenta_extractos', { p: q });
+  if(error){ el.innerHTML = `<div class="muted" style="font-size:12px">${esc(limpiaErr(error))}</div>`; return; }
+  const ls = data.items || [];
+  el.innerHTML = !ls.length ? '<div class="muted" style="font-size:12px">Sin extractos con archivo.</div>'
+    : '<div style="margin-top:4px;display:grid;gap:2px">' + ls.map(x => `<div style="font-size:12.5px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <a href="${drvVer(x.drive_id)}" target="_blank" rel="noopener" style="color:var(--brand)">Corte ${esc(fecha(x.corte))} ↗</a>
+        <span class="muted">${x.cuota != null ? 'cuota ' + fmt(x.cuota) + ' · ' : x.pago_minimo != null ? 'mínimo ' + fmt(x.pago_minimo) + ' · ' : ''}${x.saldo != null ? (x.pago_minimo != null ? 'pago total ' : 'saldo ') + fmt(x.saldo) : ''}${x.consolidado ? ' · consolidado' : ''}</span></div>`).join('') + '</div>';
 }
 // Aviso visible en la tarjeta (Luis 2026-12-07): pagos sin comprobante de egreso, con el botón a la vista
 async function pcAvisoSinCe(id){
