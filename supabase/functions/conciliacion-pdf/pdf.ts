@@ -1,6 +1,6 @@
-// PDF de la conciliación bancaria de un mes. Solo código: datos y textos llegan en el JSON de
+// PDF de la conciliación bancaria de un mes (v2: enlaces a cada documento y al extracto, 0151). Solo código: datos y textos llegan en el JSON de
 // privado.fn_conciliacion_pdf_datos (textos pdf_cb_* de maestros.parametro_texto, meses de captura.mes_nombre).
-import { PDFDocument, StandardFonts, rgb, PDFFont, PDFPage } from "npm:pdf-lib@1.17.1";
+import { PDFDocument, StandardFonts, rgb, PDFFont, PDFPage, PDFString } from "npm:pdf-lib@1.17.1";
 
 const MM = 72 / 25.4;
 const VERDE = rgb(0x1f / 255, 0x6b / 255, 0x4f / 255);
@@ -10,6 +10,7 @@ const TINTA = rgb(0x1d / 255, 0x23 / 255, 0x21 / 255);
 const ROJO = rgb(0xb3 / 255, 0x26 / 255, 0x1e / 255);
 const NARANJA = rgb(0xb2 / 255, 0x6a / 255, 0);
 const FONDO = rgb(0xf3 / 255, 0xf6 / 255, 0xf4 / 255);
+const AZUL = rgb(0x1a / 255, 0x56 / 255, 0xa8 / 255);
 
 // deno-lint-ignore no-explicit-any
 type J = any;
@@ -66,6 +67,19 @@ export async function generarPdfConciliacion(d: J, logo?: { bytes: Uint8Array; m
   const txt = (s: string, x0: number, y0: number, f: PDFFont, size: number, color = TINTA) => page.drawText(limpio(s), { x: x0, y: y0, font: f, size, color });
   const der = (s: string, x1: number, y0: number, f: PDFFont, size: number, color = TINTA) => { const t = limpio(s); page.drawText(t, { x: x1 - f.widthOfTextAtSize(t, size), y: y0, font: f, size, color }); };
   const linea = (y0: number, grosor = 0.6, color = LINEA) => page.drawLine({ start: { x: M, y: y0 }, end: { x: W - M, y: y0 }, thickness: grosor, color });
+  // Enlace (anotación URI) sobre un rectángulo de la página actual
+  const enlace = (x1: number, y1: number, w: number, h: number, url: string) => {
+    const a = pdf.context.register(pdf.context.obj({ Type: "Annot", Subtype: "Link", Rect: [x1, y1, x1 + w, y1 + h], Border: [0, 0, 0],
+      A: { Type: "Action", S: "URI", URI: PDFString.of(url) } }));
+    page.node.addAnnot(a);
+  };
+  // Texto azul con enlace; alineado a la derecha si der = true
+  const txtLink = (s: string, x1: number, y0: number, f: PDFFont, size: number, url: string, aDer = false) => {
+    const t = limpio(s), w = f.widthOfTextAtSize(t, size), xi = aDer ? x1 - w : x1;
+    page.drawText(t, { x: xi, y: y0, font: f, size, color: AZUL });
+    page.drawLine({ start: { x: xi, y: y0 - 1 }, end: { x: xi + w, y: y0 - 1 }, thickness: 0.4, color: AZUL });
+    enlace(xi, y0 - 2, w, size + 2, url);
+  };
 
   // ---- encabezado ----
   let x0 = M;
@@ -81,7 +95,8 @@ export async function generarPdfConciliacion(d: J, logo?: { bytes: Uint8Array; m
   txt(docId(emp), x0, y - 11 * MM, R, 8.5, GRIS);
   der(T.pdf_cb_titulo || "", W - M, y - 6 * MM, B, 13, VERDE);
   der(mesTxt + (d.pdf.version > 1 ? ` · versión ${d.pdf.version}` : ""), W - M, y - 11 * MM, R, 9, GRIS);
-  y -= logo ? 22 * MM : 15 * MM;
+  if (x.url) txtLink(T.pdf_cb_ver_extracto || "Extracto", W - M, y - 15.5 * MM, R, 8.5, x.url, true);
+  y -= logo ? 22 * MM : (x.url ? 19 * MM : 15 * MM);
   linea(y, 1.2, TINTA);
   y -= 7 * MM;
 
@@ -95,7 +110,12 @@ export async function generarPdfConciliacion(d: J, logo?: { bytes: Uint8Array; m
     partir(val, R, 9.5, W - 2 * M - 42 * MM).forEach((f, i) => txt(f, M + 42 * MM, y - i * 4.4 * MM, R, 9.5));
     y -= 5.4 * MM;
   }
-  if (d.pdf.version > 1 && x.reabierto_en) {
+  if (d.pdf.motivo === "actualizacion") {
+    y -= 1 * MM;
+    for (const f of partir(plantilla(T.pdf_cb_actualizacion, { n: String(d.pdf.version), fecha: d.pdf.creado_en ? bogota(d.pdf.creado_en).txt : "" }), R, 8.5, W - 2 * M)) {
+      txt(f, M, y, R, 8.5, NARANJA); y -= 4 * MM;
+    }
+  } else if (d.pdf.version > 1 && x.reabierto_en) {
     y -= 1 * MM;
     for (const f of partir(plantilla(T.pdf_cb_reapertura, { n: String(d.pdf.version), fecha: bogota(x.reabierto_en).txt, motivo: x.motivo_reapertura || "" }), R, 8.5, W - 2 * M)) {
       txt(f, M, y, R, 8.5, NARANJA); y -= 4 * MM;
@@ -149,17 +169,22 @@ export async function generarPdfConciliacion(d: J, logo?: { bytes: Uint8Array; m
   if (!movs.length) { txt("El extracto no tiene movimientos en el mes.", M, y, R, 9, GRIS); y -= 5 * MM; }
   for (const m of movs) {
     const desc = partir(m.descripcion || "", R, 8.5, c[2] - c[1] - 2 * MM);
-    const docs = (m.documentos || []).map((p: J) => p.texto + (p.automatica ? " (automática)" : ""));
-    const dl = docs.flatMap((s: string) => partir(s, R, 8.5, W - M - c[3]));
+    // Cada documento con su enlace (PDF del comprobante en Drive); si ninguno tiene, enlace al extracto
+    const docs: { t: string; url?: string }[] = (m.documentos || []).map((p: J) => ({ t: p.texto + (p.automatica ? " (automática)" : ""), url: p.url || undefined }));
+    if (!docs.some((q) => q.url) && x.url) docs.push({ t: T.pdf_cb_en_extracto || "extracto", url: x.url });
+    const dl = docs.flatMap((q) => partir(q.t, R, 8.5, W - M - c[3]).map((t) => ({ t, url: q.url })));
     const n = Math.max(desc.length, dl.length, 1);
     if (y - n * 3.9 * MM < M + PIE) { nuevaPagina(); cab(); }
     txt(fecha(m.fecha), c[0], y, R, 8.5);
     desc.forEach((f, i) => txt(f, c[1], y - i * 3.9 * MM, R, 8.5));
     der(cop(m.valor), c[2] + 26 * MM, y, B, 8.5, Number(m.valor) < 0 ? ROJO : VERDE);
-    dl.forEach((f: string, i: number) => txt(f, c[3], y - i * 3.9 * MM, R, 8.5));
+    dl.forEach((f, i) => f.url ? txtLink(f.t, c[3], y - i * 3.9 * MM, R, 8.5, f.url) : txt(f.t, c[3], y - i * 3.9 * MM, R, 8.5));
     y -= (n - 1) * 3.9 * MM + 1.6 * MM;
     page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.3, color: LINEA });
     y -= 3.6 * MM;
+  }
+  if (movs.length && T.pdf_cb_nota_links) {
+    for (const f of partir(T.pdf_cb_nota_links, R, 7.5, W - 2 * M)) { espacio(4 * MM); txt(f, M, y, R, 7.5, GRIS); y -= 3.4 * MM; }
   }
   y -= 4 * MM;
 
