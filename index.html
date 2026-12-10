@@ -5009,7 +5009,7 @@ async function pvConsulta(){
     </tbody><tfoot><tr class="pr-tot"><td colspan="4">Total facturado</td><td class="n">${fmt(Number(C.facturado)-Number(C.iva))}</td><td class="n">${fmt(C.iva)}</td><td class="n">${fmt(C.facturado)}</td><td colspan="2"></td></tr></tfoot></table></div>
     <h3 style="margin:16px 0 6px">Pagos y cuentas registradas</h3>` : ''}
     <div class="pr-kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:12px 0">
-      ${k(C ? 'Registrado en cuentas' : 'Total facturado', fmt(r.facturado), r.iva ? 'IVA e impoconsumo: ' + fmt(r.iva) : 'Sin IVA')}${k('Retenciones', fmt(r.retenciones))}${k('Pagado', fmt(r.pagado))}${k('Saldo por pagar', fmt(r.saldo), r.saldo>0 ? 'pendiente' : 'al día')}
+      ${k(C ? 'Registrado en cuentas' : 'Total facturado', fmt(r.facturado), [Number(r.iva) ? 'IVA: ' + fmt(r.iva) : '', Number(r.inc) ? 'Impoconsumo: ' + fmt(r.inc) : ''].filter(Boolean).join(' · ') || 'Sin IVA ni impoconsumo')}${k('Retenciones', fmt(r.retenciones))}${k('Pagado', fmt(r.pagado))}${k('Saldo por pagar', fmt(r.saldo), r.saldo>0 ? 'pendiente' : 'al día')}
     </div>
     ${(data.por_sociedad||[]).length > 1 ? `<table class="pr-tab" style="margin-bottom:12px"><thead><tr><th>Sociedad</th><th class="n">Documentos</th><th class="n">Facturado</th><th class="n">Pagado</th><th class="n">Saldo</th></tr></thead><tbody>${data.por_sociedad.map(z => `<tr><td>${esc(z.n)}</td><td class="n">${z.docs}</td><td class="n">${fmt(z.facturado)}</td><td class="n">${fmt(z.pagado)}</td><td class="n">${fmt(z.saldo)}</td></tr>`).join('')}</tbody></table>` : ''}
     <div style="overflow-x:auto"><table class="pr-tab"><thead><tr><th>Fecha</th><th>Documento</th><th>Sociedad · Obra · Capítulo</th><th>Descripción</th><th class="n">Valor</th><th class="n">Retención</th><th class="n">Pagado</th><th class="n">Saldo</th><th>Pago</th><th></th></tr></thead><tbody>
@@ -5220,7 +5220,7 @@ function soPdf(){
 }
 function pvFilas(){
   return (PVD.docs||[]).map(d => ({ Fecha:d.f, Documento:(d.tipo_n||d.tipo), Numero:d.numero||'', Sociedad:d.soc_n, Obra:d.obra||'', Capitulo:d.cap||'', Descripcion:d.descripcion||'',
-    Valor:Number(d.subtotal)+Number(d.iva)+Number(d.impoconsumo), IVA:Number(d.iva)+Number(d.impoconsumo), Retencion:Number(d.ret)+Number(d.gar), Pagado:Number(d.pagado), Saldo:Number(d.saldo),
+    Subtotal:Number(d.subtotal), IVA:Number(d.iva), Impoconsumo:Number(d.impoconsumo), Valor:Number(d.subtotal)+Number(d.iva)+Number(d.impoconsumo), Retencion:Number(d.ret)+Number(d.gar), Pagado:Number(d.pagado), Saldo:Number(d.saldo),
     Comprobantes:(d.pagos||[]).map(p => p.codigo||'Histórico').join(' ') }));
 }
 function pvCsv(){
