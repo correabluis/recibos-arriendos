@@ -5927,7 +5927,7 @@ function coDetalle(){
     ${o.observacion ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Obs.: ${esc(o.observacion)}</div>` : ''}
     ${(o.avisos||[]).map(a => `<div class="msg" style="background:var(--warnbg);color:var(--warn);margin:6px 0 0;padding:6px 10px;font-size:13px">⚠ ${esc(CO_AVISO[a]||a)}</div>`).join('')}
     <div class="chips">
-      <button data-pdf="solicitud">Solicitud enviada (PDF con RUT)</button>${o.pdf_path ? '<button data-pdf="pdf">PDF firmado</button>' : ''}${o.documento_path ? '<button data-pdf="documento">Documento del proponente</button>' : ''}
+      <button data-pdf="solicitud">Solicitud enviada (PDF con RUT)</button><button data-vista="1">Vista previa de la solicitud</button>${o.pdf_path ? '<button data-pdf="pdf">PDF firmado</button>' : ''}${o.documento_path ? '<button data-pdf="documento">Documento del proponente</button>' : ''}
       ${o.estado==='vigente' && o.canal==='formulario' && ab ? '<button data-nuevo="1">Nuevo enlace y reenviar</button>' : ''}
       ${o.estado==='vigente' && o.canal==='documento' && !o.recibida_en ? '<button data-dig="1">Digitar su cotización</button>' : ''}
       ${adm && s.tipo==='mano_obra' && o.estado_flujo==='recibida' && s.estado_flujo!=='adjudicada' ? '<button data-adj="1" style="background:var(--brand);color:#fff">Adjudicar</button>' : ''}
@@ -5958,6 +5958,9 @@ function coDetalle(){
   const recarga = async (m) => { await coAbrir(s.id); if(m) msg($('coDMsg'), m, true); };
   $('coVista').querySelectorAll('[data-of]').forEach(card => {
     const o = ofs.find(x => x.id === Number(card.dataset.of));
+    const vb = card.querySelector('[data-vista]'); if(vb) vb.onclick = async () => { try{ const r = await coFn('vista_solicitud', { oferta_id:o.id });
+      const bin = atob(r.base64), u8 = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      window.open(URL.createObjectURL(new Blob([u8], { type:'application/pdf' })), '_blank'); }catch(e){ msg($('coDMsg'), e.message); } };
     card.querySelectorAll('[data-pdf]').forEach(b => b.onclick = async () => { try{ const r = await coFn('ver_archivo', { oferta_id:o.id, cual:b.dataset.pdf }); window.open(r.url, '_blank'); }catch(e){ msg($('coDMsg'), e.message); } });
     const nb = card.querySelector('[data-nuevo]'); if(nb) nb.onclick = async () => {
       if(!confirm('Se genera un enlace nuevo; el anterior deja de servir. ¿Continuar?')) return;

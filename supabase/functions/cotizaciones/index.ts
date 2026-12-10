@@ -125,7 +125,8 @@ async function archivar(solicitudId: number, nombre: string, bytes: Uint8Array, 
 }
 
 // ---------- PDF de la solicitud para un proponente (membrete + RUT anexo + firma de quien envía) ----------
-async function pdfSolicitud(ofertaId: number, token: string, userId: string) {
+// deno-lint-ignore no-explicit-any
+async function pdfSolicitud(ofertaId: number, token: string, userId: string, vista = false): Promise<any> {
   const [d] = await sql`
     select s.id as solicitud_id, vs.codigo, s.tipo, s.objeto, s.condiciones, s.fecha_limite, s.validez_dias, i.direccion, i.municipio,
            m.razon_social, m.tipo_doc, m.num_doc, m.dv, m.direccion as soc_direccion, m.telefono, m.correo,
@@ -155,9 +156,10 @@ async function pdfSolicitud(ofertaId: number, token: string, userId: string) {
     soc: { razon_social: d.razon_social, tipo_doc: d.tipo_doc, num_doc: d.num_doc, dv: d.dv, direccion: d.soc_direccion, telefono: d.telefono, correo: d.correo, rut_fecha: d.rut_fecha },
     logo: d.logo ? { bytes: new Uint8Array(d.logo), mime: d.logo_mime || "image/png" } : null,
     proponente: { nombre: d.prop_nombre, tipo_doc: d.prop_tipo_doc, num_doc: d.prop_num_doc, dv: d.prop_dv },
-    renglones, firmante: f, firmado_en: ahora, enlace: (p.url_cotizar || "") + token, rut: rut ? new Uint8Array(rut.archivo) : null,
+    renglones, firmante: f, firmado_en: ahora, enlace: vista ? "(enlace personal del proveedor)" : (p.url_cotizar || "") + token, rut: rut ? new Uint8Array(rut.archivo) : null,
     tx: { ...(await textosPdf()), detalle_materiales: p.cot_detalle_materiales, detalle_mano_obra: p.cot_detalle_mano_obra },
   });
+  if (vista) return { bytes, nombre: `Vista previa ${d.oferta_codigo}.pdf` };
   const ruta = `cotizaciones/${d.oferta_codigo}/solicitud-${Date.now()}.pdf`;
   await subirArchivo(ruta, aBase64(bytes), "application/pdf");
   const nombre = llenar(p.drive_cot_archivo_solicitud, { fecha: fechaArchivo(new Date(ahora)), codigo: d.oferta_codigo, proponente: d.prop_nombre });
@@ -302,6 +304,12 @@ async function interno(a: string, jwt: string, b: Record<string, unknown>) {
     const ruta = await subirArchivo(`cotizaciones/${o.codigo}/documento-proponente-${Date.now()}.${TIPOS_ADJ[tipo]}`, String(b.base64 || ""), tipo);
     return json({ documento_path: ruta });
   }
+  if (a === "vista_solicitud") {
+    // Vista previa del PDF de la solicitud (no firma, no guarda, no envía)
+    const ofertaId = Number(b.oferta_id); await puedeOferta(ofertaId);
+    const x = await pdfSolicitud(ofertaId, "", u.user.id, true) as { bytes: Uint8Array; nombre: string };
+    return json({ nombre: x.nombre, base64: aBase64(x.bytes) });
+  }
   if (a === "ver_archivo") {
     const ofertaId = Number(b.oferta_id); await puedeOferta(ofertaId);
     const [o] = await sql`select o.pdf_path, o.documento_path, vo.codigo from obras.oferta o join obras.v_oferta vo on vo.id = o.id where o.id = ${ofertaId}`;
@@ -320,7 +328,7 @@ Deno.serve(async (req) => {
     const b = await req.json().catch(() => ({})) as Record<string, unknown>;
     const a = String(b.accion || "");
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-    if (["enviar", "invitar", "subir_documento", "ver_archivo"].includes(a)) return await interno(a, jwt, b);
+    if (["enviar", "invitar", "subir_documento", "ver_archivo", "vista_solicitud"].includes(a)) return await interno(a, jwt, b);
     return await publico(a, String(b.t || ""), b);
   } catch (e) {
     console.error(e);
