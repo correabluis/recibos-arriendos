@@ -693,6 +693,7 @@
   #vLogin #loginMsg .msg.err{border-color:rgba(255,143,134,.6)}
   #vLogin .ingLeg{margin-top:44px;padding-top:18px;border-top:1px solid rgba(255,255,255,.12)}
   #vLogin .ingDat{font-size:11.5px;line-height:1.55;color:rgba(233,241,240,.55);margin:0}#vLogin .ingDat a{color:#9fd9d6}#vLogin .ingDat svg{vertical-align:-2px;margin-right:3px}
+  #vLogin .ingPol{display:flex;flex-direction:column;gap:3px;margin-top:7px;padding:8px 10px;border-radius:10px;background:rgba(10,20,30,.35);backdrop-filter:blur(6px)}#vLogin .ingPol.hide{display:none}#vLogin .ingPol em{font-style:normal;color:rgba(233,241,240,.45)}
   #vLogin .ingPie{font-size:11px;color:rgba(233,241,240,.38);margin:8px 0 0}
   @media (max-width:800px){
     section#vLogin{background-image:var(--ingCel,var(--ingPc,radial-gradient(ellipse at 50% 30%,#0e3a40 0,#061626 45%,#02050b 100%)));background-position:center top}
@@ -1790,8 +1791,20 @@ function pintaIngreso(d){
   $('ingLema').textContent = d.lema || ''; $('ingApp').textContent = d.app || '';
   $('ingTit').textContent = t.titulo || ''; $('ingBien').textContent = t.bienvenida || ''; $('ingAyu').textContent = t.ayuda || '';
   if(t.correo_ejemplo) $('correo').placeholder = t.correo_ejemplo;
-  const pol = t.politica_url ? ` <a href="${esc(t.politica_url)}" target="_blank" rel="noopener">${esc(t.politica_texto || t.politica_url)}</a>` : '';
-  $('ingDat').innerHTML = t.aviso_datos ? ING_CANDADO + esc(t.aviso_datos) + pol : '';
+  // Política de datos (0201): la versión vigente de cada empresa sale de documentos.politica_datos;
+  // politica_url queda solo de respaldo si la lista viene vacía.
+  const ps = Array.isArray(d.politicas) ? d.politicas.filter(p => p && p.enlace) : [];
+  const fec = f => f ? String(f).slice(0,10).split('-').reverse().join('/') : '';
+  const lnk = (u, x) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(x)}</a>`;
+  let pol = '', lis = '';
+  if(ps.length === 1) pol = ' ' + lnk(ps[0].enlace, `${t.politica_texto || 'Política de tratamiento de datos'} · v${ps[0].version}`);
+  else if(ps.length > 1){
+    pol = ` <a href="#" id="ingPolA" aria-expanded="false">${esc(t.politica_texto || 'Políticas de tratamiento de datos')}</a>`;
+    lis = '<span class="ingPol hide" id="ingPol">' + ps.map(p => `<span>${lnk(p.enlace, p.empresa)} <em>v${esc(p.version)}${p.desde ? ' · desde ' + fec(p.desde) : ''}</em></span>`).join('') + '</span>';
+  } else if(t.politica_url) pol = ' ' + lnk(t.politica_url, t.politica_texto || t.politica_url);
+  $('ingDat').innerHTML = t.aviso_datos ? ING_CANDADO + esc(t.aviso_datos) + pol + lis : '';
+  const a = $('ingPolA');
+  if(a) a.onclick = e => { e.preventDefault(); const l = $('ingPol'), ab = l.classList.toggle('hide') === false; a.setAttribute('aria-expanded', ab); if(ab) l.scrollIntoView({ block:'nearest', behavior:'smooth' }); };
   const ver = ((document.querySelector('main>p.muted')||{}).textContent || '').split('·')[0].trim();
   $('ingPie').textContent = [t.pie, ver].filter(Boolean).join(' · ');
 }
@@ -1804,7 +1817,7 @@ try{ pintaIngreso(JSON.parse(store.getItem('app_ingreso') || 'null')); }catch(e)
 sb.rpc('pg_app_ingreso').then(({ data }) => {
   if(!data) return;
   pintaIngreso(data);
-  try{ store.setItem('app_ingreso', JSON.stringify({ app:data.app, lema:data.lema, textos:data.textos })); }catch(e){}
+  try{ store.setItem('app_ingreso', JSON.stringify({ app:data.app, lema:data.lema, textos:data.textos, politicas:data.politicas })); }catch(e){}
   Object.entries(data.imagenes || {}).forEach(([k, v]) => {
     let c = null; try{ c = JSON.parse(store.getItem('ing_' + k) || 'null'); }catch(e){}
     if(c && c.version === v) return;
