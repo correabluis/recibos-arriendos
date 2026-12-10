@@ -661,6 +661,45 @@
   .avCre summary{cursor:pointer;font-size:13px;margin-top:8px}
   @media (min-width:1024px){#vApp>.avCre{grid-column:1/-1}}
   @media (max-width:640px){.avCre .avI .r{text-align:left;margin-left:0;width:100%}.avCre .avI .r button{width:100%}}
+  /* ===================================================================================
+     PANTALLA DE INGRESO 2026-12 (Luis 2026-12-10): puente curvo iluminado hacia el infinito, panel difuminado
+     que se funde con la imagen; sin logos (el sistema es para muchas empresas). Textos e imágenes salen de la
+     base (pg_app_ingreso / pg_app_imagen, SQL 0200, sin sesión); aquí solo la apariencia.
+     =================================================================================== */
+  body:has(#vLogin:not(.hide)) header{display:none}
+  body:has(#vLogin:not(.hide)):has(#salir:not(.hide)) header{display:flex;position:relative;z-index:30}
+  body:has(#vLogin:not(.hide)) main>p.muted{display:none}
+  section#vLogin{position:fixed;inset:0;z-index:20;max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;overflow-y:auto;color:#e9f1f0;
+    background:#02070b var(--ingPc,none) center/cover no-repeat;background-image:var(--ingPc,radial-gradient(ellipse at 35% 45%,#0e3a40 0,#061626 45%,#02050b 100%))}
+  #vLogin .ingVelo{position:fixed;top:0;right:0;bottom:0;width:min(780px,52vw);backdrop-filter:blur(22px) saturate(120%);-webkit-backdrop-filter:blur(22px) saturate(120%);
+    background:linear-gradient(90deg,rgba(3,10,14,0) 0%,rgba(3,10,14,.45) 38%,rgba(3,10,14,.62) 100%);
+    -webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 34%);mask-image:linear-gradient(90deg,transparent 0%,#000 34%)}
+  #vLogin .ingPan{position:relative;margin-left:auto;width:min(560px,40vw);min-height:100%;display:flex;flex-direction:column;justify-content:center;padding:48px 72px 40px 40px}
+  #vLogin .ingLema{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#9fd9d6;min-height:14px}
+  #vLogin .ingApp{font-family:var(--serif,'Libre Caslon Text',Georgia,serif);font-size:34px;line-height:1.15;margin:8px 0 0;color:#fff}
+  #vLogin .ingLin{height:1px;width:64px;background:linear-gradient(90deg,#d8b46a,transparent);margin:22px 0}
+  #vLogin h2{font-family:Inter,system-ui,sans-serif;font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#d8b46a;margin:0 0 6px}
+  #vLogin .ingBien{font-size:15px;line-height:1.55;color:rgba(233,241,240,.78);margin:0 0 26px}
+  #vLogin label{display:block;font-size:12px;font-weight:500;color:rgba(233,241,240,.7);margin:0 0 7px}
+  #vLogin input{width:100%;font:inherit;font-size:16px;padding:14px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);color:#fff}
+  #vLogin input::placeholder{color:rgba(233,241,240,.45)}
+  #vLogin input:focus{outline:2px solid rgba(159,227,214,.6);outline-offset:1px;border-color:#9fe3d6}
+  #vLogin .btn{width:100%;margin-top:14px;padding:15px;border:0;border-radius:12px;font:600 16px Inter,system-ui,sans-serif;color:#04140f;background:linear-gradient(180deg,#9fe3d6,#6cc5b5);box-shadow:0 10px 30px -10px rgba(108,197,181,.7)}
+  #vLogin .btn:disabled{opacity:.6}
+  #vLogin .link{color:#9fd9d6;background:none;border:0;padding:12px 0 0;font-size:14px;cursor:pointer}
+  #vLogin .ingAyu{font-size:13px;color:rgba(233,241,240,.6);margin:14px 0 0;line-height:1.5}
+  #vLogin #loginMsg .msg{margin-top:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff}
+  #vLogin #loginMsg .msg.err{border-color:rgba(255,143,134,.6)}
+  #vLogin .ingLeg{margin-top:44px;padding-top:18px;border-top:1px solid rgba(255,255,255,.12)}
+  #vLogin .ingDat{font-size:11.5px;line-height:1.55;color:rgba(233,241,240,.55);margin:0}#vLogin .ingDat a{color:#9fd9d6}#vLogin .ingDat svg{vertical-align:-2px;margin-right:3px}
+  #vLogin .ingPie{font-size:11px;color:rgba(233,241,240,.38);margin:8px 0 0}
+  @media (max-width:800px){
+    section#vLogin{background-image:var(--ingCel,var(--ingPc,radial-gradient(ellipse at 50% 30%,#0e3a40 0,#061626 45%,#02050b 100%)));background-position:center top}
+    #vLogin .ingVelo{top:auto;left:0;width:auto;height:66%;background:linear-gradient(180deg,rgba(3,10,14,0),rgba(3,10,14,.55) 30%,rgba(3,10,14,.78));
+      -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 26%);mask-image:linear-gradient(180deg,transparent 0,#000 26%)}
+    #vLogin .ingPan{width:auto;justify-content:flex-end;padding:40vh 26px 28px}
+    #vLogin .ingApp{font-size:28px}#vLogin .ingLin{margin:16px 0}#vLogin .ingBien{margin-bottom:20px;font-size:14px}#vLogin .ingLeg{margin-top:26px}
+  }
 </style>
 </head>
 <body>
@@ -673,23 +712,29 @@
 </header>
 <main>
   <!-- Entrada -->
-  <section id="vLogin" class="card">
-    <h2>Entrar</h2>
-    <p class="muted">Escriba su correo. Le llega un mensaje: toque el enlace o escriba aquí el código.</p>
-    <div id="paso1">
-      <label for="correo">Correo</label>
-      <input id="correo" type="email" autocomplete="email" inputmode="email">
-      <div style="height:12px"></div>
-      <button class="btn" id="enviar">Enviar código</button>
+  <section id="vLogin">
+    <div class="ingVelo" aria-hidden="true"></div>
+    <div class="ingPan">
+      <div class="ingLema" id="ingLema"></div>
+      <div class="ingApp" id="ingApp"></div>
+      <div class="ingLin" aria-hidden="true"></div>
+      <h2 id="ingTit"></h2>
+      <p class="ingBien" id="ingBien"></p>
+      <div id="paso1">
+        <label for="correo">Correo</label>
+        <input id="correo" type="email" autocomplete="email" inputmode="email">
+        <button class="btn" id="enviar">Enviar código</button>
+        <p class="ingAyu" id="ingAyu"></p>
+      </div>
+      <div id="paso2" class="hide">
+        <label for="codigo">Código que llegó al correo</label>
+        <input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
+        <button class="btn" id="verificar">Entrar</button>
+        <button class="link" id="otro">Usar otro correo</button>
+      </div>
+      <div id="loginMsg"></div>
+      <div class="ingLeg"><p class="ingDat" id="ingDat"></p><p class="ingPie" id="ingPie"></p></div>
     </div>
-    <div id="paso2" class="hide">
-      <label for="codigo">Código que llegó al correo</label>
-      <input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
-      <div style="height:12px"></div>
-      <button class="btn" id="verificar">Entrar</button>
-      <button class="link" id="otro">Usar otro correo</button>
-    </div>
-    <div id="loginMsg"></div>
   </section>
 
   <!-- App -->
@@ -1729,11 +1774,45 @@ function pintaMarca(m){
   if(!m || !m.app) return;
   CAT.app = m.app; CAT.lema = m.lema || '';
   $('marcaApp').textContent = CAT.app; $('marcaLema').textContent = CAT.lema; show($('marcaLema'), !!CAT.lema);
+  if(!$('ingApp').textContent){ $('ingApp').textContent = CAT.app; $('ingLema').textContent = CAT.lema; } // ingreso sin 0200 aún
   document.title = marcaTx();
   try{ store.setItem('app_marca', JSON.stringify({ app:CAT.app, lema:CAT.lema })); }catch(e){}
 }
 try{ pintaMarca(JSON.parse(store.getItem('app_marca') || 'null')); }catch(e){}
 sb.rpc('pg_app_marca').then(({ data }) => pintaMarca(data));
+// Pantalla de ingreso (0200): textos e imagen de fondo salen de la base sin sesión; se guardan en el navegador
+// y la imagen solo se vuelve a bajar cuando cambia su versión.
+const ING_CANDADO = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>';
+function pintaIngreso(d){
+  if(!d) return;
+  const t = d.textos || {};
+  $('ingLema').textContent = d.lema || ''; $('ingApp').textContent = d.app || '';
+  $('ingTit').textContent = t.titulo || ''; $('ingBien').textContent = t.bienvenida || ''; $('ingAyu').textContent = t.ayuda || '';
+  if(t.correo_ejemplo) $('correo').placeholder = t.correo_ejemplo;
+  const pol = t.politica_url ? ` <a href="${esc(t.politica_url)}" target="_blank" rel="noopener">${esc(t.politica_texto || t.politica_url)}</a>` : '';
+  $('ingDat').innerHTML = t.aviso_datos ? ING_CANDADO + esc(t.aviso_datos) + pol : '';
+  const ver = ((document.querySelector('main>p.muted')||{}).textContent || '').split('·')[0].trim();
+  $('ingPie').textContent = [t.pie, ver].filter(Boolean).join(' · ');
+}
+function pintaFondoIngreso(clave, img){
+  if(!img || !img.b64) return;
+  $('vLogin').style.setProperty(clave === 'fondo_cel' ? '--ingCel' : '--ingPc', `url(data:${img.mime};base64,${img.b64})`);
+}
+try{ pintaIngreso(JSON.parse(store.getItem('app_ingreso') || 'null')); }catch(e){}
+['fondo_pc','fondo_cel'].forEach(k => { try{ pintaFondoIngreso(k, JSON.parse(store.getItem('ing_' + k) || 'null')); }catch(e){} });
+sb.rpc('pg_app_ingreso').then(({ data }) => {
+  if(!data) return;
+  pintaIngreso(data);
+  try{ store.setItem('app_ingreso', JSON.stringify({ app:data.app, lema:data.lema, textos:data.textos })); }catch(e){}
+  Object.entries(data.imagenes || {}).forEach(([k, v]) => {
+    let c = null; try{ c = JSON.parse(store.getItem('ing_' + k) || 'null'); }catch(e){}
+    if(c && c.version === v) return;
+    sb.rpc('pg_app_imagen', { p_clave: 'ingreso_' + k }).then(({ data:img }) => {
+      if(!img) return; pintaFondoIngreso(k, img);
+      try{ store.setItem('ing_' + k, JSON.stringify(img)); }catch(e){}
+    });
+  });
+});
 async function cargaListasApp(){
   const { data, error } = await sb.rpc('pg_app_catalogos');
   if(error){ console.error('Catálogos de la base no disponibles:', error.message); return; }
