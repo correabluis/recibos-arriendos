@@ -6402,12 +6402,12 @@ function tbPintaCar(){
     : `Al ${tbFecha(u.corte)} no hay arriendos vencidos.`;
 }
 const tbFecha = f => { const [y, m, d] = String(f).split('-').map(Number); return `${d} de ${MES_L[m-1]} de ${y}`; };
-// Cambio contra el año anterior: flecha, porcentaje y si es bueno o malo (para gastos, subir es malo)
-function tbDelta(act, ant, subirEsBueno){
+// Cambio contra el año anterior: flecha y porcentaje. Regla de Luis (2026-12-10): toda disminución ▼ va en rojo y todo aumento ▲ en verde, sea ingreso, gasto o inversión
+function tbDelta(act, ant){
   act = Number(act) || 0; ant = Number(ant) || 0;
   if(!ant) return `<span class="s">${act ? 'Sin cifras del año anterior para comparar' : 'Sin movimiento'}</span>`;
   const p = (act - ant) * 100 / Math.abs(ant), sube = p >= 0;
-  const cls = Math.abs(p) < 0.5 || subirEsBueno === null ? 'neu' : (sube === subirEsBueno ? 'bien' : 'mal');
+  const cls = Math.abs(p) < 0.05 ? 'neu' : (sube ? 'bien' : 'mal');
   const txt = Math.abs(p) >= 1000 ? Math.round(p / 100) / 10 + ' veces' : p.toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' %';
   return `<span class="s"><span class="d ${cls}">${sube ? '▲' : '▼'} ${Math.abs(p) >= 1000 ? (act/ant).toLocaleString('es-CO',{maximumFractionDigits:1}) + ' veces' : txt.replace('-', '')}</span> frente a ${fmtIn(ant)} hace un año</span>`;
 }
@@ -6421,10 +6421,10 @@ function tbPinta(){
   const tile = (l, col, val, sub) => `<div><span class="l">${col ? `<i style="background:${col}"></i>` : ''}${l}</span><span class="v">${val}</span>${sub}</div>`;
   const mg = ing ? (res * 100 / ing).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' %' : '–';
   $('tbK').innerHTML =
-      tile(caja ? 'Ingresos cobrados' : 'Ingresos causados', IF_COL.ingreso, fmtV(ing), tbDelta(ing, ingA, true))
-    + tile(caja ? 'Gastos pagados' : 'Gastos causados', IF_COL.gasto, fmtV(gas), tbDelta(gas, gasA, false))
-    + tile('Resultado operativo', '', `<span class="${res < 0 ? 'bad' : ''}">${fmtV(res)}</span>`, `<span class="s">Margen <b style="color:var(--ink)">${mg}</b> de los ingresos</span>` + tbDelta(res, resA, true))
-    + tile(esc(ifNom('inversion')), IF_COL.inversion, fmtV(inv), tbDelta(inv, Number(P.inversion) || 0, null));
+      tile(caja ? 'Ingresos cobrados' : 'Ingresos causados', IF_COL.ingreso, fmtV(ing), tbDelta(ing, ingA))
+    + tile(caja ? 'Gastos pagados' : 'Gastos causados', IF_COL.gasto, fmtV(gas), tbDelta(gas, gasA))
+    + tile('Resultado operativo', '', `<span class="${res < 0 ? 'bad' : ''}">${fmtV(res)}</span>`, `<span class="s">Margen <b style="color:var(--ink)">${mg}</b> de los ingresos</span>` + tbDelta(res, resA))
+    + tile(esc(ifNom('inversion')), IF_COL.inversion, fmtV(inv), tbDelta(inv, Number(P.inversion) || 0));
   // Gastos por tipo (gasto e inversión); el último renglón sin nombre es «Otros»
   const otr = esc(d.textos?.otros_tipos || '–');
   const T = d.tipos?.[v] || [], mT = Math.max(1, ...T.map(t => Number(t.valor) || 0)), sT = T.reduce((a, t) => a + (Number(t.valor) || 0), 0);
