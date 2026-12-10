@@ -5946,7 +5946,13 @@ function coDetalle(){
     ${props.length ? `<h3 style="margin:14px 0 4px;font-size:15px">Actividades propuestas por los proponentes</h3>${props.map(p => `<div class="card" style="margin:6px 0" data-pp="${p.id}">
       <b>${esc(p.descripcion)}</b> <span class="muted">(${esc(p.unidad)}${p.cantidad?' · '+coCant(p.cantidad):''} · ${fmt(p.valor_unitario)})</span>
       ${CO.ctx.crea_catalogo ? `<div class="chips"><button data-ok="1">Aprobar y pedir precio a todos</button><button data-no="1">Rechazar</button></div>` : ''}</div>`).join('')}` : ''}
-    <h3 style="margin:14px 0 4px;font-size:15px">Ofertas (${ofs.length})</h3>${ofHtml}
+    <h3 style="margin:14px 0 4px;font-size:15px">Ofertas (${ofs.length})</h3>
+    ${ab ? `<div class="card" style="margin:8px 0"><button class="btn2" id="coRecB" style="padding:7px 12px">＋ Registrar cotización recibida por fuera</button>
+      <div id="coRec" class="hide"><div class="muted" style="font-size:12.5px;margin-top:6px">Para la cotización que el proveedor le mandó por WhatsApp o correo. No se le envía nada: el archivo queda en Drive con la constancia de recibido firmada por usted, y luego digita sus precios.</div>
+        <label>Proveedor</label><div><input id="coRecP" placeholder="Buscar por nombre o NIT"></div><div id="coRecSel" style="font-size:14px;margin-top:4px"></div>
+        <label>PDF o foto de su cotización</label><input type="file" id="coRecF" accept="application/pdf,image/jpeg,image/png">
+        <button class="btn" id="coRecG" style="margin-top:10px">Registrar y digitar precios</button><div id="coRecM"></div></div></div>` : ''}
+    ${ofHtml}
     ${ab ? `<details class="card" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600;color:var(--brandtx)">Más acciones</summary>
       <label>Invitar a otro proponente</label><input id="coDPB" placeholder="Buscar en Terceros" autocomplete="off"><div id="coDPR"></div>
       <label>Cambiar fecha límite</label><div class="row"><input id="coDFec" type="datetime-local" value="${coFLocal(s.fecha_limite)}"><button class="btn2" id="coDFecB">Guardar fecha</button></div>
@@ -5982,6 +5988,27 @@ function coDetalle(){
     if(ok) ok.onclick = async () => { try{ const r = await coRpc('pg_cotizacion_propuesta_decidir', { id, decision:'aprobar' }); CO.ctx = coCtxSoc(await coRpc('pg_cotizaciones_contexto')); await recarga(r.mensaje); }catch(e){ msg($('coDMsg'), e.message); } };
     if(no) no.onclick = async () => { const m = prompt('Motivo del rechazo:'); if(!m) return; try{ await coRpc('pg_cotizacion_propuesta_decidir', { id, decision:'rechazar', motivo:m }); await recarga('Propuesta rechazada.'); }catch(e){ msg($('coDMsg'), e.message); } };
   });
+  // Cotización recibida por fuera del app (Luis 2026-12-10): registrar sin enviar nada y pasar a digitar
+  if($('coRecB')){
+    let recT = null;
+    $('coRecB').onclick = () => show($('coRec'), $('coRec').classList.contains('hide'));
+    combo($('coRecP'), { lista: () => (CO.ctx.proponentes||[]).filter(t => !ofs.some(o => o.tercero_id === t.id && o.estado === 'vigente')),
+      pick: t => { recT = t; $('coRecP').value = ''; $('coRecSel').innerHTML = `Proveedor: <b>${esc(t.nombre)}</b>`; } });
+    $('coRecG').onclick = async () => {
+      const f = $('coRecF').files[0];
+      if(!recT) return msg($('coRecM'), 'Escoja el proveedor.');
+      if(!f) return msg($('coRecM'), 'Adjunte el PDF o la foto de la cotización.');
+      $('coRecG').disabled = true;
+      try{
+        const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
+        const r = await coFn('recibida', { solicitud_id:s.id, tercero_id:recT.id, tipo:f.type, base64:b64 });
+        await coAbrir(s.id);
+        const card = $('coVista').querySelector(`[data-of="${r.oferta_id}"]`), o = CO.det.ofertas.find(x => x.id === r.oferta_id);
+        if(card && o){ coDigitar(card.querySelector('.dig'), o); card.scrollIntoView({ behavior:'smooth', block:'start' }); }
+        msg($('coDMsg'), r.mensaje + (r.error_drive ? ' (No se pudo copiar a Drive: ' + r.error_drive + ')' : ''), !r.error_drive);
+      }catch(e){ $('coRecG').disabled = false; msg($('coRecM'), e.message); }
+    };
+  }
   if($('coDPB')){
     $('coDPB').oninput = () => {
       const q = coNorm($('coDPB').value.trim());

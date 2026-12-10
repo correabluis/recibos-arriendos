@@ -297,6 +297,25 @@ async function interno(a: string, jwt: string, b: Record<string, unknown>) {
     }
     return json({ ...(await enviarWhatsApp(r.oferta_id, r.token, u.user.id, pdf)), pdf: !!pdf, error_pdf: errPdf });
   }
+  if (a === "recibida") {
+    // Cotización que el proveedor mandó por fuera (WhatsApp o correo): se registra sin enviarle nada.
+    // Archivo con su huella, copia en Drive y constancia de recibido firmada por el usuario (Ley 527/1999).
+    const solicitudId = Number(b.solicitud_id), terceroId = Number(b.tercero_id);
+    const tipo = String(b.tipo || ""); if (!TIPOS_ADJ[tipo]) return json({ error: "Solo PDF, JPG o PNG" }, 400);
+    await rpc("pg_cotizacion_detalle", { id: solicitudId });
+    const [t] = await sql`select nombre_mostrar from maestros.tercero where id = ${terceroId}`;
+    if (!t) return json({ error: "Escoja el proveedor" }, 400);
+    const [ya] = await sql`select 1 from obras.oferta where solicitud_id = ${solicitudId} and tercero_id = ${terceroId} and estado = 'vigente'`;
+    if (ya) return json({ error: "Ese proveedor ya tiene una oferta en esta solicitud: use «Digitar su cotización» en su tarjeta." }, 400);
+    const [s] = await sql`select codigo from obras.v_solicitud_cotizacion where id = ${solicitudId}`;
+    const bytes = Uint8Array.from(atob(String(b.base64 || "")), (c) => c.charCodeAt(0));
+    const ruta = await subirArchivo(`cotizaciones/${s.codigo}/recibida-${terceroId}-${Date.now()}.${TIPOS_ADJ[tipo]}`, String(b.base64 || ""), tipo);
+    const p = await textos(["drive_cot_archivo_documento"]);
+    const nombre = llenar(p.drive_cot_archivo_documento, { fecha: fechaArchivo(new Date()), codigo: s.codigo, proponente: t.nombre_mostrar, ext: TIPOS_ADJ[tipo] });
+    const dr = await archivar(solicitudId, nombre, bytes, tipo);
+    const r = await rpc("pg_cotizacion_recibida", { solicitud_id: solicitudId, tercero_id: terceroId, documento_path: ruta, sha256: await sha256(bytes), drive_id: dr.drive_id });
+    return json({ ...r, error_drive: dr.drive_error });
+  }
   if (a === "subir_documento") {
     const ofertaId = Number(b.oferta_id); await puedeOferta(ofertaId);
     const tipo = String(b.tipo || ""); if (!TIPOS_ADJ[tipo]) return json({ error: "Solo PDF, JPG o PNG" }, 400);
@@ -328,7 +347,7 @@ Deno.serve(async (req) => {
     const b = await req.json().catch(() => ({})) as Record<string, unknown>;
     const a = String(b.accion || "");
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-    if (["enviar", "invitar", "subir_documento", "ver_archivo", "vista_solicitud"].includes(a)) return await interno(a, jwt, b);
+    if (["enviar", "invitar", "recibida", "subir_documento", "ver_archivo", "vista_solicitud"].includes(a)) return await interno(a, jwt, b);
     return await publico(a, String(b.t || ""), b);
   } catch (e) {
     console.error(e);
