@@ -849,7 +849,7 @@
           <span id="avModo" class="avModo"></span>
         </div>
         <div class="reAv i" style="margin-top:10px">Cada mañana el sistema propone los avisos; solo sale lo que usted apruebe. Los cobros respetan la Ley 2300 de 2023: lunes a viernes de 7:00 a. m. a 7:00 p. m. y sábados de 8:00 a. m. a 3:00 p. m., sin domingos ni festivos, un contacto al día y un solo canal por semana. Sin autorización de datos (Ley 1581 de 2012) no se cobra por WhatsApp.</div>
-        <div class="seg" id="avSeg"><button data-e="propuesto" class="on">Por aprobar</button><button data-e="cola">En cola</button><button data-e="enviado">Enviados</button><button data-e="config">Configuración</button></div>
+        <div class="seg" id="avSeg"><button data-e="propuesto" class="on">Por aprobar</button><button data-e="cola">En cola</button><button data-e="enviado">Enviados</button><button data-e="aut">Autorizaciones</button><button data-e="config">Configuración</button></div>
         <div id="avMsg"></div>
         <div id="avLista" class="muted">Cargando…</div>
       </div>
@@ -1491,7 +1491,7 @@
       </div>
     </div>
   </section>
-  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-07 · Avisos</p>
+  <p class="muted" style="text-align:center;font-size:11px;margin:18px 0 8px">Versión 2026-12-10 · Autorizaciones de datos</p>
 </main>
 
 <div class="modal hide" id="mReaj"><div class="card">
@@ -7954,7 +7954,7 @@ async function avCarga(){
   $('avLista').innerHTML = '<p class="muted">Cargando…</p>';
   const { data, error } = await sb.rpc('pg_avisos_lista', { p:{ sociedad: socActual() } });
   if(error){ $('avLista').innerHTML = ''; return msg($('avMsg'), limpiaErr(error)); }
-  AVI.datos = data; avPinta();
+  AVI.datos = data; AUT.datos = null; avPinta();
 }
 const avHora = t => t ? new Date(t).toLocaleString('es-CO', { timeZone:'America/Bogota', day:'2-digit', month:'short', hour:'numeric', minute:'2-digit' }) : '';
 function avPinta(){
@@ -7964,6 +7964,7 @@ function avPinta(){
   $('avModo').textContent = real ? 'Modo real' : 'Modo prueba: todo llega a su celular';
   const todos = d.avisos || [];
   if(AVI.vista === 'config') return avConfig();
+  if(AVI.vista === 'aut') return avAut();
   const filtro = { propuesto: a => a.estado === 'propuesto', cola: a => ['aprobado','retenido','enviando','fallido'].includes(a.estado), enviado: a => ['enviado','descartado'].includes(a.estado) }[AVI.vista];
   const L = todos.filter(filtro);
   const tarjeta = a => {
@@ -8039,6 +8040,68 @@ function avConfig(){
     const { error } = await sb.rpc('pg_avisos_configurar', { p:{ modo: nuevo } });
     if(error){ $('avModoB').disabled = false; return msg($('avMsg'), limpiaErr(error)); }
     await avCarga(); msg($('avMsg'), nuevo === 'real' ? 'Modo real activado.' : 'De vuelta a modo prueba.', true);
+  };
+}
+// ---- Autorizaciones de datos (0028g): estado por persona y registro a mano de la autorización firmada en papel
+const AUT = { datos:null, abierto:null, filtro:'pend' };
+const AUT_DEC = { acepta:['Aceptó','ok'], no_acepta:['No aceptó','b'], revoca:['Revocó','b'] };
+const AUT_MEDIO = { whatsapp_boton:'por WhatsApp', whatsapp_texto:'por WhatsApp', formulario:'por formulario', escrito:'por escrito' };
+async function avAut(recargar){
+  if(!AUT.datos || recargar){
+    $('avLista').innerHTML = '<p class="muted">Cargando…</p>';
+    const { data, error } = await sb.rpc('pg_autorizaciones_lista', { p:{ sociedad: socActual() } });
+    if(error){ $('avLista').innerHTML = ''; return msg($('avMsg'), limpiaErr(error)); }
+    AUT.datos = data || [];
+  }
+  if(AVI.vista !== 'aut') return;
+  const T = AUT.datos, pend = T.filter(x => x.decision !== 'acepta');
+  const L = AUT.filtro === 'pend' ? pend : T;
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone:'America/Bogota' });
+  const fila = x => {
+    const k = x.tercero_id + ':' + x.entidad_id, [et, cl] = x.decision ? AUT_DEC[x.decision] : (x.aviso_pendiente ? ['Solicitud en cola','w'] : x.solicitado_en ? ['Sin respuesta','w'] : ['Sin solicitud','']);
+    const det = x.decision ? `${et} ${AUT_MEDIO[x.medio] || ''} · ${fCorta(x.respondido_en)}` : x.solicitado_en ? `Solicitud por WhatsApp el ${fCorta(x.solicitado_en)}` : (x.celular ? 'Sale sola por WhatsApp cuando su tipo de aviso esté encendido' : 'Sin celular de WhatsApp: regístrela por escrito');
+    const form = AUT.abierto === k ? `<div class="ciP" style="margin-top:8px">
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <div style="flex:1 1 150px"><label for="auDec">Decisión</label><select id="auDec"><option value="acepta">Acepta</option><option value="no_acepta">No acepta</option><option value="revoca">Revoca</option></select></div>
+          <div style="flex:1 1 150px"><label for="auFec">Fecha de la firma</label><input id="auFec" type="date" max="${hoy}" value="${hoy}"></div></div>
+        <label for="auArch" style="margin-top:6px">Documento firmado (PDF o foto)</label><input id="auArch" type="file" accept="application/pdf,image/jpeg,image/png,image/webp">
+        <div class="row" style="margin-top:8px"><button class="btn" type="button" id="auOk" style="flex:1">Registrar</button><button class="btn2" type="button" id="auNo" style="flex:1">Cancelar</button></div></div>` : '';
+    return `<div class="reC" data-k="${k}"><div class="t"><div style="min-width:0"><b>${esc(x.tercero)}</b> <span class="muted">· ${esc(x.contratos || '')}${esConsolidado() ? ' · ' + esc(x.sociedad) : ''}</span>
+        <div class="sub" style="font-size:12.5px;color:var(--muted)">${esc(x.calidad)}${x.celular ? ' · WhatsApp ' + esc(x.celular) : ''}</div></div>
+        <span class="avE ${cl}">${esc(et)}</span></div>
+      <div class="muted" style="font-size:12.5px;margin-top:4px">${esc(det)}</div>
+      <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px">
+        ${AUT.abierto === k ? '' : `<button class="link" type="button" data-reg>Registrar autorización escrita</button>`}
+        ${x.tiene_soporte ? `<button class="link" type="button" data-sop="${x.autorizacion_id}">Ver documento firmado</button>` : ''}</div>
+      ${form}</div>`;
+  };
+  $('avLista').innerHTML = `<div class="reAv i" style="margin-top:6px">Ley 1581 de 2012: sin autorización aceptada no se le escribe a la persona por WhatsApp. Si la firmó en papel, regístrela aquí con el documento escaneado; queda guardado y no se puede borrar.</div>
+    <div class="row" style="gap:6px;margin:8px 0;flex-wrap:wrap">
+      <button class="${AUT.filtro === 'pend' ? 'btn' : 'btn2'}" type="button" data-f="pend" style="width:auto;padding:6px 12px">Sin aceptar (${pend.length})</button>
+      <button class="${AUT.filtro === 'todas' ? 'btn' : 'btn2'}" type="button" data-f="todas" style="width:auto;padding:6px 12px">Todas (${T.length})</button></div>`
+    + (L.length ? L.map(fila).join('') : '<p class="muted">Todas las personas de esta empresa aceptaron la autorización.</p>');
+  $('avLista').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { AUT.filtro = b.dataset.f; avAut(); });
+  $('avLista').querySelectorAll('[data-reg]').forEach(b => b.onclick = () => { AUT.abierto = b.closest('[data-k]').dataset.k; avAut(); });
+  $('avLista').querySelectorAll('[data-sop]').forEach(b => b.onclick = async () => {
+    const w = window.open('', '_blank');
+    const { data, error } = await sb.rpc('pg_autorizacion_soporte', { p_id: Number(b.dataset.sop) });
+    if(error){ if(w) w.close(); return msg($('avMsg'), limpiaErr(error)); }
+    const bin = Uint8Array.from(atob(data.base64), c => c.charCodeAt(0)), u = URL.createObjectURL(new Blob([bin], { type:data.mime }));
+    if(w) w.location = u; else window.open(u, '_blank');
+  });
+  if($('auNo')) $('auNo').onclick = () => { AUT.abierto = null; avAut(); };
+  if($('auOk')) $('auOk').onclick = async () => {
+    const x = T.find(y => y.tercero_id + ':' + y.entidad_id === AUT.abierto), f = $('auArch').files[0];
+    if(!f) return msg($('avMsg'), 'Adjunte el documento firmado.');
+    if(!['application/pdf','image/jpeg','image/png','image/webp'].includes(f.type)) return msg($('avMsg'), 'El documento debe ser PDF o foto (JPG, PNG).');
+    if(f.size > 10485760) return msg($('avMsg'), 'El archivo pasa de 10 MB.');
+    if(!$('auFec').value) return msg($('avMsg'), 'Escriba la fecha de la firma.');
+    $('auOk').disabled = true;
+    const b64 = await new Promise((ok,ko)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(',')[1]); r.onerror=ko; r.readAsDataURL(f); });
+    const { data, error } = await sb.rpc('pg_autorizacion_registrar', { p:{ tercero_id:x.tercero_id, entidad_id:x.entidad_id, decision:$('auDec').value, fecha:$('auFec').value, mime:f.type, base64:b64 } });
+    if(error){ $('auOk').disabled = false; return msg($('avMsg'), limpiaErr(error)); }
+    AUT.abierto = null; await avAut(true);
+    msg($('avMsg'), `Autorización de ${x.tercero} registrada con su documento.` + (data.avisos_descartados ? ' Se quitó la solicitud por WhatsApp que estaba en cola.' : ''), true);
   };
 }
 function confirmarReal(){
