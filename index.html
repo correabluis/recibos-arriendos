@@ -6025,33 +6025,79 @@ function coDetalle(){
   }
 }
 // Digitar la cotización que el proponente envió en su propio formato (prevalece lo digitado, con su PDF como soporte)
+// 2026-12-10 (Luis, B2 opción B, SQL 0237): «Leer con IA» llena la propuesta; el usuario revisa cada valor y guarda.
 function coDigitar(box, o){
   const d = CO.det;
+  const aIn = v => v == null || v === '' ? '' : String(v).replace('.', ',');
   box.innerHTML = `<div style="margin-top:10px">
-    ${o.documento_path ? '<div class="muted" style="font-size:13px">El proponente ya subió su cotización (botón «Documento del proponente»). Solo digite los precios.</div>'
-      : '<label>PDF o foto de su cotización (obligatorio)</label><input type="file" class="dDoc" accept="application/pdf,image/jpeg,image/png">'}
+    ${o.documento_path ? `<div class="muted" style="font-size:13px">El proponente ya subió su cotización (botón «Documento del proponente»). Digite los precios o pida a la IA que los lea.</div>
+      <div class="chips" style="margin-top:6px"><button class="dIA" type="button">🤖 Leer con IA</button></div><div class="dIAr"></div>`
+      : '<label>PDF o foto de su cotización (obligatorio)</label><input type="file" class="dDoc" accept="application/pdf,image/jpeg,image/png"><div class="muted" style="font-size:12.5px">Para leerla con IA, regístrela primero con «Registrar cotización recibida por fuera».</div>'}
     <label>¿Cómo maneja sus precios?</label><select class="dFor"><option value="">—</option>${catOpc('forma_precio')}</select>
     <div class="row dAiu hide"><div><label>A %</label><input class="dA" inputmode="decimal"></div><div><label>I %</label><input class="dI" inputmode="decimal"></div><div><label>U %</label><input class="dU" inputmode="decimal"></div></div>
-    ${d.renglones.map(r => `<div class="row" data-r="${r.id}" style="align-items:flex-end"><div style="flex:2"><label>${esc(r.codigo)} · ${esc(r.descripcion)} (${coCant(r.cantidad)} ${esc(r.unidad)})</label><input class="dV" inputmode="numeric" placeholder="Valor unitario"></div>
-      <label style="flex:1;display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" class="dN" style="width:18px;height:18px"> No cotiza</label></div>`).join('')}
+    ${d.renglones.map(r => `<div data-r="${r.id}" style="margin-top:6px"><div class="row" style="align-items:flex-end"><div style="flex:2"><label>${esc(r.codigo)} · ${esc(r.descripcion)} (${coCant(r.cantidad)} ${esc(r.unidad)})</label><input class="dV" inputmode="numeric" placeholder="Valor unitario"></div>
+      <label style="flex:1;display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" class="dN" style="width:18px;height:18px"> No cotiza</label></div>
+      <input class="dRo hide" maxlength="500" placeholder="Nota del renglón" style="margin-top:4px;font-size:13px"></div>`).join('')}
     <div class="row"><div><label>Plazo (días)</label><input class="dPl" inputmode="numeric"></div><div><label>Validez (días)</label><input class="dVa" inputmode="numeric"></div></div>
     <label>Observación</label><input class="dOb" maxlength="1500">
-    <button class="btn" style="margin-top:10px">Guardar oferta recibida</button><div class="dMsg"></div></div>`;
-  box.querySelector('.dFor').onchange = () => show(box.querySelector('.dAiu'), box.querySelector('.dFor').value === 'aiu');
-  box.querySelector('.btn').onclick = async () => {
+    <button class="btn dG" style="margin-top:10px">Guardar oferta recibida</button><div class="dMsg"></div></div>`;
+  const q = c => box.querySelector(c);
+  q('.dFor').onchange = () => show(q('.dAiu'), q('.dFor').value === 'aiu');
+  // Propuesta de la IA: llena el formulario; nada se guarda hasta pulsar «Guardar oferta recibida»
+  const aplicaIA = (j) => {
+    const pr = j.propuesta, rv = j.revision;
+    if(pr.forma_precio && pr.forma_precio !== 'desconocido'){ q('.dFor').value = pr.forma_precio; q('.dFor').onchange(); }
+    q('.dA').value = aIn(pr.pct_administracion); q('.dI').value = aIn(pr.pct_imprevistos); q('.dU').value = aIn(pr.pct_utilidad);
+    if(pr.plazo_dias != null) q('.dPl').value = pr.plazo_dias;
+    if(pr.validez_dias != null) q('.dVa').value = pr.validez_dias;
+    const extra = (pr.sobrantes||[]).map(x => `${x.descripcion}${x.valor_unitario != null ? ' (' + fmt(x.valor_unitario) + ')' : ''}`).join('; ');
+    q('.dOb').value = [pr.numero_cotizacion ? 'Cotización ' + pr.numero_cotizacion + (pr.fecha_cotizacion ? ' del ' + pr.fecha_cotizacion : '') : '',
+      pr.forma_pago ? 'Forma de pago: ' + pr.forma_pago : '', extra ? 'Trae además, sin pedirse (no digitado): ' + extra : ''].filter(Boolean).join('. ').slice(0, 1500);
+    let dudas = 0;
+    box.querySelectorAll('[data-r]').forEach(x => {
+      const r = (pr.renglones||[]).find(y => y.renglon_id === Number(x.dataset.r));
+      const inp = x.querySelector('.dV'), ro = x.querySelector('.dRo');
+      inp.style.borderColor = ''; inp.title = '';
+      if(!r){ inp.style.borderColor = 'var(--bad, #c0392b)'; dudas++; return; }
+      x.querySelector('.dN').checked = !r.cotiza;
+      inp.value = r.cotiza ? aIn(r.valor_unitario) : '';
+      const nota = [r.descripcion_proveedor ? 'Proveedor: ' + r.descripcion_proveedor : '', r.observacion || ''].filter(Boolean).join(' · ');
+      ro.value = r.observacion || ''; show(ro, !!r.observacion); inp.title = nota;
+      if(r.confianza !== 'alta'){ inp.style.borderColor = r.confianza === 'baja' ? 'var(--bad, #c0392b)' : '#d4a017'; dudas++; }
+    });
+    const dif = rv.diferencia;
+    q('.dIAr').innerHTML = `<div class="card" style="margin:8px 0;font-size:13.5px;border-left:4px solid #d4a017">
+      <b>Propuesta de la IA: revise cada valor antes de guardar.</b>${j.reutilizada ? ' <span class="muted">(lectura guardada de este mismo archivo, sin costo)</span>' : ''}<br>
+      Suma de renglones: <b>${fmt(rv.suma_renglones)}</b>${rv.subtotal_documento != null ? ` · Subtotal del documento: <b>${fmt(rv.subtotal_documento)}</b>` : ''}${rv.suma_sobrantes ? ` · Renglones no pedidos: ${fmt(rv.suma_sobrantes)}` : ''}
+      ${dif != null ? `<br>${Math.abs(dif) <= 5 ? '✔ Cuadra con el documento.' : `⚠ Diferencia con el documento: <b>${fmt(dif)}</b>`}` : ''}
+      ${dudas ? `<br>⚠ ${dudas} renglón(es) con duda, marcados en amarillo o rojo.` : ''}
+      ${pr.observaciones ? `<div style="margin-top:6px">${esc(pr.observaciones)}</div>` : ''}
+      <div class="muted" style="margin-top:6px;font-size:12px">${j.costo_cop ? 'Costo estimado de esta lectura: ' + fmt(j.costo_cop) + ' · ' : ''}<a href="#" class="dIA2">Leer de nuevo</a></div></div>`;
+    const re = q('.dIA2'); if(re) re.onclick = (e) => { e.preventDefault(); leeIA(true); };
+  };
+  const leeIA = async (repetir) => {
+    const bt = q('.dIA'); bt.disabled = true; const t0 = bt.textContent; bt.textContent = '🤖 Leyendo… (hasta 1 minuto)';
+    msg(q('.dMsg'), '');
+    try{ aplicaIA(await coFn('leer_ia', { oferta_id:o.id, repetir: !!repetir })); }
+    catch(e){ msg(q('.dMsg'), e.message); }
+    finally{ bt.disabled = false; bt.textContent = t0; }
+  };
+  if(q('.dIA')) q('.dIA').onclick = () => leeIA(false);
+  q('.dG').onclick = async () => {
     try{
       let up = { documento_path: o.documento_path };
       if(!o.documento_path){
-        const f = box.querySelector('.dDoc').files[0]; if(!f) throw new Error('Adjunte el PDF o la foto de la cotización del proponente.');
+        const f = q('.dDoc').files[0]; if(!f) throw new Error('Adjunte el PDF o la foto de la cotización del proponente.');
         const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
         up = await coFn('subir_documento', { oferta_id:o.id, tipo:f.type, base64:b64 });
       }
-      const r = await coRpc('pg_oferta_digitar', { oferta_id:o.id, documento_path:up.documento_path, forma_precio:box.querySelector('.dFor').value,
-        pct_administracion:coNum(box.querySelector('.dA').value), pct_imprevistos:coNum(box.querySelector('.dI').value), pct_utilidad:coNum(box.querySelector('.dU').value),
-        plazo_dias:coNum(box.querySelector('.dPl').value), validez_dias:coNum(box.querySelector('.dVa').value), observacion:box.querySelector('.dOb').value, terminar:true,
-        precios:[...box.querySelectorAll('[data-r]')].map(x => ({ renglon_id:Number(x.dataset.r), valor_unitario:coNum(x.querySelector('.dV').value), no_cotiza:x.querySelector('.dN').checked })) });
+      const r = await coRpc('pg_oferta_digitar', { oferta_id:o.id, documento_path:up.documento_path, forma_precio:q('.dFor').value,
+        pct_administracion:coNum(q('.dA').value), pct_imprevistos:coNum(q('.dI').value), pct_utilidad:coNum(q('.dU').value),
+        plazo_dias:coNum(q('.dPl').value), validez_dias:coNum(q('.dVa').value), observacion:q('.dOb').value, terminar:true,
+        precios:[...box.querySelectorAll('[data-r]')].map(x => ({ renglon_id:Number(x.dataset.r), valor_unitario:coNum(x.querySelector('.dV').value), no_cotiza:x.querySelector('.dN').checked,
+          observacion:x.querySelector('.dRo').value })) });
       await coAbrir(d.solicitud.id); msg($('coDMsg'), r.mensaje, true);
-    }catch(e){ msg(box.querySelector('.dMsg'), e.message); }
+    }catch(e){ msg(q('.dMsg'), e.message); }
   };
 }
 
