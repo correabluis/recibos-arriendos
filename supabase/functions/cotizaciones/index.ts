@@ -6,11 +6,14 @@
 // sociedad y su RUT anexo (siempre), firmado por quien pulsa «Enviar» (documentos.firma), archivado en Drive
 // (inmueble › 12. Obra › 1. Cotizaciones › SC-xxx) y enviado por WhatsApp. El proponente puede responder en el enlace
 // o subir su propia cotización («documento»); la oferta firmada y el documento propio también se archivan en Drive.
+// 2026-12-10 (Luis, B2 opción B, SQL 0237): «Leer con IA» propone los precios de una cotización en formato propio; el usuario confirma.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import postgres from "npm:postgres@3.4.4";
+import Anthropic from "npm:@anthropic-ai/sdk@1.18.0";
 import { generarOferta, fechaHoraLarga, puntos } from "./pdf.ts";
 import { generarSolicitud } from "./pdf_solicitud.ts";
 import { accessToken, ruta as rutaDrive, subir as subirDrive, nombreDrive } from "./drive.ts";
+import { leerCotizacion, revisar, type Contexto } from "./ia.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
@@ -324,6 +327,49 @@ async function interno(a: string, jwt: string, b: Record<string, unknown>) {
     const ruta = await subirArchivo(`cotizaciones/${o.codigo}/documento-proponente-${Date.now()}.${TIPOS_ADJ[tipo]}`, String(b.base64 || ""), tipo);
     return json({ documento_path: ruta });
   }
+  if (a === "leer_ia") {
+    // Propuesta de precios leída con IA (0237). No guarda precios: los devuelve para que el usuario los revise y guarde.
+    const ctx = await rpc("pg_oferta_lectura_ia_contexto", { oferta_id: Number(b.oferta_id) }) as Contexto & { oferta_id: number; documento_path: string };
+    const { data: f, error: ef } = await sb.storage.from("recibos").download(ctx.documento_path);
+    if (ef || !f) return json({ error: "No se pudo abrir el archivo de la cotización" }, 400);
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const ext = ctx.documento_path.split(".").pop()!.toLowerCase();
+    const mime = ({ pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" } as Record<string, string>)[ext];
+    if (!mime) return json({ error: "Solo se leen PDF, JPG o PNG" }, 400);
+    const huella = await sha256(bytes);
+    const p = await textos(["ia_cot_modelo", "ia_cot_esfuerzo", "ia_cot_respaldo", "ia_cot_max_tokens", "ia_cot_instrucciones"]);
+    if (!p.ia_cot_modelo || !p.ia_cot_instrucciones) return json({ error: "Faltan los parámetros de la IA (SQL 0237)" }, 400);
+    const [trm] = await sql`select valor from tesoreria.parametro where clave = 'ia_cop_por_usd_estimado' and vigente_desde <= current_date order by vigente_desde desc limit 1`;
+    const cop = (usd: number | null) => usd == null || !trm ? null : Math.round(usd * Number(trm.valor));
+    // El mismo archivo ya leído con el mismo modelo no se paga otra vez (salvo «Leer de nuevo»)
+    if (!b.repetir) {
+      const [ya] = await sql`select id, resultado, costo_usd, creado_en from obras.oferta_lectura_ia where oferta_id = ${ctx.oferta_id}
+                              and documento_sha256 = ${huella} and modelo = ${p.ia_cot_modelo} and resultado is not null order by id desc limit 1`;
+      if (ya) return json({ lectura_id: ya.id, reutilizada: true, leida_en: ya.creado_en, propuesta: ya.resultado, revision: revisar(ctx, ya.resultado), costo_cop: 0 });
+    }
+    const key = Deno.env.get("ANTHROPIC_API_KEY");
+    if (!key) return json({ error: "Falta la clave de la IA (secreto ANTHROPIC_API_KEY en Supabase)." }, 400);
+    const par = { modelo: p.ia_cot_modelo, esfuerzo: p.ia_cot_esfuerzo || "medium", respaldo: p.ia_cot_respaldo || "",
+      max_tokens: Number(p.ia_cot_max_tokens) || 16000, instrucciones: p.ia_cot_instrucciones };
+    try {
+      const x = await leerCotizacion(key, par, ctx, mime, aBase64(bytes));
+      const clave = (k: string) => `ia_usd_mtok_${k}_${x.modelo_respuesta.replace(/[^a-z0-9]+/gi, "_").toLowerCase()}`;
+      const pr = Object.fromEntries((await sql`select distinct on (clave) clave, valor from tesoreria.parametro
+                  where clave in (${clave("entrada")}, ${clave("salida")}) and vigente_desde <= current_date order by clave, vigente_desde desc`).map((r) => [r.clave, Number(r.valor)]));
+      const usd = pr[clave("entrada")] != null && pr[clave("salida")] != null
+        ? (x.tokens_entrada * pr[clave("entrada")] + x.tokens_salida * pr[clave("salida")]) / 1e6 : null;
+      const [l] = await sql`insert into obras.oferta_lectura_ia (oferta_id, documento_path, documento_sha256, modelo, modelo_respuesta, tokens_entrada, tokens_salida, costo_usd, resultado, solicitado_por)
+                             values (${ctx.oferta_id}, ${ctx.documento_path}, ${huella}, ${par.modelo}, ${x.modelo_respuesta}, ${x.tokens_entrada}, ${x.tokens_salida}, ${usd}, ${sql.json(x.resultado)}, ${u.user.id})
+                             returning id, creado_en`;
+      return json({ lectura_id: l.id, reutilizada: false, leida_en: l.creado_en, propuesta: x.resultado, revision: revisar(ctx, x.resultado),
+        modelo: x.modelo_respuesta, costo_usd: usd, costo_cop: cop(usd) });
+    } catch (e) {
+      const m = e instanceof Anthropic.APIError ? `IA ${e.status ?? ""}: ${limpiaErr(e)}` : limpiaErr(e);
+      await sql`insert into obras.oferta_lectura_ia (oferta_id, documento_path, documento_sha256, modelo, error, solicitado_por)
+                values (${ctx.oferta_id}, ${ctx.documento_path}, ${huella}, ${par.modelo}, ${m.slice(0, 500)}, ${u.user.id})`;
+      return json({ error: m }, 400);
+    }
+  }
   if (a === "vista_solicitud") {
     // Vista previa del PDF de la solicitud (no firma, no guarda, no envía)
     const ofertaId = Number(b.oferta_id); await puedeOferta(ofertaId);
@@ -348,7 +394,7 @@ Deno.serve(async (req) => {
     const b = await req.json().catch(() => ({})) as Record<string, unknown>;
     const a = String(b.accion || "");
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-    if (["enviar", "invitar", "recibida", "subir_documento", "ver_archivo", "vista_solicitud"].includes(a)) return await interno(a, jwt, b);
+    if (["enviar", "invitar", "recibida", "subir_documento", "ver_archivo", "vista_solicitud", "leer_ia"].includes(a)) return await interno(a, jwt, b);
     return await publico(a, String(b.t || ""), b);
   } catch (e) {
     console.error(e);
