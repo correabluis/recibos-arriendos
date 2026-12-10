@@ -7071,7 +7071,7 @@ sb.auth.onAuthStateChange((ev, ses) => { if(ev==='SIGNED_IN' && ses && !CTX) ini
 // nota bancaria o explicación). Un mes se cierra cuando no le queda nada pendiente y el anterior está cerrado;
 // cerrado no se modifica (reabrir: solo el administrador, con motivo). Las partidas se anulan con motivo, nunca se borran.
 let CB = { datos:null, cta:null, mes:null, vista:'pend', mov:null, acc:null };
-const CB_EST = { conciliado:['ok','Conciliado'], pendiente:['pend','Pendiente'], diferencia:['mal','Diferencia'], explicado_sin_soporte:['wa','Explicado'] };
+const CB_EST = { conciliado:['ok','Conciliado'], pendiente:['pend','Pendiente'], diferencia:['mal','Diferencia'], explicado_sin_soporte:['wa','Explicado'], solo_consulta:['wa','Solo consulta'] };
 let CB_CLASE = {}; // de la base: cargaListasApp()
 const cbMesTxt = d => { const [y,m] = String(d).slice(0,10).split('-').map(Number); return `${MES_C[m-1]} ${y}`; };
 const cbPuede = () => !!CB.datos?.puede_escribir && !esConsolidado();
@@ -7096,12 +7096,20 @@ async function cbCarga(){
 function cbMeses(){
   const c = (CB.datos?.cuentas||[]).find(x => x.cuenta_id === CB.cta);
   if(!c){ $('cbK').innerHTML = ''; $('cbLista').innerHTML = '<p class="muted">Esta empresa no tiene cuentas bancarias registradas.</p>'; return; }
-  const meses = c.meses || [], abiertos = meses.filter(m => m.estado !== 'conciliado');
+  // 0178: los meses anteriores a la fecha de inicio de conciliación de la cuenta quedan solo para consulta
+  const todos = c.meses || [], meses = todos.filter(m => !m.solo_consulta), hist = todos.filter(m => m.solo_consulta);
+  const abiertos = meses.filter(m => m.estado !== 'conciliado');
+  const desde = c.conciliar_desde ? String(c.conciliar_desde).slice(0, 7) : null;
+  const faltC = (c.meses_faltantes||[]).filter(m => !desde || m >= desde), faltH = (c.meses_faltantes||[]).filter(m => desde && m < desde);
   const sinConc = abiertos.reduce((a, m) => a + Number(m.pendientes||0) + Number(m.diferencias||0), 0);
   $('cbK').innerHTML = `<div><div class="l">Saldo último extracto</div><div class="v" style="font-size:15px">${c.saldo_extracto == null ? '—' : fmt(c.saldo_extracto)}</div><div class="sub" style="font-size:11.5px;color:var(--muted)">${c.ultimo ? 'corte ' + cbMesTxt(c.ultimo) : 'sin extractos'}${c.banco ? ' · ' + esc(c.banco) : ''}</div></div>`
     + `<div style="border-left-color:var(--warn)"><div class="l">Meses sin cerrar</div><div class="v" style="font-size:15px">${abiertos.length}</div><div class="sub" style="font-size:11.5px;color:var(--muted)">${sinConc} movimiento(s) sin conciliar</div></div>`
-    + `<div style="border-left-color:var(--bad)"><div class="l">Extractos faltantes</div><div class="v" style="font-size:15px">${(c.meses_faltantes||[]).length}</div><div class="sub" style="font-size:11.5px;color:var(--muted)">${c.meses_atraso > 0 ? c.meses_atraso + ' mes(es) de atraso' : 'al día'}</div></div>`;
-  const falt = (c.meses_faltantes||[]).length ? `<div class="reAv w">Faltan extractos de: ${c.meses_faltantes.map(m => cbMesTxt(m + '-01')).join(', ')}. Sin ellos no se pueden cerrar los meses siguientes con saldo seguro.</div>` : '';
+    + `<div style="border-left-color:var(--bad)"><div class="l">Extractos faltantes</div><div class="v" style="font-size:15px">${faltC.length}</div><div class="sub" style="font-size:11.5px;color:var(--muted)">${c.meses_atraso > 0 ? c.meses_atraso + ' mes(es) de atraso' : 'al día'}</div></div>`;
+  const falt = faltC.length ? `<div class="reAv w">Faltan extractos de: ${faltC.map(m => cbMesTxt(m + '-01')).join(', ')}. Sin ellos no se pueden cerrar los meses siguientes con saldo seguro.</div>` : '';
+  const histH = hist.length ? `<details class="reC" style="margin-top:10px"><summary style="cursor:pointer"><b>Histórico solo consulta</b> · ${hist.length} mes(es), de ${esc(cbMesTxt(hist[hist.length - 1].periodo))} a ${esc(cbMesTxt(hist[0].periodo))}</summary>
+      <div class="sub" style="margin:6px 0">Esta cuenta se concilia desde ${esc(cbMesTxt(c.conciliar_desde))}. Los meses anteriores se pueden ver pero no se concilian ni se cierran.${faltH.length ? ' Faltan en el histórico: ' + faltH.map(m => cbMesTxt(m + '-01')).join(', ') + '.' : ''}</div>
+      ${hist.map(m => `<div class="t" style="padding:6px 0;border-top:1px solid var(--line)"><div style="min-width:0"><b>${esc(cbMesTxt(m.periodo))}</b><div class="sub">${Number(m.movimientos||0)} movimiento(s) · saldo final ${fmt(m.saldo_final)}</div><div class="sub cbDoc" data-x="${m.extracto_id}"></div></div>
+        <button class="btn2" data-x="${m.extracto_id}" data-a="ver">Ver</button></div>`).join('')}</details>` : '';
   const ultCerrado = meses.find(m => m.estado === 'conciliado');
   $('cbLista').innerHTML = falt + (meses.map(m => {
     const tot = Number(m.movimientos||0), ok = Number(m.conciliados||0) + Number(m.explicados||0), pct = tot ? Math.round(100 * ok / tot) : 100;
@@ -7119,7 +7127,7 @@ function cbMeses(){
       <div class="sub cbDoc" data-x="${m.extracto_id}"></div>
       <div class="reAc">${acc.join('')}</div>
     </div>`;
-  }).join('') || '<p class="muted">Esta cuenta aún no tiene extractos cargados.</p>');
+  }).join('') || (hist.length ? '' : '<p class="muted">Esta cuenta aún no tiene extractos cargados.</p>')) + histH;
   cbDocs({ cuenta_id: c.cuenta_id });
   $('cbLista').querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
     const id = Number(b.dataset.x);
@@ -7138,14 +7146,16 @@ async function cbMes(id){
 }
 function cbPintaMes(){
   const d = CB.mes, x = d.extracto, r = d.resumen || {}, movs = d.movimientos || [];
-  const cerrado = x.estado === 'conciliado', puede = cbPuede() && !cerrado;
-  const pend = movs.filter(m => m.estado !== 'conciliado');
+  const cerrado = x.estado === 'conciliado', solo = !!r.solo_consulta, puede = cbPuede() && !cerrado && !solo;
+  const pend = movs.filter(m => m.estado !== 'conciliado' && m.estado !== 'solo_consulta');
+  if(solo) CB.vista = 'todos';
   $('cbK').innerHTML = `<div><div class="l">${esc(ctaLbl(x.cuenta_id ?? x.cuenta, x.cuenta))} · ${esc(cbMesTxt(x.periodo))}</div><div class="v" style="font-size:15px">${fmt(x.saldo_final)}</div><div class="sub" style="font-size:11.5px;color:var(--muted)">saldo inicial ${fmt(x.saldo_anterior)}</div></div>`
     + `<div style="border-left-color:var(--warn)"><div class="l">Sin conciliar</div><div class="v" style="font-size:15px">${pend.length}</div><div class="sub" style="font-size:11.5px;color:var(--muted)">entradas ${fmt(r.entradas_sin_conciliar)} · salidas ${fmt(r.salidas_sin_conciliar)}</div></div>`
-    + `<div style="border-left-color:${cerrado ? 'var(--brand)' : 'var(--bad)'}"><div class="l">Estado</div><div class="v" style="font-size:15px">${cerrado ? 'Cerrado' : 'Abierto'}</div><div class="sub" style="font-size:11.5px;color:var(--muted)">${cerrado ? 'el ' + fecha(x.conciliado_en) : r.puede_cerrar ? 'listo para cerrar' : 'faltan partidas'}</div></div>`;
+    + `<div style="border-left-color:${cerrado ? 'var(--brand)' : 'var(--bad)'}"><div class="l">Estado</div><div class="v" style="font-size:15px">${cerrado ? 'Cerrado' : solo ? 'Solo consulta' : 'Abierto'}</div><div class="sub" style="font-size:11.5px;color:var(--muted)">${cerrado ? 'el ' + fecha(x.conciliado_en) : solo ? 'mes anterior al inicio de la conciliación' : r.puede_cerrar ? 'listo para cerrar' : 'faltan partidas'}</div></div>`;
   const ls = CB.vista === 'pend' ? pend : movs;
   const seg = `<div class="seg" id="cbSeg" style="margin:10px 0"><button data-v="pend" class="${CB.vista === 'pend' ? 'on' : ''}">Pendientes (${pend.length})</button><button data-v="todos" class="${CB.vista === 'todos' ? 'on' : ''}">Todos (${movs.length})</button></div>`;
-  const av = cerrado ? '<div class="reAv i">Mes cerrado: no se puede modificar. Para corregir, el administrador lo reabre con motivo.</div>'
+  const av = solo ? '<div class="reAv i">Mes solo de consulta: es anterior a la fecha desde la que se concilia esta cuenta. No se le crean partidas ni se cierra.</div>'
+    : cerrado ? '<div class="reAv i">Mes cerrado: no se puede modificar. Para corregir, el administrador lo reabre con motivo.</div>'
     : x.motivo_reapertura ? `<div class="reAv w">Reabierto: ${esc(x.motivo_reapertura)}</div>` : '';
   const cerrar = puede && r.puede_cerrar ? `<div class="reAc"><button class="btn" id="cbCerrarMes">Cerrar ${esc(cbMesTxt(x.periodo))}</button></div>` : '';
   $('cbLista').innerHTML = `<div class="sub cbDoc" data-x="${x.id}" style="margin:6px 0 2px"></div>` + av + seg + (ls.map(m => cbMov(m, puede)).join('') || '<p class="muted">Todos los movimientos de este mes están conciliados.</p>') + cerrar;
