@@ -305,8 +305,9 @@ async function interno(a: string, jwt: string, b: Record<string, unknown>) {
     await rpc("pg_cotizacion_detalle", { id: solicitudId });
     const [t] = await sql`select nombre_mostrar from maestros.tercero where id = ${terceroId}`;
     if (!t) return json({ error: "Escoja el proveedor" }, 400);
-    const [ya] = await sql`select 1 from obras.oferta where solicitud_id = ${solicitudId} and tercero_id = ${terceroId} and estado = 'vigente'`;
-    if (ya) return json({ error: "Ese proveedor ya tiene una oferta en esta solicitud: use «Digitar su cotización» en su tarjeta." }, 400);
+    const [ya] = await sql`select 1 from obras.oferta where solicitud_id = ${solicitudId} and tercero_id = ${terceroId} and estado = 'vigente'
+                            and not (canal = 'documento' and documento_path is null and digitada_en is null)`;
+    if (ya) return json({ error: "Ese proveedor ya tiene una oferta con cotización en esta solicitud." }, 400);
     const [s] = await sql`select codigo from obras.v_solicitud_cotizacion where id = ${solicitudId}`;
     const bytes = Uint8Array.from(atob(String(b.base64 || "")), (c) => c.charCodeAt(0));
     const ruta = await subirArchivo(`cotizaciones/${s.codigo}/recibida-${terceroId}-${Date.now()}.${TIPOS_ADJ[tipo]}`, String(b.base64 || ""), tipo);
