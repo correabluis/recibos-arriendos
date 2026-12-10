@@ -2,9 +2,15 @@
 //  - El proponente (sin usuario), con su clave personal: ver, guardar, adjuntar, proponer, firmar, pdf.
 //  - El aplicativo (usuario con sesión): enviar, invitar/reenviar, subir documento de una oferta, ver PDF.
 // Solo código: plantilla, dirección de la página y textos salen de la base (maestros.parametro_texto).
+// 2026-12-10 (Luis, opción B, SQL 0232/0233): al enviar se genera por proponente el PDF de la SOLICITUD con el membrete de la
+// sociedad y su RUT anexo (siempre), firmado por quien pulsa «Enviar» (documentos.firma), archivado en Drive
+// (inmueble › 12. Obra › 1. Cotizaciones › SC-xxx) y enviado por WhatsApp. El proponente puede responder en el enlace
+// o subir su propia cotización («documento»); la oferta firmada y el documento propio también se archivan en Drive.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import postgres from "npm:postgres@3.4.4";
 import { generarOferta, fechaHoraLarga, puntos } from "./pdf.ts";
+import { generarSolicitud } from "./pdf_solicitud.ts";
+import { accessToken, ruta as rutaDrive, subir as subirDrive, nombreDrive } from "./drive.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
@@ -33,16 +39,19 @@ async function textos(claves: string[]) {
 }
 
 // ---------- WhatsApp: envía el enlace personal de una oferta ----------
-async function enviarWhatsApp(ofertaId: number, token: string, usuario: string | null) {
+async function enviarWhatsApp(ofertaId: number, token: string, usuario: string | null, pdf: { id: number; ruta: string } | null = null) {
   const [o] = await sql`
-    select o.id, vo.codigo, vs.codigo as solicitud, vs.objeto, vs.fecha_limite, t.id as tercero_id,
+    select o.id, vo.codigo, vs.codigo as solicitud, vs.objeto, vs.fecha_limite, vs.tipo, t.id as tercero_id,
            coalesce(t.nombre_trato, t.nombre_mostrar) as nombre, ts.nombre_mostrar as sociedad, i.direccion,
            coalesce(i.municipio, (select valor from maestros.parametro_texto where clave = 'pdf_ciudad_expedicion')) as municipio
       from obras.oferta o join obras.v_oferta vo on vo.id = o.id join obras.v_solicitud_cotizacion vs on vs.id = o.solicitud_id
       join obras.obra ob on ob.id = vs.obra_id left join maestros.inmueble i on i.id = ob.inmueble_id
       join maestros.entidad_propia ep on ep.id = ob.entidad_propia_id join maestros.tercero ts on ts.id = ep.tercero_id
       join maestros.tercero t on t.id = o.tercero_id where o.id = ${ofertaId}`;
-  const p = await textos(["whatsapp_remitente", "bird_region", "plantilla_cotizacion", "url_cotizar"]);
+  const p = await textos(["whatsapp_remitente", "bird_region", "plantilla_cotizacion", "plantilla_cotizacion_pdf", "url_cotizar", "cot_detalle_materiales", "cot_detalle_mano_obra"]);
+  // Con PDF y plantilla aprobada por Meta, el PDF (con el RUT) va como documento del mensaje; si no, la plantilla de siempre.
+  const conPdf = !!(pdf && p.plantilla_cotizacion_pdf);
+  const urlPdf = conPdf ? await enlaceFirmado(pdf!.ruta, undefined, 7 * 24 * 3600) : null;
   const enlace = (p.url_cotizar || "") + token;
   const tx = await textosPdf();
   const [dest] = await sql`select valor from maestros.tercero_contacto where tercero_id = ${o.tercero_id} and vigente and tipo = 'celular'
@@ -61,17 +70,19 @@ async function enviarWhatsApp(ofertaId: number, token: string, usuario: string |
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `cotizacion/${ofertaId}/${token.slice(0, 8)}` },
       body: JSON.stringify({
         from: p.whatsapp_remitente, to: para, reference: o.codigo, tags: [{ name: "tipo", value: "solicitud_cotizacion" }],
-        template: { slug: p.plantilla_cotizacion, language: "es", parameters: {
+        template: { slug: conPdf ? p.plantilla_cotizacion_pdf : p.plantilla_cotizacion, language: "es", parameters: {
           nombre: o.nombre, sociedad: o.sociedad, objeto: String(o.objeto).replace(/^./, (x: string) => x.toLowerCase()).slice(0, 200),
           codigo: o.solicitud, direccion: o.direccion ? `${o.direccion}, ${o.municipio}` : o.municipio,
-          fecha_limite: fechaHoraLarga(o.fecha_limite, tx.meses), button_url: token } },
+          fecha_limite: fechaHoraLarga(o.fecha_limite, tx.meses), button_url: token,
+          ...(conPdf ? { header_url: urlPdf, detalle: o.tipo === "materiales" ? p.cot_detalle_materiales : p.cot_detalle_mano_obra } : {}) } },
       }),
     });
     const res = await r.json().catch(() => ({}));
     if (r.ok) id = res.id || "aceptado";
     else error = `Bird ${r.status}: ${(res?.detail || res?.message || res?.title || JSON.stringify(res)).toString().slice(0, 300)}`;
   }
-  await sql`insert into obras.oferta_envio (oferta_id, telefono, mensaje_bird_id, error, enviado_por) values (${ofertaId}, ${para}, ${id}, ${error}, ${usuario})`;
+  await sql`insert into obras.oferta_envio (oferta_id, telefono, mensaje_bird_id, error, enviado_por, solicitud_pdf_id)
+            values (${ofertaId}, ${para}, ${id}, ${error}, ${usuario}, ${pdf?.id ?? null})`;
   return { oferta_id: ofertaId, codigo: o.codigo, proponente: o.nombre, telefono: para, enviado: !!id, error, enlace,
     texto: `Hola, ${o.nombre}. ${o.sociedad} le solicita cotización de ${String(o.objeto).toLowerCase()} (${o.solicitud}). Recibimos su oferta hasta el ${fechaHoraLarga(o.fecha_limite, tx.meses)}. Ingrese aquí: ${enlace}` };
 }
@@ -83,8 +94,76 @@ async function subirArchivo(ruta: string, b64: string, tipo: string) {
   if (up.error) throw new Error("No se pudo guardar el archivo: " + up.error.message);
   return ruta;
 }
-const enlaceFirmado = async (ruta: string, nombre?: string) =>
-  (await sb.storage.from("recibos").createSignedUrl(ruta, 3600, nombre ? { download: nombre } : undefined)).data?.signedUrl ?? null;
+const enlaceFirmado = async (ruta: string, nombre?: string, segundos = 3600) =>
+  (await sb.storage.from("recibos").createSignedUrl(ruta, segundos, nombre ? { download: nombre } : undefined)).data?.signedUrl ?? null;
+const aBase64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+const fechaArchivo = (d: Date) => new Date(d.getTime() - 5 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, "");
+const llenar = (t: string, v: Record<string, string>) => String(t || "").replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+
+// ---------- Drive: carpeta de la solicitud (inmueble › subcarpetas › «SC-xxx objeto») ----------
+async function carpetaSolicitud(solicitudId: number): Promise<string> {
+  const [s] = await sql`select s.drive_carpeta_id, ob.drive_carpeta_id as raiz, vs.codigo, s.objeto
+                          from obras.solicitud_cotizacion s join obras.v_solicitud_cotizacion vs on vs.id = s.id
+                          join obras.obra ob on ob.id = s.obra_id where s.id = ${solicitudId}`;
+  if (s.drive_carpeta_id) return s.drive_carpeta_id;
+  if (!s.raiz) throw new Error("La obra no tiene carpeta de Drive");
+  const p = await textos(["drive_cot_subcarpetas", "drive_cot_carpeta_solicitud"]);
+  const nombre = nombreDrive(llenar(p.drive_cot_carpeta_solicitud, { codigo: s.codigo, objeto: String(s.objeto).split(/[:·]/)[0] }), 90);
+  const id = await rutaDrive(await accessToken(sql), s.raiz, [...String(p.drive_cot_subcarpetas || "").split("|"), nombre]);
+  await sql`update obras.solicitud_cotizacion set drive_carpeta_id = ${id} where id = ${solicitudId} and drive_carpeta_id is null`;
+  return id;
+}
+/** Archiva un archivo de la solicitud en Drive. Devuelve { drive_id } o { drive_error } (nunca detiene el envío). */
+async function archivar(solicitudId: number, nombre: string, bytes: Uint8Array, mime: string) {
+  try {
+    const carpeta = await carpetaSolicitud(solicitudId);
+    return { drive_id: await subirDrive(await accessToken(sql), carpeta, nombreDrive(nombre, 180), bytes, mime), drive_error: null };
+  } catch (e) {
+    console.error("archivar", e);
+    return { drive_id: null, drive_error: limpiaErr(e).slice(0, 300) };
+  }
+}
+
+// ---------- PDF de la solicitud para un proponente (membrete + RUT anexo + firma de quien envía) ----------
+async function pdfSolicitud(ofertaId: number, token: string, userId: string) {
+  const [d] = await sql`
+    select s.id as solicitud_id, vs.codigo, s.tipo, s.objeto, s.condiciones, s.fecha_limite, s.validez_dias, i.direccion, i.municipio,
+           m.razon_social, m.tipo_doc, m.num_doc, m.dv, m.direccion as soc_direccion, m.telefono, m.correo,
+           m.rut_documento_id, m.rut_fecha::text as rut_fecha, ep.logo, ep.logo_mime, vo.codigo as oferta_codigo,
+           t.nombre_mostrar as prop_nombre, t.tipo_doc as prop_tipo_doc, t.num_doc as prop_num_doc, t.dv as prop_dv
+      from obras.oferta o join obras.v_oferta vo on vo.id = o.id
+      join obras.solicitud_cotizacion s on s.id = o.solicitud_id join obras.v_solicitud_cotizacion vs on vs.id = s.id
+      join obras.obra ob on ob.id = s.obra_id left join maestros.inmueble i on i.id = ob.inmueble_id
+      join maestros.entidad_propia ep on ep.id = ob.entidad_propia_id join privado.v_sociedad_membrete m on m.entidad_id = ep.id
+      join maestros.tercero t on t.id = o.tercero_id where o.id = ${ofertaId}`;
+  const [rut] = await sql`select archivo from documentos.documento_legal where id = ${d.rut_documento_id} and not anulado`;
+  const [f] = await sql`select t.nombre_mostrar as nombre, t.tipo_doc, t.num_doc from maestros.usuario u join maestros.tercero t on t.id = u.tercero_id
+                         where u.user_id = ${userId} and u.activo`;
+  if (!f) throw new Error("Su usuario no tiene tercero: no puede firmar la solicitud");
+  const renglones = await sql`
+    select coalesce(a.codigo, m.codigo) as codigo, coalesce(a.descripcion, m.descripcion) as descripcion,
+           coalesce(a.especificacion, m.especificacion) as especificacion, coalesce(a.unidad, m.unidad) as unidad,
+           oi.ubicacion, x.cantidad, x.observacion, c.codigo || ' ' || c.nombre as capitulo
+      from obras.solicitud_cotizacion_item x left join obras.obra_item oi on oi.id = x.obra_item_id
+      left join obras.actividad a on a.id = oi.actividad_id left join obras.insumo m on m.id = x.insumo_id
+      join obras.capitulo c on c.id = coalesce(a.capitulo_id, x.capitulo_id)
+     where x.solicitud_id = ${d.solicitud_id} order by c.orden, x.orden`;
+  const p = await textos(["url_cotizar", "cot_detalle_materiales", "cot_detalle_mano_obra", "drive_cot_archivo_solicitud"]);
+  const [{ ahora }] = await sql`select now() as ahora`;
+  const bytes = await generarSolicitud({
+    s: { codigo: d.codigo, tipo: d.tipo, objeto: d.objeto, condiciones: d.condiciones, fecha_limite: d.fecha_limite, validez_dias: d.validez_dias, direccion: d.direccion, municipio: d.municipio },
+    soc: { razon_social: d.razon_social, tipo_doc: d.tipo_doc, num_doc: d.num_doc, dv: d.dv, direccion: d.soc_direccion, telefono: d.telefono, correo: d.correo, rut_fecha: d.rut_fecha },
+    logo: d.logo ? { bytes: new Uint8Array(d.logo), mime: d.logo_mime || "image/png" } : null,
+    proponente: { nombre: d.prop_nombre, tipo_doc: d.prop_tipo_doc, num_doc: d.prop_num_doc, dv: d.prop_dv },
+    renglones, firmante: f, firmado_en: ahora, enlace: (p.url_cotizar || "") + token, rut: rut ? new Uint8Array(rut.archivo) : null,
+    tx: { ...(await textosPdf()), detalle_materiales: p.cot_detalle_materiales, detalle_mano_obra: p.cot_detalle_mano_obra },
+  });
+  const ruta = `cotizaciones/${d.oferta_codigo}/solicitud-${Date.now()}.pdf`;
+  await subirArchivo(ruta, aBase64(bytes), "application/pdf");
+  const nombre = llenar(p.drive_cot_archivo_solicitud, { fecha: fechaArchivo(new Date(ahora)), codigo: d.oferta_codigo, proponente: d.prop_nombre });
+  const drive = await archivar(d.solicitud_id, nombre, bytes, "application/pdf");
+  return { ruta, sha256: await sha256(bytes), ...drive };
+}
 
 // ---------- Lado del proponente ----------
 async function publico(a: string, t: string, b: Record<string, unknown>) {
@@ -127,7 +206,44 @@ async function publico(a: string, t: string, b: Record<string, unknown>) {
       const [{ f }] = await tx`select privado.fn_cot_publica_firmar(${t}, ${await sha256(bytes)}, ${ruta}) as f`;
       return { ...f, ruta, nombre: `Oferta ${r.oferta.codigo} ${puntos(r.oferta.total)} COP.pdf` };
     });
+    // Oferta firmada también a Drive, en la carpeta de la solicitud
+    try {
+      const [o] = await sql`select o.id, o.solicitud_id, t.nombre_mostrar, vo.codigo, vo.total from obras.oferta o join obras.v_oferta vo on vo.id = o.id
+                             join maestros.tercero t on t.id = o.tercero_id where o.id = privado.fn_cot_oferta_por_token(${t})`;
+      const { data } = await sb.storage.from("recibos").download(out.ruta);
+      if (data) {
+        const p = await textos(["drive_cot_archivo_oferta"]);
+        const nombre = llenar(p.drive_cot_archivo_oferta, { fecha: fechaArchivo(new Date()), codigo: o.codigo, proponente: o.nombre_mostrar, total: puntos(o.total) });
+        const dr = await archivar(o.solicitud_id, nombre, new Uint8Array(await data.arrayBuffer()), "application/pdf");
+        if (dr.drive_id) await sql`update obras.oferta set pdf_drive_id = ${dr.drive_id} where id = ${o.id}`;
+      }
+    } catch (e) { console.error("oferta a Drive", e); }
     return json({ ok: true, codigo: out.codigo, pdf: await enlaceFirmado(out.ruta, out.nombre) });
+  }
+  if (a === "solicitud") {
+    // PDF de la solicitud que recibió este proponente (membrete y RUT de la sociedad anexo)
+    const [o] = await sql`select sp.pdf_path, vo.codigo from obras.oferta_solicitud_pdf sp join obras.v_oferta vo on vo.id = sp.oferta_id
+                           where sp.oferta_id = privado.fn_cot_oferta_por_token(${t}) order by sp.id desc limit 1`;
+    if (!o?.pdf_path) return json({ error: "Esta solicitud no tiene PDF" }, 404);
+    return json({ pdf: await enlaceFirmado(o.pdf_path, `Solicitud ${o.codigo} con RUT.pdf`) });
+  }
+  if (a === "documento") {
+    // «Subir mi cotización»: el proponente entrega su propia cotización (PDF o imagen) y la acepta como su oferta
+    const tipo = String(b.tipo || ""); if (!TIPOS_ADJ[tipo]) return json({ error: "Solo PDF, JPG o PNG" }, 400);
+    const [{ r }] = await sql`select privado.fn_cot_publica_ver(${t}) as r`;
+    if (r?.error) return json(r, 403);
+    const bytes = Uint8Array.from(atob(String(b.base64 || "")), (c) => c.charCodeAt(0));
+    const ext = TIPOS_ADJ[tipo];
+    const ruta = await subirArchivo(`cotizaciones/${r.oferta.codigo}/cotizacion-propia-${Date.now()}.${ext}`, String(b.base64 || ""), tipo);
+    const huella = await sha256(bytes);
+    const [{ f }] = await sql`select privado.fn_cot_publica_documento(${t}, ${ruta}, ${huella}, ${String(b.observacion || "")}) as f`;
+    const p = await textos(["drive_cot_archivo_documento"]);
+    const [o] = await sql`select o.id, o.solicitud_id, t.nombre_mostrar from obras.oferta o join maestros.tercero t on t.id = o.tercero_id
+                           where o.id = privado.fn_cot_oferta_por_token(${t})`;
+    const nombre = llenar(p.drive_cot_archivo_documento, { fecha: fechaArchivo(new Date()), codigo: r.oferta.codigo, proponente: o.nombre_mostrar, ext });
+    const dr = await archivar(o.solicitud_id, nombre, bytes, tipo);
+    if (dr.drive_id) await sql`update obras.oferta set documento_drive_id = ${dr.drive_id} where id = ${o.id}`;
+    return json({ ok: true, codigo: f.codigo });
   }
   if (a === "pdf") {
     const [o] = await sql`select o.pdf_path, vo.codigo from obras.oferta o join obras.v_oferta vo on vo.id = o.id where o.id = privado.fn_cot_oferta_por_token(${t})`;
@@ -152,12 +268,32 @@ async function interno(a: string, jwt: string, b: Record<string, unknown>) {
   if (a === "enviar") {
     const r = await rpc("pg_cotizacion_enviar", { id: b.id });
     const envios = [];
-    for (const of of r.ofertas) if (of.token) envios.push(await enviarWhatsApp(of.oferta_id, of.token, u.user.id));
+    for (const of of r.ofertas) {
+      if (!of.token) continue;
+      // PDF de la solicitud con RUT anexo, firmado por quien envía; si algo falla se informa y se envía el enlace igual
+      let pdf: { id: number; ruta: string } | null = null, errPdf: string | null = null, errDrive: string | null = null;
+      try {
+        const x = await pdfSolicitud(of.oferta_id, of.token, u.user.id);
+        const reg = await rpc("pg_cotizacion_registrar_pdf", { oferta_id: of.oferta_id, pdf_path: x.ruta, sha256: x.sha256, drive_id: x.drive_id, drive_error: x.drive_error });
+        pdf = { id: reg.id, ruta: x.ruta }; errDrive = x.drive_error;
+      } catch (e) { console.error("pdfSolicitud", e); errPdf = limpiaErr(e); }
+      envios.push({ ...(await enviarWhatsApp(of.oferta_id, of.token, u.user.id, pdf)), pdf: !!pdf, error_pdf: errPdf, error_drive: errDrive });
+    }
     return json({ codigo: r.codigo, envios });
   }
   if (a === "invitar") {
     const r = await rpc("pg_cotizacion_invitar", b);
-    return json(r.token ? await enviarWhatsApp(r.oferta_id, r.token, u.user.id) : { oferta_id: r.oferta_id, enviado: false, error: "Oferta por documento: digite la cotización del proponente" });
+    if (!r.token) return json({ oferta_id: r.oferta_id, enviado: false, error: "Oferta por documento: digite la cotización del proponente" });
+    let pdf: { id: number; ruta: string } | null = null, errPdf: string | null = null;
+    const [en] = await sql`select s.enviada_en from obras.oferta o join obras.solicitud_cotizacion s on s.id = o.solicitud_id where o.id = ${r.oferta_id}`;
+    if (en?.enviada_en) {
+      try {
+        const x = await pdfSolicitud(r.oferta_id, r.token, u.user.id);
+        const reg = await rpc("pg_cotizacion_registrar_pdf", { oferta_id: r.oferta_id, pdf_path: x.ruta, sha256: x.sha256, drive_id: x.drive_id, drive_error: x.drive_error });
+        pdf = { id: reg.id, ruta: x.ruta };
+      } catch (e) { console.error("pdfSolicitud", e); errPdf = limpiaErr(e); }
+    }
+    return json({ ...(await enviarWhatsApp(r.oferta_id, r.token, u.user.id, pdf)), pdf: !!pdf, error_pdf: errPdf });
   }
   if (a === "subir_documento") {
     const ofertaId = Number(b.oferta_id); await puedeOferta(ofertaId);
@@ -169,7 +305,8 @@ async function interno(a: string, jwt: string, b: Record<string, unknown>) {
   if (a === "ver_archivo") {
     const ofertaId = Number(b.oferta_id); await puedeOferta(ofertaId);
     const [o] = await sql`select o.pdf_path, o.documento_path, vo.codigo from obras.oferta o join obras.v_oferta vo on vo.id = o.id where o.id = ${ofertaId}`;
-    const ruta = b.cual === "documento" ? o.documento_path : o.pdf_path;
+    const [sp] = await sql`select pdf_path from obras.oferta_solicitud_pdf where oferta_id = ${ofertaId} order by id desc limit 1`;
+    const ruta = b.cual === "documento" ? o.documento_path : b.cual === "solicitud" ? sp?.pdf_path : o.pdf_path;
     if (!ruta) return json({ error: "No hay archivo" }, 404);
     return json({ url: await enlaceFirmado(ruta) });
   }

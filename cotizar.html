@@ -18,6 +18,10 @@
   header .t{font-size:12px;opacity:.8;letter-spacing:.04em;text-transform:uppercase}
   header .soc{font-size:19px;font-weight:700;margin-top:2px}
   header .erp{font-size:11px;opacity:.75;margin-top:2px}
+  header .memb{font-size:12.5px;opacity:.9;margin-top:4px;line-height:1.35}
+  .modo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:520px){.modo{grid-template-columns:1fr}}
+  .modo .opc{margin:0}
   main{max-width:720px;margin:0 auto;padding:12px}
   .caja{background:var(--card);border:2px solid var(--brand);border-radius:12px;margin-bottom:12px;overflow:hidden}
   .caja-h{background:var(--brand2);padding:10px 14px;font-weight:700;color:var(--brand);font-size:15px}
@@ -60,7 +64,7 @@
 </style>
 </head>
 <body>
-<header><div class="t">Solicitud de cotización</div><div class="soc" id="hSoc">Cargando…</div><div class="erp" id="hErp"></div></header>
+<header><div class="t">Solicitud de cotización</div><div class="soc" id="hSoc">Cargando…</div><div class="memb" id="hMemb"></div><div class="erp" id="hErp"></div></header>
 <main>
   <div id="msg"></div>
   <div id="app" class="hide">
@@ -68,6 +72,23 @@
       <div class="kv" id="sKv"></div>
       <div id="sCond" class="muted" style="margin-top:8px"></div>
       <div id="sEst"></div>
+      <button class="btn2 hide" id="verSol" style="margin-top:10px">Descargar la solicitud en PDF (con el RUT de la empresa)</button>
+    </div></section>
+
+    <section class="caja" id="secModo"><div class="caja-h">¿Cómo quiere cotizar?</div><div class="caja-b">
+      <div class="modo">
+        <label class="opc" data-m="aqui"><input type="radio" name="modo" value="aqui"><div><b>Cotizar aquí</b><div class="muted">Escribo el valor unitario de cada renglón en este formulario.</div></div></label>
+        <label class="opc" data-m="propio"><input type="radio" name="modo" value="propio"><div><b>Subir mi cotización</b><div class="muted">Envío la cotización en el formato de mi empresa (PDF o foto).</div></div></label>
+      </div>
+    </div></section>
+
+    <section class="caja hide" id="secPropia"><div class="caja-h">Subir mi cotización</div><div class="caja-b">
+      <div class="muted">Suba su cotización con precios unitarios, IVA discriminado, validez y forma de pago. Debe venir a nombre de la empresa que solicita.</div>
+      <label for="pDoc">Archivo (PDF, JPG o PNG, máximo 10 MB)</label><input type="file" id="pDoc" accept="application/pdf,image/jpeg,image/png">
+      <label for="pObs">Observaciones (opcional)</label><textarea id="pObs" rows="2" maxlength="1500"></textarea>
+      <label class="opc" style="margin-top:12px"><input type="checkbox" id="pAcepto"><div style="font-size:14px">Al tocar <b>ACEPTO</b>, firmo electrónicamente (Ley 527 de 1999) que el archivo adjunto es la oferta de <b id="pNom"></b> para esta solicitud.</div></label>
+      <button class="btn" id="pEnviar" disabled>ACEPTO y enviar mi cotización</button>
+      <div id="pMsg"></div>
     </div></section>
 
     <section class="caja" id="secForma"><div class="caja-h">1. ¿Cómo maneja usted sus precios?</div><div class="caja-b">
@@ -84,12 +105,12 @@
       </div>
     </div></section>
 
-    <section class="caja"><div class="caja-h">2. Valor unitario de cada renglón</div><div class="caja-b">
+    <section class="caja" id="secRen"><div class="caja-h">2. Valor unitario de cada renglón</div><div class="caja-b">
       <div class="muted">Escriba solo el valor unitario. El total de cada renglón y de la oferta se calcula solo. Todo se guarda automáticamente.</div>
       <div id="renglones"></div>
     </div></section>
 
-    <section class="caja"><div class="caja-h">3. Información adicional (opcional)</div><div class="caja-b">
+    <section class="caja" id="secInfo"><div class="caja-h">3. Información adicional (opcional)</div><div class="caja-b">
       <details><summary>Plazo, validez, forma de pago y observaciones</summary>
         <div style="display:flex;gap:10px"><div style="flex:1"><label for="oPlazo">Plazo de ejecución (días)</label><input id="oPlazo" inputmode="numeric"></div>
         <div style="flex:1"><label for="oVal">Validez de la oferta (días)</label><input id="oVal" inputmode="numeric"></div></div>
@@ -155,6 +176,9 @@ function pintar(){
   const s = D.solicitud, o = D.oferta;
   cerrada = s.cerrada;
   $('hSoc').textContent = s.sociedad;
+  // Membrete de la sociedad que solicita (0232): NIT, dirección, teléfono y correo vienen de la base
+  const tel = String(s.soc_telefono || '').replace(/^\+57(\d{3})(\d{3})(\d{4})$/, '+57 $1 $2 $3');
+  $('hMemb').innerHTML = [s.nit ? `NIT ${esc(puntos(s.nit))}${s.dv != null ? '-' + esc(s.dv) : ''}` : '', esc(s.soc_direccion), [esc(tel), esc(s.soc_correo)].filter(Boolean).join(' · ')].filter(Boolean).join('<br>');
   // Regla de oro (0064): la marca viene de la base
   $('hErp').textContent = [s.aplicativo, s.lema].filter(Boolean).join(' · ');
   if(s.aplicativo) document.title = 'Cotización · ' + s.aplicativo;
@@ -167,7 +191,10 @@ function pintar(){
   $('fNom').textContent = D.proponente.nombre;
   $('ivaTx').textContent = `El sistema suma el IVA del ${D.iva} % al total.`;
   const fir = firmada();
-  $('sEst').innerHTML = cerrada ? '<div class="aviso">La fecha límite ya pasó: la solicitud está cerrada.</div>'
+  const propia = o.canal === 'documento' && !!o.documento_path;
+  show($('verSol'), !!s.rut);
+  $('sEst').innerHTML = propia ? '<div class="ok">✔ Recibimos su cotización en el formato de su empresa. Gracias: la revisaremos y le avisaremos.</div>'
+    : cerrada ? '<div class="aviso">La fecha límite ya pasó: la solicitud está cerrada.</div>'
     : fir ? `<div class="ok">✔ Su oferta <b>${esc(o.codigo)}</b> fue enviada el ${esc(fechaHora(o.recibida_en))}. <button class="btn2" id="verPdf" style="margin-top:8px">Descargar el PDF de mi oferta</button></div>`
     : o.recibida_en ? '<div class="aviso">Se agregaron renglones nuevos después de su envío: cotícelos y vuelva a tocar ACEPTO.</div>' : '';
   if($('verPdf')) $('verPdf').onclick = async () => { try{ const j = await api('pdf'); location.href = j.pdf; }catch(e){ alert(e.message); } };
@@ -209,11 +236,27 @@ function pintar(){
   show($('propW'), D.solicitud.tipo === 'mano_obra' && !bloqueado && !o.recibida_en);
   $('ppU').innerHTML = (D.unidades||[]).map(u => `<option value="${esc(u.codigo)}">${esc(u.nombre)}</option>`).join('');
   $('ppL').innerHTML = (D.propuestas||[]).map(p => `• ${esc(p.descripcion)} (${esc(p.unidad)}) · ${cop(p.valor_unitario)} · <b>${p.estado === 'por_aprobar' ? 'por aprobar' : p.estado}</b>`).join('<br>');
-  show($('secFirma'), !cerrada && !fir);
-  show($('app'), true); show($('barra'), true);
+  $('pNom').textContent = D.proponente.nombre;
+  // Modo: cotizar aquí o subir su propia cotización (una vez subida, queda cerrada)
+  const libre = !cerrada && !fir && !propia && !o.recibida_en;
+  show($('secModo'), libre);
+  if(!libre) MODO = propia ? 'propio' : 'aqui';
+  document.querySelectorAll('input[name=modo]').forEach(r => r.checked = r.value === MODO);
+  pintaModo(propia, fir);
+  show($('app'), true);
   calcular();
 }
 function show(el, v){ el.classList.toggle('hide', !v); }
+let MODO = null;
+function pintaModo(propia, fir){
+  document.querySelectorAll('.opc[data-m]').forEach(l => l.classList.toggle('on', l.dataset.m === MODO));
+  const aqui = MODO === 'aqui' && !propia;
+  ['secForma','secRen','secInfo'].forEach(i => show($(i), aqui));
+  show($('secFirma'), aqui && !cerrada && !fir);
+  show($('barra'), aqui);
+  show($('secPropia'), MODO === 'propio' && !propia && !cerrada);
+}
+document.querySelectorAll('input[name=modo]').forEach(r => r.onchange = () => { MODO = r.value; pintaModo(false, false); });
 function forma(){ const r = document.querySelector('input[name=forma]:checked'); return r ? r.value : null; }
 function marcaForma(){ document.querySelectorAll('.opc[data-f]').forEach(l => l.classList.toggle('on', l.dataset.f === forma())); show($('aiuW'), forma() === 'aiu'); }
 document.querySelectorAll('input[name=forma]').forEach(r => r.onchange = () => { marcaForma(); calcular(); programar(); });
@@ -263,6 +306,20 @@ $('oDoc').onchange = async () => {
   const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
   try{ await api('adjunto', { tipo: f.type, base64: b64, datos: datos() }); $('oDocMsg').textContent = '✔ Documento adjunto.'; }
   catch(e){ $('oDocMsg').textContent = e.message; }
+};
+$('verSol').onclick = async () => { try{ const j = await api('solicitud'); location.href = j.pdf; }catch(e){ alert(e.message); } };
+const pListo = () => { $('pEnviar').disabled = !($('pDoc').files[0] && $('pAcepto').checked); };
+$('pDoc').onchange = pListo; $('pAcepto').onchange = pListo;
+$('pEnviar').onclick = async () => {
+  const f = $('pDoc').files[0]; if(!f) return;
+  if(f.size > 10*1024*1024) return msg($('pMsg'), 'El archivo supera 10 MB.');
+  $('pEnviar').disabled = true; $('pEnviar').textContent = 'Enviando…';
+  try{
+    const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
+    const r = await api('documento', { tipo: f.type, base64: b64, observacion: $('pObs').value });
+    msg($('pMsg'), `✔ Cotización <b>${esc(r.codigo)}</b> recibida y firmada.`, 'ok');
+    D = await api('ver'); pintar(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  }catch(e){ msg($('pMsg'), esc(e.message)); $('pEnviar').disabled = false; $('pEnviar').textContent = 'ACEPTO y enviar mi cotización'; }
 };
 $('ppB').onclick = async () => {
   try{

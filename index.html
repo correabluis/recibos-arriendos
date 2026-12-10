@@ -5923,10 +5923,11 @@ function coDetalle(){
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(o.codigo)} · ${esc(o.proponente)}</b>${coChip(OF_EST, o.estado_flujo)}</div>
     <div class="muted" style="font-size:12.5px;margin-top:2px">${o.canal==='formulario'?'Enlace personal':'Formato propio (digitado)'}${o.recibida_en?' · recibida '+esc(coFH(o.recibida_en)):''}${o.forma_precio?' · '+({todo_incluido:'Todo incluido',mas_iva:'Más IVA',aiu:`AIU ${o.pct_administracion}/${o.pct_imprevistos}/${o.pct_utilidad}`}[o.forma_precio]):''}${o.plazo_dias?' · plazo '+o.plazo_dias+' días':''}</div>
     ${o.recibida_en ? `<div style="margin-top:6px;font-size:15px"><b>${fmt(o.total)}</b> <span class="muted" style="font-size:12.5px">(${o.cotizados} de ${o.renglones} renglones)</span></div>` : ''}
+    ${o.canal==='documento' && o.documento_path && !o.recibida_en ? '<div class="msg" style="background:var(--warnbg);color:var(--warn);margin:6px 0 0;padding:6px 10px;font-size:13px">Cotización recibida en su formato: digite los precios para compararla.</div>' : ''}
     ${o.observacion ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Obs.: ${esc(o.observacion)}</div>` : ''}
     ${(o.avisos||[]).map(a => `<div class="msg" style="background:var(--warnbg);color:var(--warn);margin:6px 0 0;padding:6px 10px;font-size:13px">⚠ ${esc(CO_AVISO[a]||a)}</div>`).join('')}
     <div class="chips">
-      ${o.pdf_path ? '<button data-pdf="pdf">PDF firmado</button>' : ''}${o.documento_path ? '<button data-pdf="documento">Documento del proponente</button>' : ''}
+      <button data-pdf="solicitud">Solicitud enviada (PDF con RUT)</button>${o.pdf_path ? '<button data-pdf="pdf">PDF firmado</button>' : ''}${o.documento_path ? '<button data-pdf="documento">Documento del proponente</button>' : ''}
       ${o.estado==='vigente' && o.canal==='formulario' && ab ? '<button data-nuevo="1">Nuevo enlace y reenviar</button>' : ''}
       ${o.estado==='vigente' && o.canal==='documento' && !o.recibida_en ? '<button data-dig="1">Digitar su cotización</button>' : ''}
       ${adm && s.tipo==='mano_obra' && o.estado_flujo==='recibida' && s.estado_flujo!=='adjudicada' ? '<button data-adj="1" style="background:var(--brand);color:#fff">Adjudicar</button>' : ''}
@@ -5997,7 +5998,8 @@ function coDetalle(){
 function coDigitar(box, o){
   const d = CO.det;
   box.innerHTML = `<div style="margin-top:10px">
-    <label>PDF o foto de su cotización (obligatorio)</label><input type="file" class="dDoc" accept="application/pdf,image/jpeg,image/png">
+    ${o.documento_path ? '<div class="muted" style="font-size:13px">El proponente ya subió su cotización (botón «Documento del proponente»). Solo digite los precios.</div>'
+      : '<label>PDF o foto de su cotización (obligatorio)</label><input type="file" class="dDoc" accept="application/pdf,image/jpeg,image/png">'}
     <label>¿Cómo maneja sus precios?</label><select class="dFor"><option value="">—</option>${catOpc('forma_precio')}</select>
     <div class="row dAiu hide"><div><label>A %</label><input class="dA" inputmode="decimal"></div><div><label>I %</label><input class="dI" inputmode="decimal"></div><div><label>U %</label><input class="dU" inputmode="decimal"></div></div>
     ${d.renglones.map(r => `<div class="row" data-r="${r.id}" style="align-items:flex-end"><div style="flex:2"><label>${esc(r.codigo)} · ${esc(r.descripcion)} (${coCant(r.cantidad)} ${esc(r.unidad)})</label><input class="dV" inputmode="numeric" placeholder="Valor unitario"></div>
@@ -6008,9 +6010,12 @@ function coDigitar(box, o){
   box.querySelector('.dFor').onchange = () => show(box.querySelector('.dAiu'), box.querySelector('.dFor').value === 'aiu');
   box.querySelector('.btn').onclick = async () => {
     try{
-      const f = box.querySelector('.dDoc').files[0]; if(!f) throw new Error('Adjunte el PDF o la foto de la cotización del proponente.');
-      const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
-      const up = await coFn('subir_documento', { oferta_id:o.id, tipo:f.type, base64:b64 });
+      let up = { documento_path: o.documento_path };
+      if(!o.documento_path){
+        const f = box.querySelector('.dDoc').files[0]; if(!f) throw new Error('Adjunte el PDF o la foto de la cotización del proponente.');
+        const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
+        up = await coFn('subir_documento', { oferta_id:o.id, tipo:f.type, base64:b64 });
+      }
       const r = await coRpc('pg_oferta_digitar', { oferta_id:o.id, documento_path:up.documento_path, forma_precio:box.querySelector('.dFor').value,
         pct_administracion:coNum(box.querySelector('.dA').value), pct_imprevistos:coNum(box.querySelector('.dI').value), pct_utilidad:coNum(box.querySelector('.dU').value),
         plazo_dias:coNum(box.querySelector('.dPl').value), validez_dias:coNum(box.querySelector('.dVa').value), observacion:box.querySelector('.dOb').value, terminar:true,
