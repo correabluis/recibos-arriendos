@@ -6055,7 +6055,8 @@ function coDetalle(){
   if($('coRecB')){
     let recT = null;
     $('coRecB').onclick = () => show($('coRec'), $('coRec').classList.contains('hide'));
-    combo($('coRecP'), { lista: () => (CO.ctx.proponentes||[]).filter(t => !ofs.some(o => o.tercero_id === t.id && o.estado === 'vigente' && !(o.canal === 'documento' && !o.documento_path && !o.recibida_en))),
+    // Se puede escoger quien no tenga oferta vigente, o la tenga sin cotización todavía (invitado por enlace sin firmar o «en su formato» sin archivo) (0242)
+    combo($('coRecP'), { lista: () => (CO.ctx.proponentes||[]).filter(t => !ofs.some(o => o.tercero_id === t.id && o.estado === 'vigente' && (o.recibida_en || o.documento_path))),
       pick: t => { recT = t; $('coRecP').value = ''; $('coRecSel').innerHTML = `Proveedor: <b>${esc(t.nombre)}</b>`; } });
     $('coRecG').onclick = async () => {
       const f = $('coRecF').files[0];
