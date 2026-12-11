@@ -177,7 +177,7 @@ async function pdfSolicitud(ofertaId: number, token: string, userId: string, vis
 // deno-lint-ignore no-explicit-any
 async function pdfOrdenCompra(ocId: number, userId: string, rpc: (fn: string, p: unknown) => Promise<any>) {
   const [d] = await sql`
-    select v.codigo, v.oferta_codigo, v.solicitud_codigo, v.solicitud_id, s.objeto, v.forma_precio, v.tarifa_iva, v.subtotal, v.iva, v.total,
+    select v.codigo, v.oferta_codigo, v.cotizacion_proveedor, v.cotizacion_proveedor_fecha, v.solicitud_codigo, v.solicitud_id, s.objeto, v.forma_precio, v.tarifa_iva, v.subtotal, v.iva, v.total,
            v.plazo_entrega_dias, v.forma_pago, v.observacion, v.pdf_sha256, i.direccion, i.municipio,
            m.razon_social, m.tipo_doc, m.num_doc, m.dv, m.direccion as soc_direccion, m.telefono, m.correo, ep.logo, ep.logo_mime,
            t.nombre_mostrar as prov_nombre, t.tipo_doc as prov_tipo_doc, t.num_doc as prov_num_doc, t.dv as prov_dv
