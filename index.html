@@ -6153,12 +6153,15 @@ async function coAdjudicacion(s){
     <div class="muted" style="font-size:12.5px;margin-top:6px">Comprar cada renglón al más barato costaría ${fmt(T.por_renglon)} con ${T.por_renglon_proveedores} proveedor(es) (${fmt(T.ahorro_por_renglon_vs_propuesta)} menos). Regla: otro proveedor entra solo si ahorra ${esc(umbralTxt)}.</div>
     ${P.ofertas.filter(o => !o.elegible).map(o => `<div class="muted" style="font-size:12.5px">No entra ${esc(o.proveedor)}: ${esc(o.motivo || '')}</div>`).join('')}
     ${P.ofertas.filter(o => o.elegible && o.vence).map(o => `<div class="muted" style="font-size:12.5px">${esc(o.proveedor)}: oferta válida hasta ${esc(o.vence)}</div>`).join('')}
-    <details style="margin-top:8px"${adm ? '' : ' open'}><summary style="cursor:pointer;font-size:13.5px;font-weight:600">Renglón por renglón${adm ? ' (puede cambiar el proveedor)' : ''}</summary>
+    ${adm ? `<div style="margin-top:10px"><label>Comprar todo a</label><select id="coAdjTodo"><option value="">Sugerencia del sistema</option>${P.ofertas.filter(o => o.elegible).map(o => `<option value="${o.oferta_id}">${esc(o.proveedor)}</option>`).join('')}</select>
+      <div class="muted" style="font-size:12px">Cambia todos los renglones a ese proveedor; los que él no cotizó se quedan con el más barato que sí. Luego puede ajustar renglón por renglón.</div></div>` : ''}
+    <details style="margin-top:8px" open><summary style="cursor:pointer;font-size:13.5px;font-weight:600">Renglón por renglón${adm ? ' (puede cambiar el proveedor)' : ''}</summary>
     <div style="margin-top:4px">
     ${d.renglones.map(r => { const ops = opciones(r.id); return `<div data-r="${r.id}" style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line,#e3e6e4);font-size:13.5px">
       <div style="flex:1 1 260px">${esc(r.codigo)} · ${esc(r.descripcion)} <span class="muted" style="white-space:nowrap">· ${coCant(r.cantidad)} ${esc(r.unidad)}</span></div>
       <div style="flex:0 1 340px;min-width:0">${adm && ops.length ? `<select data-asig="${r.id}" style="width:100%">${ops.map(c => `<option value="${c.oferta_id}"${c.oferta_id === prop[r.id] ? ' selected' : ''}>${esc(prov(c.oferta_id))} · ${fmt(c.total_final)}${c.cambia_alcance ? ' ⚠' : ''}</option>`).join('')}</select>`
-        : ops.length ? esc(prov(prop[r.id])) + ' · ' + fmt((ops.find(c => c.oferta_id === prop[r.id]) || {}).total_final) : '<span class="muted">Nadie lo cotiza</span>'}</div></div>`; }).join('')}
+        : ops.length ? esc(prov(prop[r.id])) + ' · ' + fmt((ops.find(c => c.oferta_id === prop[r.id]) || {}).total_final) : '<span class="muted">Nadie lo cotiza</span>'}
+        <div class="muted" data-dprov="${r.id}" style="font-size:12px;margin-top:2px"></div></div></div>`; }).join('')}
     </div></details>
     ${adm ? `<div id="coAdjCambio" class="hide"><label>Se aparta de la sugerencia: escriba el motivo</label><input id="coAdjMot" placeholder="Ej.: la cinta de 15 m no sirve; el breaker de Electroservimos llega hoy"></div>
       <label>Observación para la orden (opcional)</label><input id="coAdjObs" placeholder="Ej.: entregar en horario de 7 a. m. a 4 p. m.">
@@ -6168,15 +6171,27 @@ async function coAdjudicacion(s){
   </div>`;
   if(!adm) return;
   const leer = () => { const a = {}; box.querySelectorAll('[data-asig]').forEach(x => a[Number(x.dataset.asig)] = Number(x.value)); return a; };
+  // Lo que se compra es lo que el proveedor ofreció (Luis 2026-12-11, 0243): su descripción debajo de cada renglón
+  const dprov = a => box.querySelectorAll('[data-dprov]').forEach(x => { const rid = Number(x.dataset.dprov);
+    const c = d.cuadro.find(c => c.renglon_id === rid && c.oferta_id === a[rid]);
+    x.textContent = c && c.descripcion_proveedor ? 'Ofrece: ' + c.descripcion_proveedor + (c.unidad_proveedor ? ' (' + c.unidad_proveedor + ')' : '') : ''; });
   const pinta = () => {
     const a = leer(), cambia = Object.keys(a).some(k => a[k] !== prop[k]);
+    dprov(a);
     show($('coAdjCambio'), cambia);
     const porOf = {}; Object.keys(a).forEach(k => { const c = d.cuadro.find(c => c.renglon_id === Number(k) && c.oferta_id === a[k]); if(c) porOf[a[k]] = (porOf[a[k]] || 0) + Number(c.total_final); });
     const tot = Object.values(porOf).reduce((x, y) => x + y, 0);
     $('coAdjTot').innerHTML = `${Object.keys(porOf).length} orden(es): ${Object.keys(porOf).map(o => esc(prov(Number(o))) + ' ' + fmt(porOf[o])).join(' · ')} · total ${fmt(tot)} con IVA${cambia ? ` (${tot > T.propuesta ? fmt(tot - T.propuesta) + ' más' : fmt(T.propuesta - tot) + ' menos'} que la sugerencia)` : ''}`;
     return { a, cambia, n: Object.keys(porOf).length, tot };
   };
-  box.querySelectorAll('[data-asig]').forEach(x => x.onchange = pinta);
+  box.querySelectorAll('[data-asig]').forEach(x => x.onchange = () => { $('coAdjTodo').value = ''; pinta(); });
+  // «Comprar todo a…» (Luis 2026-12-11): un solo cambio para todos los renglones
+  $('coAdjTodo').onchange = () => {
+    const of = Number($('coAdjTodo').value);
+    box.querySelectorAll('[data-asig]').forEach(x => { const rid = Number(x.dataset.asig);
+      x.value = String(of && opciones(rid).some(c => c.oferta_id === of) ? of : prop[rid]); });
+    pinta();
+  };
   pinta();
   $('coAdjEmit').onclick = async () => {
     const { a, cambia, n, tot } = pinta();
@@ -6199,10 +6214,12 @@ function coDigitar(box, o){
     ${o.documento_path ? `<div class="muted" style="font-size:13px">El proponente ya subió su cotización (botón «Documento del proponente»). Digite los precios o pida a la IA que los lea.</div>
       <div class="chips" style="margin-top:6px"><button class="dIA" type="button">🤖 Leer con IA</button></div><div class="dIAr"></div>`
       : '<label>PDF o foto de su cotización (obligatorio)</label><input type="file" class="dDoc" accept="application/pdf,image/jpeg,image/png"><div class="muted" style="font-size:12.5px">Para leerla con IA, regístrela primero con «Registrar cotización recibida por fuera».</div>'}
+    <div class="row"><div><label>N.º de su cotización</label><input class="dNum" maxlength="60" placeholder="Ej.: CY 27249"></div><div><label>Fecha de su cotización</label><input class="dFec" type="date"></div></div>
     <label>¿Cómo maneja sus precios?</label><select class="dFor"><option value="">—</option>${catOpc('forma_precio')}</select>
     <div class="row dAiu hide"><div><label>A %</label><input class="dA" inputmode="decimal"></div><div><label>I %</label><input class="dI" inputmode="decimal"></div><div><label>U %</label><input class="dU" inputmode="decimal"></div></div>
     ${d.renglones.map(r => `<div data-r="${r.id}" style="margin-top:6px"><div class="row" style="align-items:flex-end"><div style="flex:2"><label>${esc(r.codigo)} · ${esc(r.descripcion)} (${coCant(r.cantidad)} ${esc(r.unidad)})</label><input class="dV" inputmode="numeric" placeholder="Valor unitario"></div>
       <label style="flex:1;display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" class="dN" style="width:18px;height:18px"> No cotiza</label></div>
+      <div class="row" style="margin-top:4px"><div style="flex:3"><input class="dDp" maxlength="300" placeholder="Cómo lo describe el proveedor (marca, referencia)" style="font-size:13px"></div><div style="flex:1"><input class="dUp" maxlength="20" placeholder="Unidad" style="font-size:13px"></div></div>
       <input class="dRo hide" maxlength="500" placeholder="Nota del renglón" style="margin-top:4px;font-size:13px"></div>`).join('')}
     <div class="row"><div><label>Plazo (días)</label><input class="dPl" inputmode="numeric"></div><div><label>Validez (días)</label><input class="dVa" inputmode="numeric"></div></div>
     <label>Observación</label><input class="dOb" maxlength="1500">
@@ -6215,6 +6232,9 @@ function coDigitar(box, o){
     if(pr.forma_precio && pr.forma_precio !== 'desconocido'){ q('.dFor').value = pr.forma_precio; q('.dFor').onchange(); }
     q('.dA').value = aIn(pr.pct_administracion); q('.dI').value = aIn(pr.pct_imprevistos); q('.dU').value = aIn(pr.pct_utilidad);
     if(pr.plazo_dias != null) q('.dPl').value = pr.plazo_dias;
+    if(pr.numero_cotizacion) q('.dNum').value = pr.numero_cotizacion;
+    const fc = String(pr.fecha_cotizacion || ''), fm = fc.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(fc)) q('.dFec').value = fc; else if(fm) q('.dFec').value = `${fm[3]}-${fm[2].padStart(2,'0')}-${fm[1].padStart(2,'0')}`;
     if(pr.validez_dias != null) q('.dVa').value = pr.validez_dias;
     const extra = (pr.sobrantes||[]).map(x => `${x.descripcion}${x.valor_unitario != null ? ' (' + fmt(x.valor_unitario) + ')' : ''}`).join('; ');
     q('.dOb').value = [pr.numero_cotizacion ? 'Cotización ' + pr.numero_cotizacion + (pr.fecha_cotizacion ? ' del ' + pr.fecha_cotizacion : '') : '',
@@ -6226,6 +6246,7 @@ function coDigitar(box, o){
       inp.style.borderColor = ''; inp.title = '';
       if(!r){ inp.style.borderColor = 'var(--bad, #c0392b)'; dudas++; return; }
       x.querySelector('.dN').checked = !r.cotiza;
+      x.querySelector('.dDp').value = r.cotiza ? (r.descripcion_proveedor || '') : ''; x.querySelector('.dUp').value = r.cotiza ? (r.unidad_cotizada || '') : '';
       inp.value = r.cotiza ? aIn(r.valor_unitario) : '';
       const nota = [r.descripcion_proveedor ? 'Proveedor: ' + r.descripcion_proveedor : '', r.observacion || ''].filter(Boolean).join(' · ');
       ro.value = r.observacion || ''; show(ro, !!r.observacion); inp.title = nota;
@@ -6260,8 +6281,9 @@ function coDigitar(box, o){
       const r = await coRpc('pg_oferta_digitar', { oferta_id:o.id, documento_path:up.documento_path, forma_precio:q('.dFor').value,
         pct_administracion:coNum(q('.dA').value), pct_imprevistos:coNum(q('.dI').value), pct_utilidad:coNum(q('.dU').value),
         plazo_dias:coNum(q('.dPl').value), validez_dias:coNum(q('.dVa').value), observacion:q('.dOb').value, terminar:true,
+        numero_proveedor:q('.dNum').value.trim(), fecha_proveedor:q('.dFec').value,
         precios:[...box.querySelectorAll('[data-r]')].map(x => ({ renglon_id:Number(x.dataset.r), valor_unitario:coNum(x.querySelector('.dV').value), no_cotiza:x.querySelector('.dN').checked,
-          observacion:x.querySelector('.dRo').value })) });
+          observacion:x.querySelector('.dRo').value, descripcion_proveedor:x.querySelector('.dDp').value, unidad_proveedor:x.querySelector('.dUp').value })) });
       await coAbrir(d.solicitud.id); msg($('coDMsg'), r.mensaje, true);
     }catch(e){ msg(q('.dMsg'), e.message); }
   };

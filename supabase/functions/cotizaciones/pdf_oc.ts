@@ -32,7 +32,7 @@ function partir(texto: string, font: PDFFont, size: number, ancho: number): stri
 const llenar = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
 
 /**
- * d = { oc: {codigo, oferta_codigo, solicitud_codigo, objeto, forma_precio, tarifa_iva, subtotal, iva, total, plazo_entrega_dias, forma_pago, observacion},
+ * d = { oc: {codigo, oferta_codigo, cotizacion_proveedor, cotizacion_proveedor_fecha, solicitud_codigo, objeto, forma_precio, tarifa_iva, subtotal, iva, total, plazo_entrega_dias, forma_pago, observacion},
  *       obra: {direccion, municipio}, soc: membrete {razon_social, tipo_doc, num_doc, dv, direccion, telefono, correo},
  *       logo: {bytes, mime} | null, proveedor: {nombre, tipo_doc, num_doc, dv},
  *       renglones: [{codigo, descripcion, unidad, cantidad, valor_unitario, valor, capitulo}],
@@ -83,11 +83,14 @@ export async function generarOrdenCompra(d: J): Promise<Uint8Array> {
   y -= 7 * MM;
 
   // ---- Proveedor y datos ----
+  // La orden sale de la oferta del proveedor (Luis 2026-12-11, 0243): cita su cotización, no nuestro código interno
+  const suCot = oc.cotizacion_proveedor || oc.oferta_codigo;
+  const fechaCot = (f: unknown) => { const x = f instanceof Date ? f.toISOString().slice(0, 10) : String(f).slice(0, 10); const [a, m, d2] = x.split("-"); return `${d2}/${m}/${a}`; };
   const campos: [string, string][] = [
     ["Proveedor:", `${pr.nombre}${doc(pr, tx) ? " · " + doc(pr, tx) : ""}`],
     ["Objeto:", oc.objeto],
     ["Obra y entrega:", obra],
-    ["Según su oferta:", `${oc.oferta_codigo} (solicitud ${oc.solicitud_codigo})`],
+    ["Según su cotización:", `${suCot}${oc.cotizacion_proveedor_fecha ? " del " + fechaCot(oc.cotizacion_proveedor_fecha) : ""} (nuestra solicitud ${oc.solicitud_codigo})`],
     ["Forma de precio:", tx.listas?.forma_precio?.[oc.forma_precio] ?? oc.forma_precio],
   ];
   if (oc.plazo_entrega_dias) campos.push(["Plazo de entrega:", `${oc.plazo_entrega_dias} días`]);
@@ -99,7 +102,7 @@ export async function generarOrdenCompra(d: J): Promise<Uint8Array> {
     y -= fs.length * 4.5 * MM + 1.5 * MM;
   }
   y -= 2 * MM;
-  for (const f of partir(llenar(T("pdf_oc_intro"), { sociedad: soc.razon_social, oferta: oc.oferta_codigo, direccion: obra }), R, 9.5, W - 2 * M)) { txt(f, M, y, R, 9.5); y -= 4.5 * MM; }
+  for (const f of partir(llenar(T("pdf_oc_intro"), { sociedad: soc.razon_social, oferta: suCot, direccion: obra }), R, 9.5, W - 2 * M)) { txt(f, M, y, R, 9.5); y -= 4.5 * MM; }
   y -= 4 * MM;
 
   // ---- Renglones con precios ----
@@ -118,14 +121,15 @@ export async function generarOrdenCompra(d: J): Promise<Uint8Array> {
       if (y < PIE + 30 * MM) { nueva(); enc(); }
       txt(String(l.capitulo).toUpperCase(), cx.desc, y, B, 7.5, VERDE); y -= 5 * MM; capAnt = l.capitulo;
     }
-    // La descripción pedida es la especificación que se compra (las notas de la revisión de la oferta no van al proveedor)
-    const descr = l.codigo ? `${l.codigo} · ${l.descripcion}` : l.descripcion;
-    const ds = partir(descr, R, 8.5, cx.und - cx.desc - 3 * MM);
-    const h = ds.length * 3.9 * MM + 2 * MM;
+    // Desde 0243 la descripción es la del proveedor en su oferta (marca, referencia); nuestro código queda como referencia
+    const ds = partir(String(l.descripcion), R, 8.5, cx.und - cx.desc - 3 * MM);
+    const ref = l.codigo ? `Ref. ${l.codigo}` : "";
+    const h = ds.length * 3.9 * MM + (ref ? 3.4 * MM : 0) + 2 * MM;
     if (y - h < PIE + 25 * MM) { nueva(); enc(); }
     if (n % 2 === 1) page.drawRectangle({ x: M, y: y - h + 3.2 * MM, width: W - 2 * M, height: h, color: FONDO });
     txt(String(n + 1), cx.n + 1.5 * MM, y, R, 8);
     ds.forEach((f, i) => txt(f, cx.desc, y - i * 3.9 * MM, R, 8.5));
+    if (ref) txt(ref, cx.desc, y - ds.length * 3.9 * MM, R, 7, GRIS);
     txt(String(l.unidad || ""), cx.und, y, R, 8.5);
     der(cant(l.cantidad), cx.cant, y, R, 8.5);
     der(vu(l.valor_unitario), cx.vu, y, R, 8.5);
