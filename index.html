@@ -491,6 +491,32 @@
   .tbCa.muchos{overflow-x:auto}.tbCa.muchos>div{flex:0 0 44px}
   @media (max-width:560px){.tbCa{gap:2px}.tbCa .n{font-size:10px;visibility:hidden}.tbCa>div:last-child .n,.tbCa>div:first-child .n{visibility:visible}.tbCa>div:last-child .n{align-self:flex-end}.tbCa>div:first-child .n{align-self:flex-start}}
   @media (max-width:760px){.tbG{grid-template-columns:1fr}.tbK{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  /* Resumen para socios (0250): una sola pantalla; si el usuario solo tiene esta, no hay menú */
+  body.unaPantalla #vApp>.tabs, body.unaPantalla #menuBtn{display:none!important}
+  @media (min-width:1024px){body.unaPantalla #vApp:not(.hide){grid-template-columns:minmax(0,1fr)} body.unaPantalla #vApp>div[id^="p"]{grid-column:1}}
+  body.unaPantalla #pRes{max-width:1180px;margin:0 auto;width:100%}
+  .resH{display:flex;justify-content:space-between;align-items:flex-start;gap:10px 16px;flex-wrap:wrap}
+  .resPart{text-align:right;font-size:12.5px;color:var(--muted);line-height:1.4}.resPart b{display:block;font-size:20px;color:var(--ink);font-weight:600}
+  .resSoc{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}.resSoc span{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12.5px;white-space:nowrap}
+  .resRot{font-size:12px;color:var(--muted);margin:10px 0 0;padding:8px 12px;border-left:3px solid var(--line);background:var(--field);border-radius:0 8px 8px 0}
+  .resFull{grid-column:1/-1}
+  .resFila{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px;align-items:baseline}
+  .resFila:last-child{border-bottom:0}.resFila .n{min-width:0}.resFila .n small{display:block;color:var(--muted);font-size:11.5px}
+  .resFila .v{font-weight:600;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}.resFila .v small{display:block;font-weight:500;color:var(--muted);font-size:11.5px}
+  .resFila.tot{border-top:2px solid var(--line);border-bottom:0;font-weight:600}
+  .resFlu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .resFlu>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}
+  .resFlu b{display:block;text-transform:capitalize;margin-bottom:2px}.resFlu .e{color:var(--c-ing)}.resFlu .s{color:var(--c-gas)}.resFlu .f{border-top:1px solid var(--line);margin-top:4px;padding-top:4px;font-weight:600}
+  .resOb{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:8px}
+  .resOb h4{margin:0 0 8px;font-size:15px}.resObK{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px}
+  .resObK div{font-size:12px;color:var(--muted)}.resObK b{display:block;font-size:15.5px;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+  .resMm{display:flex;align-items:flex-end;gap:6px;height:150px;margin-top:10px}
+  .resMm>div{flex:1;display:flex;flex-direction:column;align-items:center;height:100%;min-width:0}
+  .resMm .b{flex:1;display:flex;align-items:flex-end;gap:2px;width:100%;justify-content:center}
+  .resMm .b i{width:30%;max-width:12px;border-radius:3px 3px 0 0;min-height:1px}
+  .resMm .m{font-size:10.5px;color:var(--muted);margin-top:4px}
+  @media (max-width:560px){.resFila:not(.tot){grid-template-columns:1fr}.resFila:not(.tot) .v{text-align:left;white-space:normal}.resFila .v small{display:inline;margin-left:6px}}
+  @media (max-width:760px){.resFlu{grid-template-columns:1fr}.resObK{grid-template-columns:repeat(2,minmax(0,1fr))}.resPart{text-align:left}}
   @media (max-width:560px){.tbK{grid-template-columns:1fr;gap:8px}.tbK>div{padding:11px 12px}.tbK .v{font-size:22px}
     .tbRw{grid-template-columns:minmax(0,1fr) auto}.tbRw .tbBar,.tbRw .tbDv{grid-column:1/-1;grid-row:2}}
   .iniP{display:flex;flex-direction:column}
@@ -743,7 +769,7 @@
   <section id="vApp" class="hide">
     <div id="avCre" class="avCre hide" role="alert" aria-live="polite"></div>
     <div id="banner" class="banner hide"><b>Modo prueba.</b> Estos recibos no son reales ni cambian saldos: hasta el <span id="fCorte"></span> siga usando también el formulario de siempre.</div>
-    <nav class="tabs" aria-label="Menú"><button id="tIni" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg><span>Inicio</span></button><div class="tgrp">Ingresos</div><button id="tRec" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Registrar ingreso</span></button><button id="tCxc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M12 14v3l2 1"/></svg><span>Cuentas por cobrar</span></button><button id="tCli" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 8h6M16 12h6M18 16h4"/></svg><span>Movimiento por cliente</span></button><button id="tSopI" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><span>Subir factura o recibo</span></button><button id="tList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span>Consultar ingresos</span></button><button id="tCaja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><span>Efectivo por entregar</span></button><div class="tgrp">Arriendos</div><button id="tReaj" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Reajustes</span></button><button id="tMora" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg><span>Cartera y mora</span></button><button id="tGar" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Garantías</span></button><button id="tFac" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6M9 9h2"/></svg><span>Facturas de venta</span></button><button id="tAvi" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 14h4"/></svg><span>Avisos</span></button><div class="tgrp">Egresos</div><button id="tPag" class="egr hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></svg><span>Registrar egreso</span></button><button id="tCxp" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M12 14v3l2 1"/></svg><span>Cuentas por pagar</span></button><button id="tPrv" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 7h13v9H1z"/><path d="M14 10h4l4 3v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><span>Movimiento por proveedor</span></button><button id="tSop" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><span>Subir factura o recibo</span></button><button id="tBan" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z"/></svg><span>Bandeja de Drive</span></button><div class="tgrp">Bancos</div><button id="tCon" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18"/><path d="M12 3 3 8v2h18V8z"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 21h18"/></svg><span>Conciliación bancaria</span></button><button id="tTes" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3M8 17h6"/></svg><span>Saldos y vencimientos</span></button><button id="tFlu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/><path d="M16 7h4v4"/></svg><span>Flujo de caja</span></button><div class="tgrp">Obras y socios</div><button id="tPro" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg><span>Proyectos</span></button><button id="tPre" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/><path d="M15 17l1.5 1.5L19 16"/></svg><span>Presupuestos</span></button><button id="tCot" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 11h6M9 15h4"/></svg><span>Cotizaciones</span></button><button id="tSoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 6 5.5"/></svg><span>Aportes de socios</span></button><button id="tCor" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="m9 13 2 2 4-4"/></svg><span>Cortes de obra</span></button><div class="tgrp">Informes y consultas</div><button id="tCom" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Comprobantes</span></button><button id="tAle" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Alertas</span></button><div class="tgrp">Administración</div><button id="tCie" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg><span>Cierres de periodo</span></button><button id="tDoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m9 15 2 2 4-4"/></svg><span>Documentos legales</span></button><button id="tTer" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h5M14 14h3"/></svg><span>Terceros</span></button><button id="tUsu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg><span>Usuarios</span></button></nav>
+    <nav class="tabs" aria-label="Menú"><button id="tIni" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg><span>Inicio</span></button><div class="tgrp">Ingresos</div><button id="tRec" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>Registrar ingreso</span></button><button id="tCxc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M12 14v3l2 1"/></svg><span>Cuentas por cobrar</span></button><button id="tCli" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 8h6M16 12h6M18 16h4"/></svg><span>Movimiento por cliente</span></button><button id="tSopI" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><span>Subir factura o recibo</span></button><button id="tList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span>Consultar ingresos</span></button><button id="tCaja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg><span>Efectivo por entregar</span></button><div class="tgrp">Arriendos</div><button id="tReaj" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Reajustes</span></button><button id="tMora" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg><span>Cartera y mora</span></button><button id="tGar" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Garantías</span></button><button id="tFac" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6M9 9h2"/></svg><span>Facturas de venta</span></button><button id="tAvi" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 14h4"/></svg><span>Avisos</span></button><div class="tgrp">Egresos</div><button id="tPag" class="egr hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></svg><span>Registrar egreso</span></button><button id="tCxp" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M12 14v3l2 1"/></svg><span>Cuentas por pagar</span></button><button id="tPrv" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 7h13v9H1z"/><path d="M14 10h4l4 3v3h-8"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg><span>Movimiento por proveedor</span></button><button id="tSop" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg><span>Subir factura o recibo</span></button><button id="tBan" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z"/></svg><span>Bandeja de Drive</span></button><div class="tgrp">Bancos</div><button id="tCon" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18"/><path d="M12 3 3 8v2h18V8z"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 21h18"/></svg><span>Conciliación bancaria</span></button><button id="tTes" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3M8 17h6"/></svg><span>Saldos y vencimientos</span></button><button id="tFlu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/><path d="M16 7h4v4"/></svg><span>Flujo de caja</span></button><div class="tgrp">Obras y socios</div><button id="tRes" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Resumen para socios</span></button><button id="tPro" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg><span>Proyectos</span></button><button id="tPre" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/><path d="M15 17l1.5 1.5L19 16"/></svg><span>Presupuestos</span></button><button id="tCot" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 11h6M9 15h4"/></svg><span>Cotizaciones</span></button><button id="tSoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 6 5.5"/></svg><span>Aportes de socios</span></button><button id="tCor" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="m9 13 2 2 4-4"/></svg><span>Cortes de obra</span></button><div class="tgrp">Informes y consultas</div><button id="tCom" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Comprobantes</span></button><button id="tAle" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Alertas</span></button><div class="tgrp">Administración</div><button id="tCie" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg><span>Cierres de periodo</span></button><button id="tDoc" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m9 15 2 2 4-4"/></svg><span>Documentos legales</span></button><button id="tTer" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h5M14 14h3"/></svg><span>Terceros</span></button><button id="tUsu" class="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg><span>Usuarios</span></button></nav>
 
     <!-- Inicio (2026-12-06): cifras de la empresa escogida; cada cifra lleva a su pantalla -->
     <div id="pIni" class="hide">
@@ -780,6 +806,15 @@
         <div class="iniBox hide tbFull" id="tbOcuB"><h3>Ocupación</h3><div class="muted tbN" id="tbOcuS"></div><div id="tbOcu"></div><div id="tbOcuV"></div></div>
         <div class="iniBox hide tbFull" id="tbCarB"><h3>Cartera vencida al cierre de cada mes</h3><div class="muted tbN" id="tbCarS"></div><div class="iniLg" id="tbCarL"></div><div id="tbCar"></div></div>
         <div class="muted tbN" id="tbPie"></div>
+      </div>
+    </div>
+
+    <!-- Resumen para socios (2026-12-11, SQL 0250): una sola pantalla de solo consulta por sociedad -->
+    <div id="pRes" class="hide">
+      <div class="card">
+        <div class="resH"><div style="min-width:0"><h2 style="margin:0" id="resT">Resumen para socios</h2><div class="muted" id="resSub"></div></div><div class="resPart" id="resPart"></div></div>
+        <div id="resMsg"></div>
+        <div id="resCuerpo"></div>
       </div>
     </div>
 
@@ -1879,7 +1914,7 @@ $('salir').onclick = async () => { store.removeItem('ctx_soc'); await sb.auth.si
 // ---------- App ----------
 // Formularios por usuario (Luis 2026-12-04): el administrador escoge en Usuarios qué pantallas ve cada persona.
 const FORM_TAB = { inicio:'tIni', registrar_ingreso:'tRec', consultar_ingresos:'tList', efectivo_entregar:'tCaja', reajustes:'tReaj', mora:'tMora', garantias:'tGar', facturas:'tFac', registrar_egreso:'tPag', cuentas_por_pagar:'tCxp', soportes:'tSop', cuentas_por_cobrar:'tCxc', clientes:'tCli', subir_ingreso:'tSopI',
-  proyectos:'tPro', presupuestos:'tPre', aportes_socios:'tSoc', cortes_obra:'tCor', comprobantes:'tCom', proveedores:'tPrv', alertas:'tAle', terceros:'tTer', usuarios:'tUsu', documentos_legales:'tDoc', cotizaciones:'tCot', conciliacion:'tCon', tesoreria:'tTes', flujo:'tFlu', cierres:'tCie', avisos:'tAvi', bandeja:'tBan' };
+  resumen_socios:'tRes', proyectos:'tPro', presupuestos:'tPre', aportes_socios:'tSoc', cortes_obra:'tCor', comprobantes:'tCom', proveedores:'tPrv', alertas:'tAle', terceros:'tTer', usuarios:'tUsu', documentos_legales:'tDoc', cotizaciones:'tCot', conciliacion:'tCon', tesoreria:'tTes', flujo:'tFlu', cierres:'tCie', avisos:'tAvi', bandeja:'tBan' };
 let MIS_FORMS = null;
 async function aplicaFormularios(inicial){
   await cargaContextoSoc();
@@ -1888,6 +1923,7 @@ async function aplicaFormularios(inicial){
   if(error || !data || data.rol === 'admin') return;
   const mios = new Set((data.formularios||[]).map(f => FORM_TAB[f]).filter(Boolean));
   Object.values(FORM_TAB).forEach(t => show($(t), mios.has(t)));
+  document.body.classList.toggle('unaPantalla', mios.size === 1);   // p. ej. el socio que solo ve su resumen (0250)
   if(typeof ajustaGrupos === 'function') ajustaGrupos();
   const on = document.querySelector('#vApp>.tabs button.on');
   const ini = inicial && mios.has(inicial) ? inicial : (on && !on.classList.contains('hide') ? on.id : [...mios][0]);
@@ -1955,8 +1991,9 @@ async function iniciar(){
       ['tRec','tList','tCaja','tPag','tCor','tAle','tTer','tSop','tUsu'].forEach(b => show($(b),false));
       show($('tPrv'),true); show($('tCom'),true); show($('tSoc'),true);
       show($('tPro'), !!cq.data.tiene_obras);
-      tab(cq.data.tiene_obras && cq.data.rol === 'socio' ? 'tPro' : 'tCom');
-      await aplicaFormularios(cq.data.tiene_obras && cq.data.rol === 'socio' ? 'tPro' : 'tCom');
+      const ini = cq.data.tiene_obras && cq.data.rol === 'socio' ? 'tPro' : 'tCom';
+      if(cq.data.rol !== 'socio') tab(ini);   // el socio entra por lo que le dejen sus pantallas (0250: solo el resumen)
+      await aplicaFormularios(ini);
       return;
     }
     show($('vLogin'),true); show($('vApp'),false);
@@ -1988,6 +2025,7 @@ async function iniciar(){
   show($('tCom'), CTX.rol==='admin');
   show($('tUsu'), CTX.rol==='admin');
   show($('tDoc'), CTX.rol==='admin');
+  show($('tRes'), CTX.rol==='admin');
   await aplicaFormularios();
   avcCarga();
   if(CTX.rol==='admin' || !$('tIni').classList.contains('hide')) await inEntrada();
@@ -2340,7 +2378,7 @@ function textoEnvio(e){
 
 // ---------- Lista de recibos ----------
 function tab(cual){
-  [['tIni','pIni'],['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tReaj','pReaj'],['tMora','pMora'],['tGar','pGar'],['tFac','pFac'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tCxp','pCxp'],['tCxc','pCxc'],['tCli','pCli'],['tSopI','pSopI'],['tSoc','pSoc'],['tPrv','pPrv'],['tCom','pCom'],['tUsu','pUsu'],['tPre','pPre'],['tDoc','pDoc'],['tCot','pCot'],['tCon','pCon'],['tTes','pTes'],['tFlu','pFlu'],['tCie','pCie'],['tAvi','pAvi'],['tBan','pBan']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
+  [['tIni','pIni'],['tRes','pRes'],['tRec','pRec'],['tList','pList'],['tCaja','pCaja'],['tReaj','pReaj'],['tMora','pMora'],['tGar','pGar'],['tFac','pFac'],['tPag','pPag'],['tCor','pCor'],['tAle','pAle'],['tTer','pTer'],['tSop','pSop'],['tPro','pPro'],['tCxp','pCxp'],['tCxc','pCxc'],['tCli','pCli'],['tSopI','pSopI'],['tSoc','pSoc'],['tPrv','pPrv'],['tCom','pCom'],['tUsu','pUsu'],['tPre','pPre'],['tDoc','pDoc'],['tCot','pCot'],['tCon','pCon'],['tTes','pTes'],['tFlu','pFlu'],['tCie','pCie'],['tAvi','pAvi'],['tBan','pBan']].forEach(([b,p])=>{ $(b).classList.toggle('on', b===cual); show($(p), b===cual); }); document.body.classList.toggle('egr', cual==='tPag');
   if(cual==='tIni') inCarga();
   if(cual==='tList') cargaRecibos();
   if(cual==='tCaja') cargaCajas();
@@ -2348,6 +2386,7 @@ function tab(cual){
   if(cual==='tMora') moCarga();
   if(cual==='tCon') cbCarga();
   if(cual==='tTes') tsCarga();
+  if(cual==='tRes') resCarga();
   if(cual==='tFlu') fluCarga();
   if(cual==='tCie') ciCarga();
   if(cual==='tAvi') avCarga();
@@ -2390,6 +2429,7 @@ $('tMora').onclick = () => tab('tMora');
 $('tCon').onclick = () => tab('tCon');
 $('tTes').onclick = () => tab('tTes');
 $('tFlu').onclick = () => tab('tFlu');
+$('tRes').onclick = () => tab('tRes');
 $('tCie').onclick = () => tab('tCie');
 $('tAvi').onclick = () => tab('tAvi');
 $('tBan').onclick = () => tab('tBan');
@@ -6380,6 +6420,7 @@ function recargaPantallaSoc(){
   const on = document.querySelector('#vApp>.tabs button.on');
   if(on && on.id === 'tRec'){ show($('detK'), false); show($('selK'), true); K = null; pintaContratos(); }
   if(on && on.id === 'tIni') inCarga();
+  if(on && on.id === 'tRes') resCarga();
   if(on && on.id === 'tList') cargaRecibos();
   if(on && on.id === 'tCaja') cargaCajas();
   if(on && on.id === 'tPag'){ volverPagos(); pintaProveedores(); }
@@ -6739,6 +6780,107 @@ function tbPinta(){
   $('tbPie').textContent = 'Resultado operativo = ingresos menos gastos, sin obra e inversión ni lo que no es gasto (créditos, socios, impuestos declarados). No es la utilidad contable. '
     + 'La comparación con el año anterior es tan completa como lo registrado de ese año en el sistema. El porcentaje de cada tercero es sobre el total de su lado.';
   show($('inTab'), true);
+}
+// ---------- Resumen para socios (2026-12-11, SQL 0250; decisión de Luis: una sola pantalla de solo consulta) ----------
+// Todo sale de pg_socio_resumen, que reúne lo que ya calculan Inicio, cartera, saldos, flujo, aportes y obras.
+// Siempre una sociedad (nunca consolidado). Los textos de ayuda vienen de la base.
+let RES = null;
+const resPct = v => v == null ? '' : Number(v).toLocaleString('es-CO', { maximumFractionDigits: 2 }) + ' %';
+const resMes = f => { const [y, m] = String(f).split('-').map(Number); return MES_L[m-1] + ' ' + y; };
+async function resCarga(){
+  msg($('resMsg'), ''); $('resPart').innerHTML = '';
+  const soc = socActual();
+  $('resCuerpo').innerHTML = '<p class="muted">Cargando…</p>';
+  let r = await sb.rpc('pg_socio_resumen', { p: soc ? { sociedad: soc } : {} });
+  if(r.error && soc && r.error.code === '42501'){ r = await sb.rpc('pg_socio_resumen', { p:{} }); r.otra = true; }   // empresa sin socios (p. ej. persona natural)
+  if(r.error){ $('resCuerpo').innerHTML = '';
+    msg($('resMsg'), noExisteFn(r.error) ? 'El resumen para socios aún no está instalado en la base (SQL 0250).' : 'No se pudo cargar el resumen (' + limpiaErr(r.error) + ').'); return; }
+  RES = r.data;
+  if(!RES.kpi){ resEscoger(RES, r.otra); return; }
+  resPinta();
+}
+// Consolidado o empresa sin socios: se escoge una sociedad con socios
+function resEscoger(d, otra){
+  $('resT').textContent = d.titulo || 'Resumen para socios';
+  $('resSub').textContent = otra || esConsolidado() ? 'Este resumen es por sociedad. Escoja una:' : 'Escoja la sociedad:';
+  $('resCuerpo').innerHTML = (d.sociedades || []).length
+    ? `<div class="resSoc">${d.sociedades.map(x => `<button type="button" class="btn2" data-v="${x.id}">${esc(x.codigo)} · ${esc(x.nombre)}</button>`).join('')}</div>`
+    : '<p class="muted">No figura como socio de ninguna sociedad.</p>';
+  $('resCuerpo').querySelectorAll('button[data-v]').forEach(b => b.onclick = () => {
+    store.setItem('ctx_soc', b.dataset.v); if($('ctxSoc')) $('ctxSoc').value = b.dataset.v; pintaLogo(); resCarga(); });
+}
+function resPinta(){
+  const d = RES, T = d.textos || {}, A = d.kpi?.act || {}, P = d.kpi?.ant || {};
+  $('resT').textContent = d.sociedad?.nombre || T.titulo || 'Resumen para socios';
+  $('resSub').textContent = `${T.titulo || 'Resumen para socios'} · cifras al ${tbFecha(d.hoy)}`;
+  $('resPart').innerHTML = d.participacion != null ? `Su participación<b>${resPct(d.participacion)}</b>` : '';
+  const S = d.socios || [];
+  const socios = S.length ? `<div class="resSoc">${S.map(x => `<span>${esc(x.nombre)} · ${resPct(x.pct)}</span>`).join('')}</div>` : '';
+  // Cifras del año, contra el mismo tramo del año anterior
+  const tile = (l, col, val, sub) => `<div><span class="l">${col ? `<i style="background:${col}"></i>` : ''}${l}</span><span class="v">${val}</span>${sub}</div>`;
+  const C = d.caja || {}, ing = +A.ingreso || 0, gas = +A.gasto || 0, inv = +A.inversion || 0;
+  const kpis = `<div class="tbK">`
+    + tile('Ingresos cobrados en el año', IF_COL.ingreso, fmtV(ing), tbDelta(ing, +P.ingreso || 0))
+    + tile('Gastos pagados en el año', IF_COL.gasto, fmtV(gas), tbDelta(gas, +P.gasto || 0))
+    + tile('Obra e inversión en el año', IF_COL.inversion, fmtV(inv), tbDelta(inv, +P.inversion || 0))
+    + tile('Plata en bancos hoy', '', `<span class="${+C.total < 0 ? 'bad' : ''}">${fmtV(C.total)}</span>`,
+        `<span class="s">${(C.cuentas || []).length} cuenta${(C.cuentas || []).length == 1 ? '' : 's'}${+C.no_confiables ? ' · ' + esc(T.saldo_aviso || '') : ''}</span>`)
+    + `</div>`;
+  // Próximos meses
+  const F = d.flujo || {}, FM = F.meses || [];
+  const flujo = `<div class="iniBox"><h3>Próximos meses</h3><div class="muted tbN">Empieza con ${fmt(F.saldo_inicial)} en bancos. ${esc(T.flujo_nota || '')}</div>
+    <div class="resFlu">${FM.map(m => `<div><b>${resMes(m.mes)}</b><span class="e">+ ${fmt(m.entradas)}</span><br><span class="s">− ${fmt(m.salidas)}</span>
+      <div class="f${+m.saldo_final < 0 ? ' bad' : ''}">Queda ${fmt(m.saldo_final)}</div></div>`).join('')}</div>
+    ${+F.cartera_dificil ? `<div class="muted tbN" style="margin-top:8px">Arriendos de difícil cobro, no proyectados: ${fmt(F.cartera_dificil)}</div>` : ''}</div>`;
+  // Arriendos vencidos hoy
+  const CA = d.cartera || {}, H = CA.hoy || {}, venc = +H.vencido || 0;
+  const cartera = `<div class="iniBox"><h3>Arriendos vencidos hoy</h3>${venc
+    ? (CA.tramos || []).map(t => `<div class="resFila"><span class="n">${esc(t.nombre)}</span><span class="v">${fmt(H[t.codigo])}</span></div>`).join('')
+      + `<div class="resFila tot"><span class="n">Total vencido</span><span class="v bad">${fmt(venc)}</span></div>`
+    : '<p class="muted" style="margin:4px 0">No hay arriendos vencidos.</p>'}</div>`;
+  // Préstamos de los socios
+  const prest = S.length ? `<div class="iniBox"><h3>Préstamos de los socios</h3>
+    ${S.map(x => { const df = +x.diferencia || 0;
+      return `<div class="resFila"><span class="n"><b>${esc(x.nombre)}</b><small>Según participación (${resPct(x.pct)}): ${fmt(x.esperado)}</small></span>
+        <span class="v">${fmt(x.neto)}<small class="${df < 0 ? 'bad' : ''}">${df ? (df > 0 ? 'Ha puesto ' + fmt(df) + ' de más' : 'Le faltan ' + fmt(-df)) : 'Al día con su parte'}</small></span></div>`; }).join('')}
+    <div class="resFila tot"><span class="n">Total prestado por los socios</span><span class="v">${fmt(d.aportes_total)}</span></div>
+    <div class="muted tbN" style="margin-top:6px">${esc(T.aportes_nota || '')}</div></div>` : '';
+  // En qué se gastó este año
+  const TP = d.tipos || [], mT = Math.max(1, ...TP.map(t => +t.valor || 0)), sT = TP.reduce((a, t) => a + (+t.valor || 0), 0), otr = esc(T.otros_tipos || '–');
+  const tipos = `<div class="iniBox"><h3>En qué se gastó este año</h3>${TP.length ? TP.map(t => { const v = +t.valor || 0;
+      return `<div class="tbRw" title="${t.nombre ? esc(t.nombre) : otr}: ${fmt(v)}"><span class="n"><b>${t.nombre ? esc(t.nombre) : otr}</b><small>${t.n} documento${t.n == 1 ? '' : 's'}</small></span>
+        <span class="tbBar"><i style="width:${v * 100 / mT}%;background:${t.clase ? IF_COL[t.clase] : 'var(--c-otr)'}"></i></span>
+        <span class="v">${fmtIn(v)}<small>${sT ? Math.round(v * 100 / sT) : 0} %</small></span></div>`; }).join('')
+    : '<p class="muted">Sin pagos en el año.</p>'}</div>`;
+  // Obras
+  const OB = d.obras || [];
+  const obras = OB.length ? `<div class="iniBox resFull"><h3>Obras</h3>${OB.map(o => { const k = o.indicadores || {}, su = k.supuestos || {};
+      const it = (l, v) => `<div>${l}<b>${v}</b></div>`;
+      return `<div class="resOb"><h4>${esc(o.codigo)} · ${esc(o.nombre || '')}${o.inmueble ? ' · ' + esc(o.inmueble) : ''} <span class="chip ${o.estado === 'ejecucion' ? 'ok' : 'pend'}">${o.estado === 'ejecucion' ? 'En obra' : esc(o.estado || '')}</span></h4>
+        <div class="resObK">${it('Costo a hoy', fmt(k.costo_actual))}${it('Falta por terminar', fmt(k.por_terminar))}${it('Costo proyectado', fmt(k.costo_proyectado))}
+          ${k.rentabilidad_neta != null ? it('Rentabilidad neta esperada', resPct(k.rentabilidad_neta) + ' al año') : ''}
+          ${k.anios_recuperacion != null ? it('Recuperación', Number(k.anios_recuperacion).toLocaleString('es-CO') + ' años') : ''}
+          ${su.fecha_fin_estimada ? it('Fin estimado', tbFecha(su.fecha_fin_estimada)) : ''}</div>
+        ${+k.capitulos_sin_estimar ? `<div class="muted tbN" style="margin-top:6px">${k.capitulos_sin_estimar} capítulos aún sin estimar: el costo proyectado puede subir.</div>` : ''}</div>`; }).join('')}
+    <div class="muted tbN" style="margin-top:8px">${esc(T.obra_nota || '')}</div></div>` : '';
+  // Inmuebles
+  const IN = d.inmuebles || [];
+  const inm = IN.length ? `<div class="iniBox"><h3>Inmuebles</h3>${IN.map(x => `<div class="resFila"><span class="n"><b>${esc(x.codigo)} · ${esc(x.nombre || '')}</b>
+      <small>${x.adquirido ? 'Adquirido el ' + esc(x.adquirido) : ''}${+x.porcentaje && +x.porcentaje < 100 ? ' · ' + resPct(x.porcentaje) + ' de la sociedad' : ''}${x.observacion ? ' · ' + esc(x.observacion) : ''}</small></span>
+      <span class="v">${+x.ingreso ? fmtIn(x.ingreso) : ''}<small>${+x.ingreso ? 'cobrado en el año' : ''}</small></span></div>`).join('')}</div>` : '';
+  // Deudas con bancos
+  const DE = d.deudas || {};
+  const deudas = +DE.total ? `<div class="iniBox"><h3>Deudas con bancos</h3>${(DE.creditos || []).map(c => `<div class="resFila"><span class="n">${esc(c.nombre)}${c.proxima_fecha ? `<small>Próxima cuota ${esc(c.proxima_fecha)}: ${fmt(c.proxima_valor)}</small>` : ''}</span><span class="v">${fmt(c.saldo)}</span></div>`).join('')}
+    <div class="resFila tot"><span class="n">Total</span><span class="v">${fmt(DE.total)}</span></div></div>` : '';
+  // Mes a mes (12 meses): cobrado, pagado y obra
+  const SE = d.serie || [], mx = Math.max(1, ...SE.flatMap(m => [+m.ingreso || 0, +m.gasto || 0, +m.inversion || 0]));
+  const h = v => Math.max(0, (+v || 0) * 100 / mx);
+  const mm = `<div class="iniBox resFull"><h3>Mes a mes</h3><div class="iniLg"><span><i style="background:${IF_COL.ingreso}"></i>Cobrado</span><span><i style="background:${IF_COL.gasto}"></i>Gastos</span><span><i style="background:${IF_COL.inversion}"></i>Obra e inversión</span></div>
+    <div class="resMm">${SE.map(m => `<div title="${resMes(m.mes)}: cobrado ${fmt(m.ingreso)} · gastos ${fmt(m.gasto)} · obra e inversión ${fmt(m.inversion)}"><span class="b">
+      <i style="height:${h(m.ingreso)}%;background:${IF_COL.ingreso}"></i><i style="height:${h(m.gasto)}%;background:${IF_COL.gasto}"></i><i style="height:${h(m.inversion)}%;background:${IF_COL.inversion}"></i></span>
+      <span class="m">${MES_L[Number(String(m.mes).slice(5,7)) - 1].slice(0,3)}</span></div>`).join('')}</div></div>`;
+  $('resCuerpo').innerHTML = socios + kpis + `<div class="tbG">${flujo}${cartera}${prest}${tipos}${obras}${inm}${deudas}${mm}</div>`
+    + `<div class="resRot">${esc(T.rotulo || '')} La comparación con el año anterior va del ${tbFecha(d.ant_desde)} al ${tbFecha(d.ant_hasta)}.</div>`;
 }
 async function inCarga(){
   msg($('inMsg'), '');
