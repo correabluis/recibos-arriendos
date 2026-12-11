@@ -7,11 +7,14 @@
 // (inmueble › 12. Obra › 1. Cotizaciones › SC-xxx) y enviado por WhatsApp. El proponente puede responder en el enlace
 // o subir su propia cotización («documento»); la oferta firmada y el documento propio también se archivan en Drive.
 // 2026-12-10 (Luis, B2 opción B, SQL 0237): «Leer con IA» propone los precios de una cotización en formato propio; el usuario confirma.
+// 2026-12-11 (Luis, opción A, SQL 0238/0239): «Emitir orden de compra» adjudica materiales con la regla del umbral; cada orden sale en PDF
+// firmado por quien la emite, se archiva en Drive (carpeta de la solicitud) y se envía al proveedor por WhatsApp cuando Meta apruebe la plantilla.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import postgres from "npm:postgres@3.4.4";
 import Anthropic from "npm:@anthropic-ai/sdk@1.18.0";
 import { generarOferta, fechaHoraLarga, puntos } from "./pdf.ts";
 import { generarSolicitud } from "./pdf_solicitud.ts";
+import { generarOrdenCompra } from "./pdf_oc.ts";
 import { accessToken, ruta as rutaDrive, subir as subirDrive, nombreDrive } from "./drive.ts";
 import { leerCotizacion, revisar, type Contexto } from "./ia.ts";
 
@@ -168,6 +171,88 @@ async function pdfSolicitud(ofertaId: number, token: string, userId: string, vis
   const nombre = llenar(p.drive_cot_archivo_solicitud, { fecha: fechaArchivo(new Date(ahora)), codigo: d.oferta_codigo, proponente: d.prop_nombre });
   const drive = await archivar(d.solicitud_id, nombre, bytes, "application/pdf");
   return { ruta, sha256: await sha256(bytes), ...drive };
+}
+
+// ---------- Orden de compra (0238/0239): PDF firmado, Drive y WhatsApp ----------
+// deno-lint-ignore no-explicit-any
+async function pdfOrdenCompra(ocId: number, userId: string, rpc: (fn: string, p: unknown) => Promise<any>) {
+  const [d] = await sql`
+    select v.codigo, v.oferta_codigo, v.solicitud_codigo, v.solicitud_id, s.objeto, v.forma_precio, v.tarifa_iva, v.subtotal, v.iva, v.total,
+           v.plazo_entrega_dias, v.forma_pago, v.observacion, v.pdf_sha256, i.direccion, i.municipio,
+           m.razon_social, m.tipo_doc, m.num_doc, m.dv, m.direccion as soc_direccion, m.telefono, m.correo, ep.logo, ep.logo_mime,
+           t.nombre_mostrar as prov_nombre, t.tipo_doc as prov_tipo_doc, t.num_doc as prov_num_doc, t.dv as prov_dv
+      from obras.v_orden_compra v join obras.solicitud_cotizacion s on s.id = v.solicitud_id
+      join obras.obra ob on ob.id = v.obra_id left join maestros.inmueble i on i.id = ob.inmueble_id
+      join maestros.entidad_propia ep on ep.id = v.entidad_propia_id join privado.v_sociedad_membrete m on m.entidad_id = ep.id
+      join maestros.tercero t on t.id = v.tercero_id where v.id = ${ocId}`;
+  if (!d) throw new Error("La orden de compra no existe");
+  if (d.pdf_sha256) throw new Error("La orden de compra ya tiene su PDF firmado");
+  const [f] = await sql`select t.nombre_mostrar as nombre, t.tipo_doc, t.num_doc from maestros.usuario u join maestros.tercero t on t.id = u.tercero_id
+                         where u.user_id = ${userId} and u.activo`;
+  if (!f) throw new Error("Su usuario no tiene tercero: no puede firmar la orden de compra");
+  const renglones = await sql`
+    select coalesce(a.codigo, m.codigo) as codigo, x.descripcion, x.unidad, x.cantidad, x.valor_unitario, x.valor, x.observacion,
+           c.codigo || ' ' || c.nombre as capitulo
+      from obras.orden_compra_item x left join obras.capitulo c on c.id = x.capitulo_id
+      left join obras.insumo m on m.id = x.insumo_id left join obras.obra_item oi on oi.id = x.obra_item_id
+      left join obras.actividad a on a.id = oi.actividad_id
+     where x.orden_compra_id = ${ocId} order by c.orden nulls last, x.orden`;
+  const [{ ahora }] = await sql`select now() as ahora`;
+  const bytes = await generarOrdenCompra({
+    oc: d, obra: { direccion: d.direccion, municipio: d.municipio },
+    soc: { razon_social: d.razon_social, tipo_doc: d.tipo_doc, num_doc: d.num_doc, dv: d.dv, direccion: d.soc_direccion, telefono: d.telefono, correo: d.correo },
+    logo: d.logo ? { bytes: new Uint8Array(d.logo), mime: d.logo_mime || "image/png" } : null,
+    proveedor: { nombre: d.prov_nombre, tipo_doc: d.prov_tipo_doc, num_doc: d.prov_num_doc, dv: d.prov_dv },
+    renglones, firmante: f, firmado_en: ahora, tx: await textosPdf(),
+  });
+  const ruta = `ordenes_compra/${d.codigo}/oc-firmada-${Date.now()}.pdf`;
+  await subirArchivo(ruta, aBase64(bytes), "application/pdf");
+  const p = await textos(["drive_oc_archivo"]);
+  const nombre = llenar(p.drive_oc_archivo || "{fecha} {codigo} Orden de compra {proveedor}.pdf",
+    { fecha: fechaArchivo(new Date(ahora)), codigo: d.codigo, proveedor: d.prov_nombre, total: puntos(d.total) });
+  const drive = await archivar(d.solicitud_id, nombre, bytes, "application/pdf");
+  const huella = await sha256(bytes);
+  await rpc("pg_orden_compra_registrar_pdf", { orden_compra_id: ocId, pdf_path: ruta, sha256: huella, drive_id: drive.drive_id });
+  return { ruta, sha256: huella, ...drive, nombre: `${d.codigo} ${d.prov_nombre}.pdf` };
+}
+
+async function enviarOrdenCompra(ocId: number, usuario: string) {
+  const [o] = await sql`select v.codigo, v.total, v.pdf_path, v.tercero_id, coalesce(t.nombre_trato, t.nombre_mostrar) as nombre, ts.nombre_mostrar as sociedad
+                          from obras.v_orden_compra v join maestros.tercero t on t.id = v.tercero_id
+                          join maestros.entidad_propia ep on ep.id = v.entidad_propia_id join maestros.tercero ts on ts.id = ep.tercero_id
+                         where v.id = ${ocId} and v.estado <> 'anulada'`;
+  if (!o) throw new Error("La orden de compra no existe o está anulada");
+  if (!o.pdf_path) throw new Error("La orden de compra aún no tiene su PDF firmado");
+  const p = await textos(["whatsapp_remitente", "bird_region", "plantilla_orden_compra"]);
+  const [dest] = await sql`select valor from maestros.tercero_contacto where tercero_id = ${o.tercero_id} and vigente and tipo = 'celular'
+                           order by para_whatsapp desc, principal desc, id limit 1`;
+  const para = celularE164(dest?.valor);
+  const urlPdf = await enlaceFirmado(o.pdf_path, `${o.codigo}.pdf`, 7 * 24 * 3600);
+  const key = Deno.env.get("BIRD_API_KEY");
+  let error: string | null = null, id: string | null = null;
+  if (!para) error = "El proveedor no tiene celular en Terceros";
+  else if (!p.plantilla_orden_compra) error = "La plantilla de WhatsApp de la orden de compra aún no está aprobada";
+  else if (!key) error = "Falta BIRD_API_KEY";
+  else if (!(await sql`select privado.fn_whatsapp_en_horario() as ok`)[0].ok) error = "fuera_de_horario";
+  else {
+    const region = String(key).match(/^b[km]_(\w+?)_/)?.[1] || p.bird_region || "us1";
+    const r = await fetch(`https://${region}.platform.bird.com/v1/whatsapp/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `orden_compra/${ocId}/${Date.now()}` },
+      body: JSON.stringify({
+        from: p.whatsapp_remitente, to: para, reference: o.codigo, tags: [{ name: "tipo", value: "orden_compra" }],
+        template: { slug: p.plantilla_orden_compra, language: "es", parameters: {
+          nombre: o.nombre, sociedad: o.sociedad, codigo: o.codigo, total: puntos(o.total) + " COP", header_url: urlPdf } },
+      }),
+    });
+    const res = await r.json().catch(() => ({}));
+    if (r.ok) id = res.id || "aceptado";
+    else error = `Bird ${r.status}: ${(res?.detail || res?.message || res?.title || JSON.stringify(res)).toString().slice(0, 300)}`;
+  }
+  await sql`insert into obras.orden_compra_envio (orden_compra_id, telefono, mensaje_bird_id, error, enviado_por) values (${ocId}, ${para}, ${id}, ${error}, ${usuario})`;
+  if (id) await sql`update obras.orden_compra set enviada_en = now() where id = ${ocId}`;
+  return { orden_compra_id: ocId, codigo: o.codigo, proveedor: o.nombre, telefono: para, enviado: !!id, error,
+    texto: `Hola, ${o.nombre}. ${o.sociedad} le envía la orden de compra ${o.codigo} por ${puntos(o.total)} COP, firmada electrónicamente. Descárguela aquí (enlace válido 7 días): ${urlPdf}` };
 }
 
 // ---------- Lado del proponente ----------
@@ -370,6 +455,35 @@ async function interno(a: string, jwt: string, b: Record<string, unknown>) {
       return json({ error: m }, 400);
     }
   }
+  if (a === "emitir_oc") {
+    // Adjudica con la regla del umbral (o la asignación que el usuario cambió, con motivo) y emite una orden por proveedor
+    const r = await rpc("pg_orden_compra_emitir", { solicitud_id: b.solicitud_id, asignacion: b.asignacion ?? undefined,
+      motivo_cambio: b.motivo_cambio ?? undefined, observacion: b.observacion ?? undefined });
+    const ordenes = [];
+    for (const oc of r.ordenes) {
+      let pdf = false, errPdf: string | null = null, errDrive: string | null = null, envio = null;
+      try { const x = await pdfOrdenCompra(oc.id, u.user.id, rpc); pdf = true; errDrive = x.drive_error; }
+      catch (e) { console.error("pdfOrdenCompra", e); errPdf = limpiaErr(e); }
+      if (pdf) { try { envio = await enviarOrdenCompra(oc.id, u.user.id); } catch (e) { envio = { enviado: false, error: limpiaErr(e) }; } }
+      ordenes.push({ ...oc, pdf, error_pdf: errPdf, error_drive: errDrive, envio });
+    }
+    return json({ mensaje: r.mensaje, adjudicacion_id: r.adjudicacion_id, ordenes });
+  }
+  if (a === "oc_pdf" || a === "oc_enviar") {
+    const ocId = Number(b.orden_compra_id);
+    const [oc] = await sql`select oc.pdf_path, f.solicitud_id, v.codigo, v.proveedor from obras.orden_compra oc join obras.oferta f on f.id = oc.oferta_id
+                            join obras.v_orden_compra v on v.id = oc.id where oc.id = ${ocId}`;
+    if (!oc) return json({ error: "La orden de compra no existe" }, 404);
+    await rpc("pg_ordenes_compra_lista", { solicitud_id: oc.solicitud_id });   // permiso sobre la obra
+    if (a === "oc_pdf" && oc.pdf_path) return json({ url: await enlaceFirmado(oc.pdf_path, `${oc.codigo} ${oc.proveedor}.pdf`) });
+    const [us] = await sql`select rol from maestros.usuario where user_id = ${u.user.id} and activo`;
+    if (us?.rol !== "admin") return json({ error: "Solo el administrador firma y envía órdenes de compra" }, 403);
+    if (a === "oc_pdf") {
+      const x = await pdfOrdenCompra(ocId, u.user.id, rpc);
+      return json({ url: await enlaceFirmado(x.ruta, x.nombre), error_drive: x.drive_error });
+    }
+    return json(await enviarOrdenCompra(ocId, u.user.id));
+  }
   if (a === "vista_solicitud") {
     // Vista previa del PDF de la solicitud (no firma, no guarda, no envía)
     const ofertaId = Number(b.oferta_id); await puedeOferta(ofertaId);
@@ -394,7 +508,7 @@ Deno.serve(async (req) => {
     const b = await req.json().catch(() => ({})) as Record<string, unknown>;
     const a = String(b.accion || "");
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-    if (["enviar", "invitar", "recibida", "subir_documento", "ver_archivo", "vista_solicitud", "leer_ia"].includes(a)) return await interno(a, jwt, b);
+    if (["enviar", "invitar", "recibida", "subir_documento", "ver_archivo", "vista_solicitud", "leer_ia", "emitir_oc", "oc_pdf", "oc_enviar"].includes(a)) return await interno(a, jwt, b);
     return await publico(a, String(b.t || ""), b);
   } catch (e) {
     console.error(e);
