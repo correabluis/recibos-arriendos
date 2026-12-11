@@ -4,22 +4,23 @@
 import Anthropic from "npm:@anthropic-ai/sdk@1.18.0";
 
 const nulo = (t: string) => ({ type: [t, "null"] });
+const texto = { type: "string" }; // texto ausente = "" (el API admite máximo 16 campos con null o unión)
 // Forma de la respuesta (estructura fija del código; los textos y el modelo están en la base)
 export const ESQUEMA = {
   type: "object", additionalProperties: false,
   required: ["numero_cotizacion", "fecha_cotizacion", "forma_precio", "pct_administracion", "pct_imprevistos", "pct_utilidad",
     "validez_dias", "plazo_dias", "forma_pago", "subtotal_documento", "iva_documento", "total_documento", "renglones", "sobrantes", "observaciones"],
   properties: {
-    numero_cotizacion: nulo("string"), fecha_cotizacion: nulo("string"),
+    numero_cotizacion: texto, fecha_cotizacion: texto,
     forma_precio: { type: "string", enum: ["todo_incluido", "mas_iva", "aiu", "desconocido"] },
     pct_administracion: nulo("number"), pct_imprevistos: nulo("number"), pct_utilidad: nulo("number"),
-    validez_dias: nulo("integer"), plazo_dias: nulo("integer"), forma_pago: nulo("string"),
+    validez_dias: nulo("integer"), plazo_dias: nulo("integer"), forma_pago: texto,
     subtotal_documento: nulo("number"), iva_documento: nulo("number"), total_documento: nulo("number"),
     renglones: { type: "array", items: { type: "object", additionalProperties: false,
       required: ["renglon_id", "cotiza", "valor_unitario", "cantidad_cotizada", "unidad_cotizada", "descripcion_proveedor", "observacion", "confianza"],
       properties: { renglon_id: { type: "integer" }, cotiza: { type: "boolean" }, valor_unitario: nulo("number"),
-        cantidad_cotizada: nulo("number"), unidad_cotizada: nulo("string"), descripcion_proveedor: nulo("string"),
-        observacion: nulo("string"), confianza: { type: "string", enum: ["alta", "media", "baja"] } } } },
+        cantidad_cotizada: nulo("number"), unidad_cotizada: texto, descripcion_proveedor: texto,
+        observacion: texto, confianza: { type: "string", enum: ["alta", "media", "baja"] } } } },
     sobrantes: { type: "array", items: { type: "object", additionalProperties: false, required: ["descripcion", "cantidad", "valor_unitario"],
       properties: { descripcion: { type: "string" }, cantidad: nulo("number"), valor_unitario: nulo("number") } } },
     observaciones: { type: "string" },
@@ -54,10 +55,10 @@ export async function leerCotizacion(key: string, p: Param, ctx: Contexto, mime:
   if (msg.stop_reason === "refusal") throw new Error("La IA declinó leer este documento. Digite los precios a mano.");
   if (msg.stop_reason === "max_tokens") throw new Error("La respuesta de la IA quedó incompleta (límite de tokens). Suba ia_cot_max_tokens o digite a mano.");
   // deno-lint-ignore no-explicit-any
-  const texto = (msg.content as any[]).filter((c) => c.type === "text").map((c) => c.text).join("");
+  const salida = (msg.content as any[]).filter((c) => c.type === "text").map((c) => c.text).join("");
   // deno-lint-ignore no-explicit-any
   let r: any;
-  try { r = JSON.parse(texto); } catch { throw new Error("La IA no devolvió una respuesta válida. Intente de nuevo o digite a mano."); }
+  try { r = JSON.parse(salida); } catch { throw new Error("La IA no devolvió una respuesta válida. Intente de nuevo o digite a mano."); }
   // Solo renglones de esta solicitud, sin repetidos
   const ids = new Set(ctx.renglones.map((x) => x.renglon_id)), vistos = new Set<number>();
   // deno-lint-ignore no-explicit-any
