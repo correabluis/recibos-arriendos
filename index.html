@@ -5943,6 +5943,7 @@ function coDetalle(){
       ${s.condiciones ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Condiciones: ${esc(s.condiciones)}</div>` : ''}
       ${s.motivo_anulacion ? `<div class="muted">Motivo de anulación: ${esc(s.motivo_anulacion)}</div>` : ''}</div>
     <h3 style="margin:14px 0 4px;font-size:15px">Cuadro comparativo</h3>${cuadro}
+    ${s.tipo==='materiales' && rec.length ? '<div id="coAdj"></div>' : ''}
     ${props.length ? `<h3 style="margin:14px 0 4px;font-size:15px">Actividades propuestas por los proponentes</h3>${props.map(p => `<div class="card" style="margin:6px 0" data-pp="${p.id}">
       <b>${esc(p.descripcion)}</b> <span class="muted">(${esc(p.unidad)}${p.cantidad?' · '+coCant(p.cantidad):''} · ${fmt(p.valor_unitario)})</span>
       ${CO.ctx.crea_catalogo ? `<div class="chips"><button data-ok="1">Aprobar y pedir precio a todos</button><button data-no="1">Rechazar</button></div>` : ''}</div>`).join('')}` : ''}
@@ -5959,6 +5960,7 @@ function coDetalle(){
       <label>Anular la solicitud</label><div class="row"><input id="coDMot" placeholder="Motivo"><button class="btn2" id="coDAnu">Anular</button></div></details>` : ''}
     <div id="coDMsg"></div>`;
   CO.envios = null;
+  if($('coAdj')) coAdjudicacion(s);
   $('coVolver').onclick = coCarga;
   $('coVista').querySelectorAll('[data-copiar]').forEach(b => b.onclick = async () => { try{ await navigator.clipboard.writeText(b.dataset.copiar); b.textContent = '✔ Copiado'; }catch(_){ prompt('Copie el enlace:', b.dataset.copiar); } });
   const recarga = async (m) => { await coAbrir(s.id); if(m) msg($('coDMsg'), m, true); };
@@ -6023,6 +6025,107 @@ function coDetalle(){
       if(!confirm('¿Anular la solicitud? Los enlaces dejan de servir.')) return;
       try{ await coRpc('pg_cotizacion_anular', { id:s.id, motivo:m }); await recarga('Solicitud anulada.'); }catch(e){ msg($('coDMsg'), e.message); } };
   }
+}
+// ===== Adjudicación de materiales: regla del umbral y órdenes de compra (Luis 2026-12-11, opción A; SQL 0238/0239) =====
+const OC_EST = { emitida:['Emitida','ok'], facturada_parcial:['Facturada en parte','pend'], facturada:['Facturada','ok'], cerrada:['Cerrada','pend'], anulada:['Anulada','mal'] };
+function coOcResHtml(res){
+  if(!res || !res.length) return '';
+  return `<div class="card" style="border-color:var(--brand);margin:8px 0"><b>Órdenes de compra emitidas</b>${res.map(o => {
+    const v = o.envio || {}, wa = v.texto ? 'https://wa.me/' + (v.telefono ? v.telefono.replace('+','') : '') + '?text=' + encodeURIComponent(v.texto) : '';
+    return `<div style="margin-top:8px;font-size:14px"><b>${esc(o.codigo)}</b> · ${esc(o.proveedor)} · ${fmt(o.total)}<div class="chips">
+      ${o.pdf ? '<span class="chip ok">PDF firmado</span>' : `<span class="chip mal">Sin PDF: ${esc(o.error_pdf||'')}</span>`}
+      ${o.error_drive ? `<span class="chip pend">No se copió a Drive: ${esc(o.error_drive)}</span>` : (o.pdf ? '<span class="chip ok">En Drive</span>' : '')}
+      ${v.enviado ? '<span class="chip ok">Enviada por WhatsApp</span>' : (o.pdf ? `<span class="chip pend">${esc(v.error === 'fuera_de_horario' ? 'Fuera del horario de envío' : v.error || 'No enviada')}</span>` : '')}
+      ${!v.enviado && wa ? `<a class="chip wa" style="padding:7px 10px;text-decoration:none" href="${esc(wa)}" target="_blank" rel="noopener">Enviar desde mi WhatsApp</a>` : ''}</div></div>`; }).join('')}</div>`;
+}
+async function coAdjudicacion(s){
+  const box = $('coAdj'); if(!box) return;
+  let P;
+  try{ P = await coRpc('pg_adjudicacion_propuesta', { solicitud_id:s.id }); }catch(_){ box.innerHTML = ''; return; }   // sin el SQL 0238 no se muestra
+  const adm = CO.ctx.rol === 'admin', d = CO.det, res = CO.ocRes; CO.ocRes = null;
+  const prov = id => (P.ofertas.find(o => o.oferta_id === id) || {}).proveedor || '—';
+  const h3 = '<h3 style="margin:14px 0 4px;font-size:15px">Adjudicación</h3>';
+  // Ya adjudicada: órdenes de compra con lo facturado
+  if((P.ordenes || []).length){
+    let L = [];
+    try{ L = await coRpc('pg_ordenes_compra_lista', { solicitud_id:s.id }); }catch(e){ box.innerHTML = h3 + `<div class="msg err">${esc(e.message)}</div>`; return; }
+    box.innerHTML = h3 + coOcResHtml(res) + L.filter(o => o.estado !== 'anulada' || L.length === 1).map(o => `<div class="card" style="margin:8px 0" data-oc="${o.id}">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(o.codigo)} · ${esc(o.proveedor)}</b>${coChip(OC_EST, o.estado_flujo)}</div>
+      <div style="margin-top:4px;font-size:15px"><b>${fmt(o.total)}</b> <span class="muted" style="font-size:12.5px">(subtotal ${fmt(o.subtotal)}${o.iva ? ' + IVA ' + fmt(o.iva) : ''} · ${o.items.length} renglones)</span></div>
+      <div class="muted" style="font-size:12.5px;margin-top:2px">Facturado ${fmt(o.facturado_subtotal)} de ${fmt(o.subtotal)} antes de IVA · ${o.facturas} factura(s)${o.enviada_en ? ' · enviada ' + esc(coFH(o.enviada_en)) : ''}</div>
+      ${o.facturado_mayor ? '<div class="msg" style="background:var(--warnbg);color:var(--warn);margin:6px 0 0;padding:6px 10px;font-size:13px">⚠ Lo facturado supera la orden de compra: revise las facturas.</div>' : ''}
+      ${o.motivo_anulacion ? `<div class="muted" style="font-size:12.5px">Motivo de anulación: ${esc(o.motivo_anulacion)}</div>` : ''}
+      <details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px">Ver renglones</summary><table class="pr-tab" style="margin-top:4px"><tbody>${o.items.map(i => `<tr><td>${esc(i.descripcion)}</td><td class="n">${coCant(i.cantidad)} ${esc(i.unidad||'')}</td><td class="n">${fmt(i.valor)}</td></tr>`).join('')}</tbody></table></details>
+      <div class="chips">${o.pdf_path || (adm && o.estado !== 'anulada') ? `<button data-ocpdf="1">${o.pdf_path ? 'PDF firmado' : 'Firmar y generar PDF'}</button>` : ''}
+        ${adm && o.pdf_path && o.estado !== 'anulada' ? '<button data-ocwa="1">Enviar por WhatsApp</button>' : ''}
+        ${adm && o.estado === 'emitida' ? '<button data-occ="1">Cerrar (no recibe más facturas)</button><button data-oca="1">Anular</button>' : ''}</div></div>`).join('')
+      + (L.every(o => o.estado === 'anulada') ? '<p class="muted">Todas las órdenes están anuladas: recargue para adjudicar de nuevo.</p>' : '');
+    box.querySelectorAll('[data-oc]').forEach(card => {
+      const id = Number(card.dataset.oc), b = sel => card.querySelector(sel);
+      if(b('[data-ocpdf]')) b('[data-ocpdf]').onclick = async () => { try{ const r = await coFn('oc_pdf', { orden_compra_id:id }); window.open(r.url, '_blank'); if(r.error_drive) msg($('coDMsg'), 'No se copió a Drive: ' + r.error_drive); }catch(e){ msg($('coDMsg'), e.message); } };
+      if(b('[data-ocwa]')) b('[data-ocwa]').onclick = async () => { try{ const v = await coFn('oc_enviar', { orden_compra_id:id });
+        CO.ocRes = [{ ...L.find(o => o.id === id), pdf:true, envio:v }]; await coAbrir(s.id); }catch(e){ msg($('coDMsg'), e.message); } };
+      if(b('[data-occ]')) b('[data-occ]').onclick = async () => { if(!confirm('¿Cerrar la orden? Ya no se le enlazan más facturas.')) return;
+        try{ const r = await coRpc('pg_orden_compra_cerrar', { orden_compra_id:id }); await coAbrir(s.id); msg($('coDMsg'), r.mensaje, true); }catch(e){ msg($('coDMsg'), e.message); } };
+      if(b('[data-oca]')) b('[data-oca]').onclick = async () => { const m = prompt('Motivo de la anulación de la orden de compra:'); if(!m) return;
+        try{ const r = await coRpc('pg_orden_compra_anular', { orden_compra_id:id, motivo:m }); await coAbrir(s.id); msg($('coDMsg'), r.mensaje, true); }catch(e){ msg($('coDMsg'), e.message); } };
+    });
+    return;
+  }
+  // Propuesta del sistema
+  const T = P.totales || {}, par = P.parametros || {};
+  if(!(P.asignacion || []).some(a => a.oferta_id)){ box.innerHTML = h3 + `<p class="muted">${esc(P.mensaje || 'No hay ofertas para adjudicar.')}</p>`; return; }
+  const elig = P.ofertas.filter(o => o.elegible).map(o => o.oferta_id);
+  const opciones = rid => d.cuadro.filter(c => c.renglon_id === rid && elig.includes(c.oferta_id) && c.valor_unitario > 0 && !c.no_cotiza)
+    .sort((a, b) => a.total_final - b.total_final);
+  const prop = {}; P.asignacion.forEach(a => prop[a.renglon_id] = a.oferta_id);
+  const umbralTxt = `${fmt(par.min_cop)} o ${Number(par.min_pct).toLocaleString('es-CO')} % del total, el mayor`;
+  const paso = p => p.accion === 'base' ? `Se parte del proveedor más barato que cotiza todo: <b>${esc(prov(p.oferta_id))}</b>, ${fmt(p.total)} con IVA.`
+    : p.accion === 'suma' ? `Se suma <b>${esc(prov(p.oferta_id))}</b>: ahorra ${fmt(p.ahorro)}, más que el umbral (${fmt(p.umbral)}).`
+    : p.accion === 'cubre' ? `Se suma <b>${esc(prov(p.oferta_id))}</b> porque cotiza ${p.renglones_cubiertos} renglón(es) que los demás no.`
+    : `No se suma <b>${esc(prov(p.oferta_id))}</b>: ahorraría solo ${fmt(p.ahorro)}, menos que el umbral (${fmt(p.umbral)}).`;
+  box.innerHTML = h3 + coOcResHtml(res) + `<div class="card" style="margin:8px 0">
+    <div style="font-size:15px"><b>Sugerencia: ${T.proveedores === 1 ? 'comprar todo a ' + esc(prov(P.proveedores[0])) : T.proveedores + ' proveedores'}</b> · ${fmt(T.propuesta)} con IVA</div>
+    <ul style="margin:6px 0 0 18px;padding:0;font-size:13.5px">${(P.pasos || []).map(p => `<li>${paso(p)}</li>`).join('')}</ul>
+    <div class="muted" style="font-size:12.5px;margin-top:6px">Comprar cada renglón al más barato costaría ${fmt(T.por_renglon)} con ${T.por_renglon_proveedores} proveedor(es) (${fmt(T.ahorro_por_renglon_vs_propuesta)} menos). Regla: otro proveedor entra solo si ahorra ${esc(umbralTxt)}.</div>
+    ${P.ofertas.filter(o => !o.elegible).map(o => `<div class="muted" style="font-size:12.5px">No entra ${esc(o.proveedor)}: ${esc(o.motivo || '')}</div>`).join('')}
+    ${P.ofertas.filter(o => o.elegible && o.vence).map(o => `<div class="muted" style="font-size:12.5px">${esc(o.proveedor)}: oferta válida hasta ${esc(o.vence)}</div>`).join('')}
+    <details style="margin-top:8px"${adm ? '' : ' open'}><summary style="cursor:pointer;font-size:13.5px;font-weight:600">Renglón por renglón${adm ? ' (puede cambiar el proveedor)' : ''}</summary>
+    <div style="margin-top:4px">
+    ${d.renglones.map(r => { const ops = opciones(r.id); return `<div data-r="${r.id}" style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line,#e3e6e4);font-size:13.5px">
+      <div style="flex:1 1 260px">${esc(r.codigo)} · ${esc(r.descripcion)} <span class="muted" style="white-space:nowrap">· ${coCant(r.cantidad)} ${esc(r.unidad)}</span></div>
+      <div style="flex:0 1 340px;min-width:0">${adm && ops.length ? `<select data-asig="${r.id}" style="width:100%">${ops.map(c => `<option value="${c.oferta_id}"${c.oferta_id === prop[r.id] ? ' selected' : ''}>${esc(prov(c.oferta_id))} · ${fmt(c.total_final)}${c.cambia_alcance ? ' ⚠' : ''}</option>`).join('')}</select>`
+        : ops.length ? esc(prov(prop[r.id])) + ' · ' + fmt((ops.find(c => c.oferta_id === prop[r.id]) || {}).total_final) : '<span class="muted">Nadie lo cotiza</span>'}</div></div>`; }).join('')}
+    </div></details>
+    ${adm ? `<div id="coAdjCambio" class="hide"><label>Se aparta de la sugerencia: escriba el motivo</label><input id="coAdjMot" placeholder="Ej.: la cinta de 15 m no sirve; el breaker de Electroservimos llega hoy"></div>
+      <label>Observación para la orden (opcional)</label><input id="coAdjObs" placeholder="Ej.: entregar en horario de 7 a. m. a 4 p. m.">
+      <div id="coAdjTot" class="muted" style="font-size:13px;margin-top:6px"></div>
+      <button class="btn" id="coAdjEmit" style="margin-top:10px">Emitir orden(es) de compra</button>
+      <div class="muted" style="font-size:12px;margin-top:4px">Cada orden sale en PDF firmado por usted, queda en Drive en la carpeta de la solicitud y se envía al proveedor por WhatsApp. Las facturas del proveedor se enlazan solas a su orden.</div>` : ''}
+  </div>`;
+  if(!adm) return;
+  const leer = () => { const a = {}; box.querySelectorAll('[data-asig]').forEach(x => a[Number(x.dataset.asig)] = Number(x.value)); return a; };
+  const pinta = () => {
+    const a = leer(), cambia = Object.keys(a).some(k => a[k] !== prop[k]);
+    show($('coAdjCambio'), cambia);
+    const porOf = {}; Object.keys(a).forEach(k => { const c = d.cuadro.find(c => c.renglon_id === Number(k) && c.oferta_id === a[k]); if(c) porOf[a[k]] = (porOf[a[k]] || 0) + Number(c.total_final); });
+    const tot = Object.values(porOf).reduce((x, y) => x + y, 0);
+    $('coAdjTot').innerHTML = `${Object.keys(porOf).length} orden(es): ${Object.keys(porOf).map(o => esc(prov(Number(o))) + ' ' + fmt(porOf[o])).join(' · ')} · total ${fmt(tot)} con IVA${cambia ? ` (${tot > T.propuesta ? fmt(tot - T.propuesta) + ' más' : fmt(T.propuesta - tot) + ' menos'} que la sugerencia)` : ''}`;
+    return { a, cambia, n: Object.keys(porOf).length, tot };
+  };
+  box.querySelectorAll('[data-asig]').forEach(x => x.onchange = pinta);
+  pinta();
+  $('coAdjEmit').onclick = async () => {
+    const { a, cambia, n, tot } = pinta();
+    if(cambia && !$('coAdjMot').value.trim()) return msg($('coDMsg'), 'Escriba el motivo por el que se aparta de la sugerencia.');
+    if(!confirm(`¿Emitir ${n} orden(es) de compra por ${fmt(tot)} con IVA? Se firman a su nombre y se envían al proveedor.`)) return;
+    $('coAdjEmit').disabled = true;
+    try{
+      const r = await coFn('emitir_oc', { solicitud_id:s.id, observacion:$('coAdjObs').value.trim() || undefined,
+        ...(cambia ? { asignacion:Object.keys(a).map(k => ({ renglon_id:Number(k), oferta_id:a[k] })), motivo_cambio:$('coAdjMot').value.trim() } : {}) });
+      CO.ocRes = r.ordenes; await coAbrir(s.id); msg($('coDMsg'), r.mensaje, true);
+    }catch(e){ $('coAdjEmit').disabled = false; msg($('coDMsg'), e.message); }
+  };
 }
 // Digitar la cotización que el proponente envió en su propio formato (prevalece lo digitado, con su PDF como soporte)
 // 2026-12-10 (Luis, B2 opción B, SQL 0237): «Leer con IA» llena la propuesta; el usuario revisa cada valor y guarda.
