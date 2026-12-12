@@ -3821,11 +3821,8 @@ async function pdfLector(){
     $('gLect').appendChild(box);
     try {
       const res = await procesarEgreso(c.id);
-      box.innerHTML = `<div class="msg ok">Comprobante ${esc(c.codigo)}${c.es_prueba?' (prueba)':''} · ${esc(c.proveedor)}. <a href="${esc(res.url)}" target="_blank" rel="noopener">Ver PDF</a><br>
-        <button class="btn2" type="button" style="margin-top:8px">Enviar al proveedor por WhatsApp${c.es_prueba?' (prueba: le llega a usted)':''}</button></div>`;
-      box.querySelector('button').onclick = async ev => { ev.target.disabled = true;
-        try { const r2 = await procesarEgreso(c.id, { enviarProveedor:true }); ev.target.outerHTML = `<div>${esc(r2.envio?.estado==='enviado' ? 'Enviado por WhatsApp.' : r2.envio?.estado==='ya_enviado' ? 'Ya se había enviado.' : 'No enviado: ' + (r2.envio?.error||''))}</div>`; }
-        catch(e){ ev.target.disabled = false; alert(e.message); } };
+      box.innerHTML = `<div class="msg ok">Comprobante ${esc(c.codigo)}${c.es_prueba?' (prueba)':''} · ${esc(c.proveedor)}. <a href="${esc(res.url)}" target="_blank" rel="noopener">Ver PDF</a><div class="ceEnv"></div></div>`;
+      envioCE(box.querySelector('.ceEnv'), c.id, 'Enviar al proveedor por WhatsApp' + (c.es_prueba?' (prueba: le llega a usted)':''));
     } catch(e){ box.innerHTML = `<div class="msg err">Comprobante ${esc(c.codigo)} emitido, pero el PDF falló: ${esc(e.message)}. Recargue para reintentar.</div>`; LECT_HECHOS.delete(c.id); }
   }
 }
@@ -3920,10 +3917,8 @@ async function confirmarPreparado(id, banco, btn){
   let res = null;
   try { res = await procesarEgreso(data.id); } catch(e){ return msg(out, `Comprobante ${data.codigo} emitido, pero el PDF falló: ${e.message}.`); }
   out.innerHTML = `<div class="msg ok">Comprobante ${esc(data.codigo)} emitido${data.es_prueba?' (prueba)':''}. <a href="${esc(res.url)}" target="_blank" rel="noopener">Ver PDF</a><br>
-    <button class="btn2" id="pEnv${id}" type="button" style="margin-top:8px">Enviar al proveedor por WhatsApp${data.es_prueba?' (prueba: le llega a usted)':''}</button></div>`;
-  $('pEnv'+id).onclick = async ev => { ev.target.disabled = true;
-    try { const r2 = await procesarEgreso(data.id, { enviarProveedor:true }); ev.target.outerHTML = `<div>${esc(r2.envio?.estado==='enviado' ? 'Enviado por WhatsApp.' : r2.envio?.estado==='ya_enviado' ? 'Ya se había enviado.' : 'No enviado: ' + (r2.envio?.error||''))}</div>`; }
-    catch(e){ ev.target.disabled = false; alert(e.message); } };
+    <div id="pEnv${id}"></div></div>`;
+  envioCE($('pEnv'+id), data.id, 'Enviar al proveedor por WhatsApp' + (data.es_prueba?' (prueba: le llega a usted)':''));
   btn.parentElement.remove(); const f = document.querySelector(`.pSop[data-id="${id}"]`); if(f) f.remove();
 }
 $('gNo').onclick = () => show($('mPag'),false);
@@ -3932,6 +3927,33 @@ async function leerArchivo(input){
   const { blob, mime } = await normalizaSoporte(f);
   const b64 = await new Promise((ok,ko)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(',')[1]); r.onerror=ko; r.readAsDataURL(blob); });
   return { mime, base64:b64, nombre:f.name };
+}
+// Envío del CE al proveedor (0280/0281, Luis 2026-12-12): si el beneficiario tiene WhatsApp verificado, el CE sale solo
+// por la cola de avisos y aquí se muestra «Se envía solo…» y luego «Enviado», en vez del botón (evita mandarlo dos veces).
+// Si no sale solo (sin número verificado, sin autorización, prueba, error) o la consulta falla, queda el botón de siempre.
+async function envioCE(cont, id, etiqueta){
+  if(!cont) return;
+  const boton = motivo => {
+    cont.innerHTML = (motivo ? `<div class="muted" style="font-size:12.5px;margin-top:6px">No sale solo: ${esc(motivo)}.</div>` : '')
+      + `<button class="btn2" type="button" style="margin-top:8px">${esc(etiqueta)}</button>`;
+    const b = cont.querySelector('button');
+    b.onclick = async () => { b.disabled = true;
+      try { const r2 = await procesarEgreso(id, { enviarProveedor:true });
+        cont.innerHTML = `<div style="margin-top:6px">${esc(r2.envio?.estado==='enviado' ? 'Enviado por WhatsApp' + (r2.envio.para ? ' (' + r2.envio.para + ')' : '') + '.' : r2.envio?.estado==='ya_enviado' ? 'Ya se había enviado.' : 'No enviado: ' + (r2.envio?.error||''))}</div>`; }
+      catch(e){ b.disabled = false; alert(e.message); } };
+  };
+  let vueltas = 0;
+  const mira = async () => {
+    const { data:s, error } = await sb.rpc('pg_ce_envio_estado', { p_comprobante:Number(id) });
+    if(error || !s || s.estado === 'manual') return boton(s?.motivo);
+    const para = s.para ? ' (' + esc(s.para) + ')' : '';
+    if(s.estado === 'enviado') { cont.innerHTML = `<div style="margin-top:6px">✔ Enviado al proveedor por WhatsApp${para}${s.automatico?', automáticamente':''}${s.en?' · '+esc(s.en):''}.</div>`; return; }
+    if(s.estado === 'retenido') { cont.innerHTML = `<div class="muted" style="margin-top:6px">Se envía solo al proveedor por WhatsApp${para} el ${esc(s.sale||'')} (fuera del horario de envío).</div>`; return; }
+    cont.innerHTML = `<div class="muted" style="margin-top:6px">Se envía solo al proveedor por WhatsApp${para}… suele tardar un minuto. No hace falta oprimir nada.</div>`;
+    if(++vueltas <= 30) setTimeout(mira, 8000);
+    else cont.innerHTML += `<div class="muted" style="font-size:12.5px">Sigue en la cola: revíselo en Avisos.</div>`;
+  };
+  await mira();
 }
 async function procesarEgreso(id, extra){
   const { data:{ session } } = await sb.auth.getSession();
@@ -3964,13 +3986,8 @@ $('gSi').onclick = async () => {
   if(!GP) { show($('gSel'),false); show($('gDet'),true); $('gFacts').innerHTML=''; $('gTit').textContent = prov.nombre; $('gSub').textContent = 'Facturas pagadas'; $('gForm').querySelectorAll('input,select,button').forEach(x=>x.disabled=false); }
   $('gMsg').innerHTML = `<div class="msg ok">Comprobante ${esc(data.codigo)} emitido${data.es_prueba?' (prueba)':''}.<br>
     <a href="${esc(res.url)}" target="_blank" rel="noopener">Ver PDF</a>${res.drive?` · <a href="${esc(res.drive)}" target="_blank" rel="noopener">En Drive</a>`:' · Drive: queda en cola'}<br>
-    <button class="btn2" id="gEnviar" type="button" style="margin-top:8px">Enviar al proveedor por WhatsApp${data.es_prueba?' (prueba: le llega a usted)':''}</button></div>`;
-  $('gEnviar').onclick = async () => {
-    $('gEnviar').disabled = true;
-    try { const r2 = await procesarEgreso(data.id, { enviarProveedor:true });
-      $('gEnviar').outerHTML = `<div>${esc(r2.envio?.estado==='enviado' ? 'Enviado por WhatsApp a ' + (r2.envio.a||'') + ' (' + r2.envio.para + ').' : r2.envio?.estado==='ya_enviado' ? 'Ya se había enviado.' : 'No enviado: ' + (r2.envio?.error||''))}</div>`;
-    } catch(e){ $('gEnviar').disabled = false; alert(e.message); }
-  };
+    <div id="gEnviar"></div></div>`;
+  envioCE($('gEnviar'), data.id, 'Enviar al proveedor por WhatsApp' + (data.es_prueba?' (prueba: le llega a usted)':''));
 };
 
 
@@ -4656,12 +4673,9 @@ function armaRevision(c, d){
     if(data.comprobante_id){ try { const r = await procesarEgreso(data.comprobante_id); extra = ` <a href="${esc(r.url)}" target="_blank" rel="noopener">Ver PDF</a>`; } catch(e){ extra = ' (el PDF falló: ' + esc(e.message) + ')'; } }
     await cargaSoportes();
     $('sRevL').insertAdjacentHTML('afterbegin', `<div class="msg ok">N.º ${d.id}: ${esc(data.mensaje)}${extra}`
-      + (data.comprobante_id ? `<br><button class="btn2" id="sEnv${data.comprobante_id}" type="button" style="margin-top:8px">Enviar al beneficiario por WhatsApp${d.medio!=='cuenta'||/CJ/.test(d.cuenta||'')?' (pide firma RECIBIDO)':''}</button>` : '') + '</div>');
-    const be = $('sEnv' + data.comprobante_id);
-    if(be) be.onclick = async () => { be.disabled = true;
-      try { const r2 = await procesarEgreso(data.comprobante_id, { enviarProveedor:true });
-        be.outerHTML = `<div>${esc(r2.envio?.estado==='enviado' ? 'Enviado por WhatsApp.' : r2.envio?.estado==='ya_enviado' ? 'Ya se había enviado.' : 'No enviado: ' + (r2.envio?.error||''))}</div>`; }
-      catch(e){ be.disabled = false; alert(e.message); } };
+      + (data.comprobante_id ? `<div id="sEnv${data.comprobante_id}"></div>` : '') + '</div>');
+    if(data.comprobante_id) envioCE($('sEnv' + data.comprobante_id), data.comprobante_id,
+      'Enviar al beneficiario por WhatsApp' + (d.medio!=='cuenta'||/CJ/.test(d.cuenta||'')?' (pide firma RECIBIDO)':''));
   };
 }
 // Facturas de proveedores que llegaron por Gmail y quedaron por clasificar (pg_facturas_por_clasificar)
