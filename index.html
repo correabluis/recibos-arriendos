@@ -5234,11 +5234,11 @@ function soPinta(){
   const pctTxt = p => (Math.round(Number(p)*100)/100).toLocaleString('es-CO') + ' %';
   $('soCards').innerHTML = S.map(x => { const d = Number(x.diferencia);
     return `<div class="pr-kpi" style="border-left-color:${d>0?'var(--brand)':d<0?'#e0a75e':'var(--line)'}"><div class="l">${esc(x.nombre)} · ${pctTxt(x.pct)}${x.bloque?' · bloque familiar':''}</div>
-      <div class="v">${fmt(x.neto)}</div><div class="s">aporte neto${Number(x.faltante)?' (incluye '+fmt(x.faltante)+' de faltante de obra)':''}</div>
+      <div class="v">${fmt(x.neto)}</div><div class="s">aporte neto con soporte${Number(x.por_reconocer)?' · por reconocer: <b>'+fmt(x.por_reconocer)+'</b>':''}</div>
       <div class="s" style="margin-top:6px">Según participación: <b>${fmt(x.esperado)}</b></div>
       <div class="s" style="color:${d>0?'var(--brandtx)':d<0?'#e0a75e':'var(--muted)'};font-weight:600">${d>0?'Ha puesto de más: '+fmt(d):d<0?'Le falta poner: '+fmt(-d):'Al día con su participación'}</div></div>`; }).join('');
-  $('soTab').innerHTML = `<table class="pr-tab"><thead><tr><th>Socio</th><th class="n">Participación</th><th class="n">Aportado</th><th class="n pr-hm">Faltante de obra</th><th class="n">Devuelto</th><th class="n">Aporte neto</th><th class="n">Según participación</th><th class="n">Diferencia</th></tr></thead><tbody>
-    ${S.map(x=>`<tr><td><b>${esc(x.nombre)}</b>${x.bloque?`<br><span class="muted" style="font-size:12px">Bloque familiar: ${(x.miembros||[]).map(m=>esc(m.nombre.split(' ')[0])+' '+pctTxt(m.pct)).join(' + ')}</span>`:''}</td><td class="n">${pctTxt(x.pct)}</td><td class="n">${fmt(x.aportado)}</td><td class="n pr-hm">${Number(x.faltante)?fmt(x.faltante):''}</td><td class="n">${Number(x.devuelto)?fmt(x.devuelto):''}</td>
+  $('soTab').innerHTML = `<table class="pr-tab"><thead><tr><th>Socio</th><th class="n">Participación</th><th class="n">Aportado</th><th class="n pr-hm">Por reconocer</th><th class="n">Devuelto</th><th class="n">Aporte neto</th><th class="n">Según participación</th><th class="n">Diferencia</th></tr></thead><tbody>
+    ${S.map(x=>`<tr><td><b>${esc(x.nombre)}</b>${x.bloque?`<br><span class="muted" style="font-size:12px">Bloque familiar: ${(x.miembros||[]).map(m=>esc(m.nombre.split(' ')[0])+' '+pctTxt(m.pct)).join(' + ')}</span>`:''}</td><td class="n">${pctTxt(x.pct)}</td><td class="n">${fmt(x.aportado)}</td><td class="n pr-hm">${Number(x.por_reconocer)?fmt(x.por_reconocer):''}</td><td class="n">${Number(x.devuelto)?fmt(x.devuelto):''}</td>
       <td class="n" style="font-weight:700">${fmt(x.neto)}</td><td class="n">${fmt(x.esperado)}</td><td class="n" style="font-weight:600;color:${Number(x.diferencia)>0?'var(--brandtx)':Number(x.diferencia)<0?'#e0a75e':''}">${Number(x.diferencia)>0?'+':''}${fmt(x.diferencia)}</td></tr>`).join('')}
     </tbody><tfoot><tr class="pr-tot"><td colspan="5">Total</td><td class="n">${fmt(tot)}</td><td class="n">${fmt(tot)}</td><td></td></tr></tfoot></table>`;
   const sinExp = Number(R.egresos) - tot - Number(R.ingresos);
@@ -5253,17 +5253,24 @@ function soPinta(){
   $('soN').textContent = M.length + (M.length===1?' movimiento':' movimientos');
   const dest = { cuenta_sociedad:'Consignó a la cuenta de la sociedad', pago_directo:'Pagó directamente un gasto', entregado_a_tercero:'Entregó a un tercero' };
   $('soMov').innerHTML = `<table class="pr-tab"><thead><tr><th>Fecha</th><th>Socio</th><th>Tipo</th><th>Cómo</th><th>Detalle</th><th class="n">Valor</th><th>Comprobante</th></tr></thead><tbody>
-    ${M.map(m=>`<tr><td style="white-space:nowrap">${fecha(m.fecha)}</td><td>${esc(m.socio)}</td><td>${m.tipo==='devolucion'?'<span style="color:#e0a75e">Devolución</span>':'Aporte'}</td>
+    ${M.map(m=>`<tr${m.estado==='por_reconocer'?' style="opacity:.75"':''}><td style="white-space:nowrap">${fecha(m.fecha)}</td><td>${esc(m.socio)}</td><td>${m.tipo==='devolucion'?'<span style="color:#e0a75e">Devolución</span>':'Aporte'}${m.estado==='por_reconocer'?`<br><span style="color:#e0a75e;font-size:12px" title="${esc(m.motivo||'')}">Por reconocer</span>${SOD.rol==='admin'?` <button class="link soRec" data-id="${m.id}" style="font-size:12px">Reconocer</button>`:''}`:''}</td>
       <td style="font-size:12.5px">${esc(dest[m.destino]||m.destino||'')}${m.medio?'<br><span class="muted">'+esc(m.medio)+'</span>':''}</td>
       <td style="font-size:12.5px;max-width:320px">${esc(m.detalle||'')}${m.obra?'<br><span class="muted">'+esc(m.obra)+'</span>':''}</td>
       <td class="n" style="font-weight:600">${m.tipo==='devolucion'?'−':''}${fmt(m.valor)}</td>
       <td style="white-space:nowrap">${m.comprobante&&m.pdf?`<button class="link soCe" data-pdf="${esc(m.pdf)}" style="font-size:12px">${esc(m.comprobante)} ↗</button>`:esc(m.comprobante||'')}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No hay aportes registrados en esta selección.</td></tr>'}
     </tbody></table>`;
   $('soMov').querySelectorAll('.soCe').forEach(b => b.onclick = async () => { const w = window.open('', '_blank'); try { w.location = await urlPdf(b.dataset.pdf); } catch(e){ w.close(); alert(e.message); } });
+  // Aporte por reconocer: el administrador lo pasa a vigente cuando tenga soporte o acta (pg_aporte_reconocer)
+  $('soMov').querySelectorAll('.soRec').forEach(b => b.onclick = async () => {
+    const sop = prompt('Soporte con que se reconoce este aporte (acta firmada, extracto o enlace de Drive):'); if(!sop || !sop.trim()) return;
+    const { error } = await sb.rpc('pg_aporte_reconocer', { p_id: +b.dataset.id, p_soporte: sop.trim() });
+    if(error) return msg($('soMsg'), limpiaErr(error));
+    soConsulta();
+  });
 }
 function soCsv(){
   const M = SOD?.movimientos||[]; if(!M.length) return;
-  const f = M.map(m => ({ Fecha:m.fecha, Socio:m.socio, Tipo:m.tipo==='devolucion'?'Devolucion':'Aporte', Como:m.destino||'', Medio:m.medio||'', Detalle:m.detalle||'', Proyecto:m.obra||'', Valor:(m.tipo==='devolucion'?-1:1)*Number(m.valor), Comprobante:m.comprobante||'' }));
+  const f = M.map(m => ({ Fecha:m.fecha, Socio:m.socio, Tipo:m.tipo==='devolucion'?'Devolucion':'Aporte', Como:m.destino||'', Medio:m.medio||'', Detalle:m.detalle||'', Proyecto:m.obra||'', Valor:(m.tipo==='devolucion'?-1:1)*Number(m.valor), Comprobante:m.comprobante||'', Estado:m.estado==='por_reconocer'?'Por reconocer':'Con soporte' }));
   const cols = Object.keys(f[0]); const q = v => typeof v === 'number' ? String(v) : '"' + String(v).replace(/"/g,'""') + '"';
   const csv = '﻿' + [cols.join(';'), ...f.map(r => cols.map(c => q(r[c])).join(';'))].join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
@@ -5283,14 +5290,14 @@ function soPdf(){
     <div class="hd">${logo}<div><h1>${esc(soc)}</h1><div class="m">RELACIÓN DE APORTES DE SOCIOS · ${esc(CAT.ciudad)}, ${fecha(hoyCO())}</div></div></div>
     <p>${esc(fil)}</p>
     <h2>Resumen por socio</h2>
-    <table><thead><tr><th>Socio</th><th class="n">Participación</th><th class="n">Aportado</th><th class="n">Faltante de obra</th><th class="n">Devuelto</th><th class="n">Aporte neto</th><th class="n">Según participación</th><th class="n">Diferencia</th></tr></thead><tbody>
-    ${S.map(x=>`<tr><td>${esc(x.nombre)}</td><td class="n">${pct(x.pct)}</td><td class="n">${fmt(x.aportado)}</td><td class="n">${Number(x.faltante)?fmt(x.faltante):''}</td><td class="n">${Number(x.devuelto)?fmt(x.devuelto):''}</td><td class="n"><b>${fmt(x.neto)}</b></td><td class="n">${fmt(x.esperado)}</td><td class="n">${Number(x.diferencia)>0?'+':''}${fmt(x.diferencia)}</td></tr>`).join('')}
+    <table><thead><tr><th>Socio</th><th class="n">Participación</th><th class="n">Aportado</th><th class="n">Por reconocer</th><th class="n">Devuelto</th><th class="n">Aporte neto</th><th class="n">Según participación</th><th class="n">Diferencia</th></tr></thead><tbody>
+    ${S.map(x=>`<tr><td>${esc(x.nombre)}</td><td class="n">${pct(x.pct)}</td><td class="n">${fmt(x.aportado)}</td><td class="n">${Number(x.por_reconocer)?fmt(x.por_reconocer):''}</td><td class="n">${Number(x.devuelto)?fmt(x.devuelto):''}</td><td class="n"><b>${fmt(x.neto)}</b></td><td class="n">${fmt(x.esperado)}</td><td class="n">${Number(x.diferencia)>0?'+':''}${fmt(x.diferencia)}</td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="5">Total</td><td class="n">${fmt(tot)}</td><td class="n">${fmt(tot)}</td><td></td></tr></tfoot></table>
     <h2>Detalle de movimientos</h2>
     <table><thead><tr><th>Fecha</th><th>Socio</th><th>Tipo</th><th>Detalle</th><th>Proyecto</th><th class="n">Valor</th><th>Comprobante</th></tr></thead><tbody>
-    ${M.map(m=>`<tr><td>${fecha(m.fecha)}</td><td>${esc(m.socio)}</td><td>${m.tipo==='devolucion'?'Devolución':'Aporte'}</td><td>${esc(m.detalle||'')}</td><td>${esc(m.obra||'')}</td><td class="n">${m.tipo==='devolucion'?'−':''}${fmt(m.valor)}</td><td>${esc(m.comprobante||'')}</td></tr>`).join('')}
+    ${M.map(m=>`<tr><td>${fecha(m.fecha)}</td><td>${esc(m.socio)}</td><td>${m.tipo==='devolucion'?'Devolución':'Aporte'}${m.estado==='por_reconocer'?' (por reconocer)':''}</td><td>${esc(m.detalle||'')}</td><td>${esc(m.obra||'')}</td><td class="n">${m.tipo==='devolucion'?'−':''}${fmt(m.valor)}</td><td>${esc(m.comprobante||'')}</td></tr>`).join('')}
     </tbody></table>
-    <p class="m" style="margin-top:10px">Aporte neto = aportado − devuelto (+ faltante de obra que cubre un socio). Según participación = total aportado × porcentaje de participación. Valores en pesos colombianos (COP).</p>
+    <p class="m" style="margin-top:10px">Aporte neto = aportado con soporte − devuelto. «Por reconocer» = pagos que un socio declara haber cubierto, sin soporte individual ni acta todavía: no suman al neto. Según participación = total aportado × porcentaje de participación. Valores en pesos colombianos (COP).</p>
     <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
   w.document.close();
 }
@@ -6879,7 +6886,7 @@ function resPinta(){
   const tile = (l, col, val, sub) => `<div><span class="l">${col ? `<i style="background:${col}"></i>` : ''}${l}</span><span class="v">${val}</span>${sub}</div>`;
   const C = d.caja || {}, ing = +A.ingreso || 0, gas = +A.gasto || 0, inv = +A.inversion || 0;
   const kpis = `<div class="tbK">`
-    + tile('Ingresos cobrados en el año', IF_COL.ingreso, fmtV(ing), tbDelta(ing, +P.ingreso || 0))
+    + tile('Ingresos cobrados en el año', IF_COL.ingreso, fmtV(ing), !ing && !+d.contratos_vigentes && T.sin_arriendos ? `<span class="s">${esc(T.sin_arriendos)}</span>` : tbDelta(ing, +P.ingreso || 0))
     + tile('Gastos pagados en el año', IF_COL.gasto, fmtV(gas), tbDelta(gas, +P.gasto || 0))
     + tile('Obra e inversión en el año', IF_COL.inversion, fmtV(inv), tbDelta(inv, +P.inversion || 0))
     + tile('Plata en bancos hoy', '', `<span class="${+C.total < 0 ? 'bad' : ''}">${fmtV(C.total)}</span>`,
@@ -6890,7 +6897,8 @@ function resPinta(){
   const flujo = `<div class="iniBox"><h3>Próximos meses</h3><div class="muted tbN">Empieza con ${fmt(F.saldo_inicial)} en bancos. ${esc(T.flujo_nota || '')}</div>
     <div class="resFlu">${FM.map(m => `<div><b>${resMes(m.mes)}</b><span class="e">+ ${fmt(m.entradas)}</span><br><span class="s">− ${fmt(m.salidas)}</span>
       <div class="f${+m.saldo_final < 0 ? ' bad' : ''}">Queda ${fmt(m.saldo_final)}</div></div>`).join('')}</div>
-    ${+F.cartera_dificil ? `<div class="muted tbN" style="margin-top:8px">Arriendos de difícil cobro, no proyectados: ${fmt(F.cartera_dificil)}</div>` : ''}</div>`;
+    ${+F.cartera_dificil ? `<div class="muted tbN" style="margin-top:8px">Arriendos de difícil cobro, no proyectados: ${fmt(F.cartera_dificil)}</div>` : ''}
+    ${FM.some(m => +m.saldo_final < 0) && T.flujo_negativo ? `<div class="muted tbN" style="margin-top:8px">${esc(T.flujo_negativo)}</div>` : ''}</div>`;
   // Arriendos vencidos hoy
   const CA = d.cartera || {}, H = CA.hoy || {}, venc = +H.vencido || 0;
   const cartera = `<div class="iniBox"><h3>Arriendos vencidos hoy</h3>${venc
@@ -6901,9 +6909,11 @@ function resPinta(){
   const prest = S.length ? `<div class="iniBox"><h3>Préstamos de los socios</h3>
     ${S.map(x => { const df = +x.diferencia || 0;
       return `<div class="resFila"><span class="n"><b>${esc(x.nombre)}</b><small>Según participación (${resPct(x.pct)}): ${fmt(x.esperado)}</small></span>
-        <span class="v">${fmt(x.neto)}<small class="${df < 0 ? 'bad' : ''}">${df ? (df > 0 ? 'Ha puesto ' + fmt(df) + ' de más' : 'Le faltan ' + fmt(-df)) : 'Al día con su parte'}</small></span></div>`; }).join('')}
+        <span class="v">${fmt(x.neto)}<small class="${df < 0 ? 'bad' : ''}">${df ? (df > 0 ? 'Ha puesto ' + fmt(df) + ' de más' : 'Le faltan ' + fmt(-df)) : 'Al día con su parte'}</small>${+x.por_reconocer ? `<small>Por reconocer: ${fmt(x.por_reconocer)}</small>` : ''}</span></div>`; }).join('')}
     <div class="resFila tot"><span class="n">Total prestado por los socios</span><span class="v">${fmt(d.aportes_total)}</span></div>
-    <div class="muted tbN" style="margin-top:6px">${esc(T.aportes_nota || '')}</div></div>` : '';
+    ${+d.por_reconocer_total ? `<div class="resFila"><span class="n">Por reconocer (sin soporte todavía)</span><span class="v">${fmt(d.por_reconocer_total)}</span></div>` : ''}
+    <div class="muted tbN" style="margin-top:6px">${esc(T.aportes_nota || '')}</div>
+    ${+d.por_reconocer_total && T.por_reconocer_nota ? `<div class="muted tbN" style="margin-top:6px">${esc(T.por_reconocer_nota)}</div>` : ''}</div>` : '';
   // En qué se gastó este año
   const TP = d.tipos || [], mT = Math.max(1, ...TP.map(t => +t.valor || 0)), sT = TP.reduce((a, t) => a + (+t.valor || 0), 0), otr = esc(T.otros_tipos || '–');
   const tipos = `<div class="iniBox"><h3>En qué se gastó este año</h3>${TP.length ? TP.map(t => { const v = +t.valor || 0;
